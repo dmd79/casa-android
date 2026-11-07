@@ -78,9 +78,26 @@ class MainActivity : ComponentActivity() {
                 TouchFix.forward(web, ev)
             }
         }
+        // Un gesto annullato dal sistema (indietro dal bordo, home dal fondo)
+        // lascia la vista Compose della pagina in uno stato per cui il tocco
+        // dopo arriva all'app ma non alla WebView (diagnosi: A giu/su senza W).
+        // Il tocco dopo un annullamento si controlla sempre.
+        if (ev.actionMasked == MotionEvent.ACTION_CANCEL && pane.value == Pane.WEB) TouchFix.armed = true
         return r
     }
     private var fwd = false
+
+    // Riaprendo l'app dopo un po' (o chiudendo la tendina) la finestra torna
+    // in primo piano ma il fuoco puo' restare a Compose: il primo tocco sulla
+    // pagina serviva solo a riprenderlo e non apriva niente. Si ridà il fuoco
+    // alla WebView e si controlla il primo tocco come dopo le Telecamere.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || !::web.isInitialized || pane.value != Pane.WEB) return
+        Diag.log("R ripresa, fuoco pagina " + (if (web.hasFocus()) "si" else "no"))
+        TouchFix.armed = true
+        if (!web.hasFocus()) web.post { web.requestFocus() }
+    }
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
         if (ev.keyCode == KeyEvent.KEYCODE_BACK) Diag.log("K indietro " + (if (ev.action == KeyEvent.ACTION_DOWN) "giu" else "su"))
         return super.dispatchKeyEvent(ev)

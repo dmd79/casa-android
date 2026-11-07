@@ -10,6 +10,8 @@ import android.view.View
  * due WebView: il gesto dal bordo era cominciato su quella delle telecamere
  * ed era stato annullato dal sistema). Solo per quel primo tocco, se la
  * WebView delle pagine non lo riceve, glielo si consegna direttamente.
+ * Lo stesso al ritorno dell'app in primo piano (MainActivity.onWindowFocusChanged)
+ * e dopo ogni gesto annullato dal sistema (es. home dal fondo dello schermo).
  */
 object TouchFix {
     /** Appena tornati dalle Telecamere: il prossimo tocco va controllato. */
