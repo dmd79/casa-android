@@ -144,6 +144,12 @@ fun makeWeb(ctx: Context, store: Store, nav: WebNav): WebView = WebView(ctx).app
             v.evaluateJavascript(START_JS, null)   // anche dopo il caricamento (gia' fatto: non si ripete)
             if (url != null && Uri.parse(url).path == "/") v.evaluateJavascript(LAST_JS) { r -> nav.note(Relay.BASE + r?.trim('"').orEmpty()) }
             nav.onLoaded()
+            // Pagina appena aperta (Plancia, condizionatore...): i sensori
+            // scelti per la temperatura dei condizionatori si rileggono subito,
+            // non al giro del minuto; a valori arrivati la pagina si ridisegna.
+            (ctx.applicationContext as? CasaApp)?.acSrc?.let { src ->
+                if (src.choice.value.isNotEmpty()) { val c = Relay.cookie(); kotlin.concurrent.thread { src.refresh(c, 10_000) } }
+            }
             // ordine della barra salvato in Personalizza (anche quello di prima)
             v.evaluateJavascript(ORDER_JS) { r -> runCatching { org.json.JSONArray("[$r]").getString(0) }.getOrNull()?.let { store.setBarOrder(it) } }
             // "Apri come" della pagina: lo usano anche riquadri e widget

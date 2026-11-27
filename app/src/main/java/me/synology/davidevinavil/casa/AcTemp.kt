@@ -80,6 +80,7 @@ class AcSources(private val store: Store) {
     fun stale(ms: Long = 50_000) = System.currentTimeMillis() - lastT >= ms
 
     /** Rilegge i sensori dal relay (al massimo ogni [minMs]). Fuori dal thread principale. */
+    @Synchronized
     fun refresh(cookie: String?, minMs: Long = 50_000) {
         val now = System.currentTimeMillis()
         if (now - lastT < minMs) return
@@ -87,8 +88,16 @@ class AcSources(private val store: Store) {
         val devs = Relay.parseList(store.relayList).filter { it.auth && (it.type == "thermostat" || it.type == "sensor") }
         val out = mutableListOf<AcSrc>()
         val seen = HashSet<String>()
+        // Lettura di un dispositivo non riuscita (rete, relay occupato): si
+        // tengono i suoi valori di prima. Prima sparivano fino al giro dopo e
+        // nella Plancia il condizionatore mostrava "--".
+        val prev = options.value
         devs.sortedBy { if (it.type == "sensor") 0 else 1 }.forEach { d ->
-            val j = Relay.sensData(cookie, d.id) ?: return@forEach
+            val j = Relay.sensData(cookie, d.id)
+            if (j == null) {
+                prev.filter { it.key.startsWith("${d.id}:") }.forEach { out += it; if (it.kind == "sensor") seen += it.name.trim().lowercase() }
+                return@forEach
+            }
             val own = j.optJSONObject("own")
             fun num(o: JSONObject?, k: String) = o?.optString(k)?.toDoubleOrNull()
             if (d.type == "sensor") {
