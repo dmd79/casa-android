@@ -4,10 +4,12 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -20,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -111,6 +114,34 @@ class CamWeb(private val act: Activity) {
 
     fun destroy() { view?.destroy(); view = null }
 
+    /**
+     * Microfono per la comunicazione bidirezionale di Frigate: la pagina lo
+     * chiede, Android chiede il permesso all'utente (una volta), poi la
+     * WebView lo riceve. [askMic] apre la richiesta di Android (MainActivity).
+     */
+    var askMic: () -> Unit = {}
+    private var micReq: PermissionRequest? = null
+
+    /** Risposta alla richiesta di Android. */
+    fun micResult(ok: Boolean) {
+        val r = micReq ?: return
+        micReq = null
+        if (ok) r.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else r.deny()
+    }
+
+    private fun onMic(r: PermissionRequest) {
+        val o = r.origin
+        // solo Frigate passato dal relay, e solo il microfono
+        if ("${o.scheme}://${o.authority}" != Relay.BASE || PermissionRequest.RESOURCE_AUDIO_CAPTURE !in r.resources) { r.deny(); return }
+        if (ContextCompat.checkSelfPermission(act, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            r.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+        } else {
+            micReq?.deny()
+            micReq = r
+            askMic()
+        }
+    }
+
     private fun hideFull() {
         val v = full ?: return
         (act.window.decorView as ViewGroup).removeView(v)
@@ -169,6 +200,8 @@ class CamWeb(private val act: Activity) {
             }
 
             override fun onHideCustomView() = hideFull()
+
+            override fun onPermissionRequest(r: PermissionRequest) = onMic(r)
         }
     }
 

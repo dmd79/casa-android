@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var cam: CamWeb
     private val nav = WebNav()
     private val pane = MutableStateFlow(Pane.WEB)
+    // permesso del microfono chiesto dalle Telecamere (parla di Frigate)
+    private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { cam.micResult(it) }
 
     // Tema scelto in Altro → Tema: chiaro o scuro anche se il telefono e'
     // impostato diversamente. Cambia la configurazione della schermata, cosi'
@@ -49,6 +52,7 @@ class MainActivity : ComponentActivity() {
         handle(intent)
         web = makeWeb(this, app.store, nav)
         cam = CamWeb(this)
+        cam.askMic = { mic.launch(android.Manifest.permission.RECORD_AUDIO) }
         setContent {
             ClimaTheme {
                 val p by pane.collectAsState()
