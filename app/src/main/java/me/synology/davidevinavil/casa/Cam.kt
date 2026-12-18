@@ -29,7 +29,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 
 /**
- * Telecamere: la pagina di Frigate passata dal relay (/frigate/), in una
+ * Telecamere: la pagina Telecamere del relay (/frigate/_casa/cam), in una
  * WebView sua. Cambiando scheda il live resta li' (si ferma soltanto); dopo
  * qualche minuto lontano si chiude, per non consumare dati in rete mobile.
  * Il video a schermo intero di Frigate va in orizzontale senza barre.
@@ -79,7 +79,7 @@ class CamWeb(private val act: Activity) {
         if (!loaded) { loaded = true; direct = false; go(START) }
     }
 
-    /** Una telecamera sola (riquadro della Plancia): il suo live in Frigate. */
+    /** Una telecamera sola (riquadro della Plancia): il suo live nella pagina del relay. */
     fun openAt(name: String) {
         if (full != null) hideFull()
         web.onResume()
@@ -89,12 +89,12 @@ class CamWeb(private val act: Activity) {
         go("$START#$name")
     }
 
-    /** Tocco su Telecamere nella barra: sempre il live, non l'ultima pagina di Frigate. */
+    /** Tocco su Telecamere nella barra: sempre tutte le camere, non l'ultima pagina aperta. */
     fun home() {
         if (full != null) hideFull()
         val w = view ?: return
         direct = false
-        if (loaded && w.url?.trimEnd('/') != START.trimEnd('/')) go(START) else entry = idx()
+        if (loaded && w.url != START) go(START) else entry = idx()
     }
 
     /** Scheda lasciata: si ferma il video, la pagina resta. */
@@ -123,7 +123,7 @@ class CamWeb(private val act: Activity) {
         if (full != null) { hideFull(); return true }
         val w = view ?: return false
         if (direct) return false
-        if (w.canGoBack() && w.url?.startsWith(START) == true && idx() > entry) {
+        if (w.canGoBack() && w.url?.startsWith(FRIGATE) == true && idx() > entry) {
             // non si torna sulla pagina vuota della chiusura
             val prev = w.copyBackForwardList().let { l -> l.getItemAtIndex(l.currentIndex - 1)?.url }
             if (prev != null && prev != "about:blank") { w.goBack(); return true }
@@ -240,7 +240,10 @@ p{color:#b3afa8;font-size:17px;line-height:1.5}button{margin-top:20px;border:0;b
         private const val PAUSE = "(function(){document.querySelectorAll('video,audio').forEach(function(v){try{if(v.dataset.casaM===undefined)v.dataset.casaM=v.muted?'1':'0';v.muted=true;v.pause();}catch(e){}});(window.__casaMic||[]).forEach(function(s){s.getTracks().forEach(function(t){t.stop();});});window.__casaMic=[];})()"
         /** Tornando: video di nuovo in riproduzione, con l'audio come prima. */
         private const val RESUME = "(function(){document.querySelectorAll('video,audio').forEach(function(v){try{if(v.dataset.casaM!==undefined){v.muted=v.dataset.casaM==='1';delete v.dataset.casaM;}var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}});})()"
-        val START = Relay.BASE + "/frigate/"
+        /** Pagina Telecamere del relay (tutte le camere; #camera = una sola). */
+        val START = Relay.BASE + "/frigate/_casa/cam"
+        /** Tutto quello che sta sotto Frigate (la pagina del relay e quella di Frigate). */
+        val FRIGATE = Relay.BASE + "/frigate/"
         /** Lontano dalla scheda per piu' di cosi': il live si chiude. */
         const val KEEP_MS = 120_000L
         /** Lontano dalla scheda per piu' di cosi': tornando la pagina si ricarica. */
