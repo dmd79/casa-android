@@ -66,9 +66,16 @@ class CamWeb(private val act: Activity) {
         web.loadUrl(u)
     }
 
+    /** Quando si e' lasciata la scheda (0 = aperta). */
+    private var pausedAt = 0L
+
     fun open() {
         web.onResume()
-        view?.evaluateJavascript(RESUME, null)
+        val away = if (pausedAt > 0) System.currentTimeMillis() - pausedAt else 0L
+        pausedAt = 0
+        // lontano poco: il video riprende; di piu': go2rtc nel frattempo ha
+        // chiuso il live e il video restava fermo sull'ultima immagine, si ricarica
+        if (loaded && away > RELOAD_MS) view?.reload() else view?.evaluateJavascript(RESUME, null)
         if (!loaded) { loaded = true; direct = false; go(START) }
     }
 
@@ -76,6 +83,7 @@ class CamWeb(private val act: Activity) {
     fun openAt(name: String) {
         if (full != null) hideFull()
         web.onResume()
+        pausedAt = 0          // la telecamera si apre da capo: niente ricarica in open()
         loaded = true
         direct = true
         go("$START#$name")
@@ -97,6 +105,7 @@ class CamWeb(private val act: Activity) {
      * Plancia). Tornando il video riparte; il microfono si riaccende col suo tasto.
      */
     fun pause() {
+        pausedAt = System.currentTimeMillis()
         view?.evaluateJavascript(PAUSE, null)
         view?.onPause()
     }
@@ -234,6 +243,8 @@ p{color:#b3afa8;font-size:17px;line-height:1.5}button{margin-top:20px;border:0;b
         val START = Relay.BASE + "/frigate/"
         /** Lontano dalla scheda per piu' di cosi': il live si chiude. */
         const val KEEP_MS = 120_000L
+        /** Lontano dalla scheda per piu' di cosi': tornando la pagina si ricarica. */
+        const val RELOAD_MS = 20_000L
     }
 }
 
