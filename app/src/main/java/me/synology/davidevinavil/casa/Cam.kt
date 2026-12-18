@@ -2,20 +2,26 @@ package me.synology.davidevinavil.casa
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
+import android.os.Environment
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +38,8 @@ import kotlinx.coroutines.delay
  * Telecamere: la pagina Telecamere del relay (/frigate/_casa/cam), in una
  * WebView sua. Cambiando scheda il live resta li' (si ferma soltanto); dopo
  * qualche minuto lontano si chiude, per non consumare dati in rete mobile.
- * Il video a schermo intero di Frigate va in orizzontale senza barre.
+ * Il video a schermo intero va in orizzontale senza barre; le esportazioni
+ * si scaricano in Download.
  */
 class CamWeb(private val act: Activity) {
     private var view: WebView? = null
@@ -188,7 +195,13 @@ class CamWeb(private val act: Activity) {
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
-                if ("${u.scheme}://${u.authority}" == Relay.BASE) return false
+                if ("${u.scheme}://${u.authority}" == Relay.BASE) {
+                    // un video esportato non si apre nella WebView: si scarica
+                    if (u.path?.startsWith("/frigate/exports/") == true) {
+                        download(u.toString(), v.settings.userAgentString, null, "video/mp4"); return true
+                    }
+                    return false
+                }
                 // link esterni: fuori dall'app
                 try { act.startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
                 return true
@@ -205,6 +218,9 @@ class CamWeb(private val act: Activity) {
                 v.loadDataWithBaseURL(null, offline(), "text/html", "utf-8", null)
             }
         }
+
+        // Esportazioni (pagina Telecamere): "Scarica" salva il video in Download
+        setDownloadListener { url, ua, cd, mime, _ -> download(url, ua, cd, mime) }
 
         webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(v: View, cb: CustomViewCallback) {
@@ -224,6 +240,29 @@ class CamWeb(private val act: Activity) {
             override fun onHideCustomView() = hideFull()
 
             override fun onPermissionRequest(r: PermissionRequest) = onMic(r)
+        }
+    }
+
+    /**
+     * Download col gestore di Android (notifica, cartella Download), coi
+     * cookie del relay e di Frigate di questa WebView. Solo dal relay.
+     */
+    private fun download(url: String, ua: String?, cd: String?, mime: String?) {
+        val u = Uri.parse(url)
+        if ("${u.scheme}://${u.authority}" != Relay.BASE) return
+        try {
+            val name = URLUtil.guessFileName(url, cd, mime)
+            val r = DownloadManager.Request(u)
+                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
+                .setTitle(name)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            if (!ua.isNullOrEmpty()) r.addRequestHeader("User-Agent", ua)
+            if (!mime.isNullOrEmpty()) r.setMimeType(mime)
+            (act.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
+            Toast.makeText(act, "Scarico $name in Download", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(act, "Download non riuscito", Toast.LENGTH_SHORT).show()
         }
     }
 
