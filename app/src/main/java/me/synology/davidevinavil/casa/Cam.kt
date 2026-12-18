@@ -68,6 +68,7 @@ class CamWeb(private val act: Activity) {
 
     fun open() {
         web.onResume()
+        view?.evaluateJavascript(RESUME, null)
         if (!loaded) { loaded = true; direct = false; go(START) }
     }
 
@@ -89,7 +90,16 @@ class CamWeb(private val act: Activity) {
     }
 
     /** Scheda lasciata: si ferma il video, la pagina resta. */
-    fun pause() { view?.onPause() }
+    /**
+     * Scheda lasciata (o app in secondo piano): audio e video si fermano
+     * subito e il microfono si spegne. onPause della WebView non ferma l'audio
+     * (col live in WebRTC, quello del microfono, continuava a sentirsi sulla
+     * Plancia). Tornando il video riparte; il microfono si riaccende col suo tasto.
+     */
+    fun pause() {
+        view?.evaluateJavascript(PAUSE, null)
+        view?.onPause()
+    }
 
     /** Lontano da un po': si chiude il live (la prossima volta si ricarica). */
     fun close() {
@@ -175,7 +185,10 @@ class CamWeb(private val act: Activity) {
                 return true
             }
 
-            override fun onPageFinished(v: WebView, url: String?) { CookieManager.getInstance().flush() }
+            override fun onPageFinished(v: WebView, url: String?) {
+                CookieManager.getInstance().flush()
+                v.evaluateJavascript(MIC_HOOK, null)
+            }
 
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
                 if (!r.isForMainFrame) return
@@ -212,6 +225,12 @@ p{color:#b3afa8;font-size:17px;line-height:1.5}button{margin-top:20px;border:0;b
 <button onclick="location.href='$START'">Riprova</button></body></html>"""
 
     companion object {
+        /** Tiene da parte i microfoni aperti dalla pagina (comunicazione bidirezionale), per spegnerli uscendo. */
+        private const val MIC_HOOK = "(function(){var m=navigator.mediaDevices;if(!m||m.__casa)return;m.__casa=1;window.__casaMic=[];var g=m.getUserMedia.bind(m);m.getUserMedia=function(c){return g(c).then(function(s){window.__casaMic.push(s);return s;});};})()"
+        /** Uscendo: video in pausa e muti, microfoni spenti. */
+        private const val PAUSE = "(function(){document.querySelectorAll('video,audio').forEach(function(v){try{if(v.dataset.casaM===undefined)v.dataset.casaM=v.muted?'1':'0';v.muted=true;v.pause();}catch(e){}});(window.__casaMic||[]).forEach(function(s){s.getTracks().forEach(function(t){t.stop();});});window.__casaMic=[];})()"
+        /** Tornando: video di nuovo in riproduzione, con l'audio come prima. */
+        private const val RESUME = "(function(){document.querySelectorAll('video,audio').forEach(function(v){try{if(v.dataset.casaM!==undefined){v.muted=v.dataset.casaM==='1';delete v.dataset.casaM;}var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}});})()"
         val START = Relay.BASE + "/frigate/"
         /** Lontano dalla scheda per piu' di cosi': il live si chiude. */
         const val KEEP_MS = 120_000L
