@@ -117,6 +117,8 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             devs = Relay.parseList(raw)
             Relay.frigate?.let { if (it != hasCam) { hasCam = it; store.frigate = it } }
             Relay.robot?.let { if (it != hasRobot) { hasRobot = it; store.robot = it } }
+            // con l'account: negli Accessi si apre col nome dell'account, senza chiederlo
+            Relay.account?.trim()?.take(15)?.takeIf { it.isNotEmpty() }?.let { if (store.who != it) store.who = it }
         }
     }
     // Bluetooth del clima solo mentre se ne guarda la schermata (come i cancelli)

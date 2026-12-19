@@ -52,6 +52,8 @@ object Relay {
     @Volatile var frigate: Boolean? = null
     /** Robot aspirapolvere in Home Assistant (header X-Robot di /_list); null = non ancora saputo. */
     @Volatile var robot: Boolean? = null
+    /** Nome dell'account del relay (header X-Account di /_list, relay 2.4.2): e' il nome negli Accessi. */
+    @Volatile var account: String? = null
 
     fun cookie(): String? = try { CookieManager.getInstance().getCookie(BASE) } catch (e: Exception) { null }
 
@@ -80,11 +82,13 @@ object Relay {
         val c = conn("/_list", cookie)
         val fr = if (c.responseCode == 200) c.getHeaderField("X-Frigate") else null
         val rb = if (c.responseCode == 200) c.getHeaderField("X-Robot") else null
+        val ac = if (c.responseCode == 200) c.getHeaderField("X-Account") else null
         val (code, body) = text(c)
         // relay con Frigate collegato: voce Telecamere nella barra
         if (code == 200 && fr != null) frigate = fr == "1"
         // robot in Home Assistant: voce Robot (relay vecchio senza header: niente voce)
         if (code == 200) robot = rb == "1"
+        if (code == 200 && ac != null) account = try { java.net.URLDecoder.decode(ac, "UTF-8") } catch (e: Exception) { null }
         if (code == 200 && body.trimStart().startsWith("[")) body else null
     } catch (e: Exception) { null }
 
