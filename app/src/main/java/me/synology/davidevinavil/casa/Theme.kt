@@ -173,6 +173,7 @@ object Icons {
         IconPart("M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"))
     val dry = listOf(IconPart("M12 2C9 7 6 10 6 14a6 6 0 0 0 12 0c0-4-3-7-6-12z", fill = true))
     val theme = listOf(IconPart(circle(12f, 12f, 8.5f)), IconPart("M12 3.5a8.5 8.5 0 0 1 0 17z", fill = true))
+    val lock = listOf(IconPart("M6 11h12v9H6z"), IconPart("M8.5 11V8a3.5 3.5 0 0 1 7 0v3"))
     val refresh = listOf(IconPart("M20 11a8 8 0 1 0-2.3 5.7"), IconPart("M20 4v7h-7"))
     val download = listOf(IconPart("M12 3v12M7 10l5 5 5-5"), IconPart("M4 20h16"))
     val moon = listOf(IconPart("M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"))

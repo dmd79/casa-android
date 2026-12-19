@@ -28,6 +28,11 @@ class MainActivity : ComponentActivity() {
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { cam.micResult(it) }
     // file scelto dalla pagina Telecamere (messaggio da far suonare alla camera)
     private val files = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { cam.fileResult(it.resultCode, it.data) }
+    // blocco dell'app (AppLock.kt): conferma PIN/sequenza prima di Android 11
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) AppLock.unlocked() else AppLock.prompting = false
+    }
+    private fun askUnlock() = AppLock.prompt(this) { unlock.launch(it) }
 
     // Tema scelto in Altro → Tema: chiaro o scuro anche se il telefono e'
     // impostato diversamente. Cambia la configurazione della schermata, cosi'
@@ -66,6 +71,7 @@ class MainActivity : ComponentActivity() {
                     pane.value = it
                 }
                 DiagOverlay()   // Altro → Diagnosi tocchi
+                LockOverlay(::askUnlock)   // Altro → Blocco app
             }
         }
     }
@@ -143,6 +149,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        AppLock.recents(this)
+        AppLock.onStart(this, ::askUnlock)
         Upd.resume(this)
         ms.launch { Upd.auto(this@MainActivity) }
         app.fg = true
@@ -152,6 +160,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         app.fg = false
+        AppLock.onStop(this)
         if (::cam.isInitialized) cam.pause()   // in secondo piano il live si ferma
         super.onStop()
     }

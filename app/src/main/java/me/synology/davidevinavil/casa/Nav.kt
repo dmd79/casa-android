@@ -326,6 +326,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     var barMode by remember { mutableStateOf(store.barMode) }
     var barSheet by remember { mutableStateOf(false) }
     var themeSheet by remember { mutableStateOf(false) }
+    var lockSheet by remember { mutableStateOf(false) }
     val diagOn by Diag.on.collectAsState()
     val cfg = LocalConfiguration.current
     val land = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -387,6 +388,25 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             }
         }
     }
+    // Altro → Blocco app: quando chiedere lo sblocco del telefono
+    if (lockSheet && act != null) {
+        val ls = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val cur = AppLock.mode(act)
+        ModalBottomSheet(onDismissRequest = { lockSheet = false }, sheetState = ls, containerColor = pal.bg) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
+                Text("Blocco app", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                AppLock.MODES.forEach { (k, t) ->
+                    SheetRow(Item(t.first, t.second, if (k == "off") Icons.theme else Icons.lock, null, selected = cur == k,
+                        onClick = {
+                            lockSheet = false
+                            if (k != "off" && !AppLock.canLock(act))
+                                android.widget.Toast.makeText(act, "Imposta prima un blocco schermo (PIN, sequenza o password) nel telefono", android.widget.Toast.LENGTH_LONG).show()
+                            else AppLock.setMode(act, k)
+                        }))
+                }
+            }
+        }
+    }
     // Altro → Tema: l'app si riapre col tema nuovo (anche le pagine del relay)
     if (themeSheet) {
         val ts = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -430,6 +450,8 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             add(Item("Tema", THEMES.first { it.first == store.theme }.second.first.lowercase(), Icons.theme, null, onClick = pick { themeSheet = true }))
             add(Item("Diagnosi tocchi", if (diagOn) "accesa: striscia in alto" else "spenta", Icons.touch, null,
                 onClick = pick { val v = !diagOn; store.diag = v; Diag.set(v) }))
+            // Blocco app (AppLock.kt): impronta/PIN all'apertura, facoltativo
+            act?.let { a -> add(Item("Blocco app", AppLock.label(a), Icons.lock, null, onClick = pick { lockSheet = true })) }
             // in fondo (vicino al pollice): aggiornamento dell'app dal relay (Updater.kt). Il menu
             // resta aperto per vedere l'esito; con una versione nuova aggiorna.
             val ctx = act
