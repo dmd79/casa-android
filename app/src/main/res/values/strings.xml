@@ -5,4 +5,6 @@
     <string name="tile3">Accesso 3</string>
     <string name="widget">Accessi</string>
     <string name="widget_empty">Scegli gli accessi in Casa → Scorciatoie</string>
+    <string name="widget_gate1">Accesso singolo</string>
+    <string name="widget_sens1">Sensore</string>
 </resources>

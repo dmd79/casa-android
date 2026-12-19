@@ -71,6 +71,21 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
 
+        <!-- widget singoli 1x1: un pulsante degli Accessi, un sensore (Widgets1.kt) -->
+        <receiver android:name=".GateOneWidget" android:exported="true" android:label="@string/widget_gate1">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_gate_one" />
+        </receiver>
+        <receiver android:name=".SensorWidget" android:exported="true" android:label="@string/widget_sens1">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sensor_one" />
+        </receiver>
+        <!-- scelta di cosa mostra un widget, quando lo si aggiunge -->
+        <activity android:name=".WidgetSetup" android:exported="true" android:label="Casa"
+            android:theme="@style/Theme.Casa">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+
         <!-- Casa.apk scaricato dal relay, passato ad Android per l'installazione -->
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1x1; si aggiorna ogni 30 minuti (minimo di Android), all'apertura dell'app e al tocco -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="40dp" android:minHeight="40dp"
+    android:targetCellWidth="1" android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_one"
+    android:configure="me.synology.davidevinavil.casa.WidgetSetup"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen" />

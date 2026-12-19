@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(i: Intent?) {
         if (i?.getStringExtra("tab") == "SCORC") pane.value = Pane.SCORC
+        if (i?.getStringExtra("tab") == "SENS") pane.value = Pane.SENS   // widget di un sensore
         // QR del dispositivo: login con il codice gia' scritto, o la sua
         // pagina se e' gia' fra i dispositivi (lo decide il relay)
         linkPath(i)?.let { p ->
@@ -151,6 +152,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         AppLock.recents(this)
         AppLock.onStart(this, ::askUnlock)
+        W1.refreshAll(this)   // widget singoli: valori nuovi aprendo l'app
         Upd.resume(this)
         ms.launch { Upd.auto(this@MainActivity) }
         app.fg = true
