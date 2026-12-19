@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- widget 2x2 di un termostato o di un climatizzatore (Widgets2.kt) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/w_name" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#FF8A9599" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/w_state" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FF8A9599" android:textSize="12sp" android:maxLines="1" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_big" android:layout_width="wrap_content" android:layout_height="0dp" android:layout_weight="1"
+        android:gravity="center_vertical" android:textColor="#FFF2F0EB" android:textSize="32sp" android:maxLines="1" />
+    <TextView android:id="@+id/w_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#FFB3AFA8" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+        <TextView android:id="@+id/b_power" style="@style/WidgetKey" android:text="⏻" android:visibility="gone" />
+        <TextView android:id="@+id/b_minus" style="@style/WidgetKey" android:text="−" />
+        <TextView android:id="@+id/b_plus" style="@style/WidgetKey" android:text="+" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- widget 2x2 con piu' sensori (Widgets2.kt) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Sensori" android:textColor="#FF8A9599" android:textSize="12sp" />
+        <TextView android:id="@+id/w_at" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FF8A9599" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/r1" style="@style/WidgetSensRow"><TextView android:id="@+id/n1" style="@style/WidgetSensName" /><TextView android:id="@+id/v1" style="@style/WidgetSensVal" /></LinearLayout>
+    <LinearLayout android:id="@+id/r2" style="@style/WidgetSensRow"><TextView android:id="@+id/n2" style="@style/WidgetSensName" /><TextView android:id="@+id/v2" style="@style/WidgetSensVal" /></LinearLayout>
+    <LinearLayout android:id="@+id/r3" style="@style/WidgetSensRow"><TextView android:id="@+id/n3" style="@style/WidgetSensName" /><TextView android:id="@+id/v3" style="@style/WidgetSensVal" /></LinearLayout>
+    <LinearLayout android:id="@+id/r4" style="@style/WidgetSensRow"><TextView android:id="@+id/n4" style="@style/WidgetSensName" /><TextView android:id="@+id/v4" style="@style/WidgetSensVal" /></LinearLayout>
+</LinearLayout>

@@ -122,6 +122,7 @@ class GateWidget : AppWidgetProvider() {
                 refreshAll(ctx, mapOf(n to if (err == null) "✓" else "✕"))
                 Toast.makeText(ctx, if (err == null) "${s.label}: inviato" else "${s.label}: $err", Toast.LENGTH_SHORT).show()
                 main.postDelayed({ refreshAll(ctx) }, 2500)
+                main.postDelayed({ readStates(ctx) }, 5000)
                 pr.finish()
             }
         }
@@ -130,6 +131,19 @@ class GateWidget : AppWidgetProvider() {
     companion object {
         const val ACTION = "me.synology.davidevinavil.casa.GATE"
         private val IDS = intArrayOf(R.id.g1, R.id.g2, R.id.g3)
+        /** Stato dei pulsanti dal relay ("<dispositivo>|<azione>" -> aperto/chiuso): aperto = giallo. */
+        @Volatile private var states: Map<String, String> = emptyMap()
+
+        /** Rilegge lo stato dal relay (all'apertura dell'app e dopo un comando). */
+        fun readStates(ctx: Context) {
+            val mgr = AppWidgetManager.getInstance(ctx)
+            if (mgr.getAppWidgetIds(ComponentName(ctx, GateWidget::class.java)).isEmpty()) return
+            thread {
+                val l = Relay.gateList(Relay.cookie()) ?: return@thread
+                states = l.flatMap { g -> g.stati.map { (k, v) -> "${g.id}|$k" to v } }.toMap()
+                main.post { refreshAll(ctx) }
+            }
+        }
 
         fun refreshAll(ctx: Context, marks: Map<Int, String> = emptyMap()) {
             val mgr = AppWidgetManager.getInstance(ctx)
@@ -147,7 +161,9 @@ class GateWidget : AppWidgetProvider() {
                 if (s == null) { v.setViewVisibility(id, View.GONE); continue }
                 any = true
                 v.setViewVisibility(id, View.VISIBLE)
-                v.setTextViewText(id, marks[n]?.let { "$it ${s.label}" } ?: s.label)
+                val open = states["${s.dev}|${s.azione}"] == "aperto"
+                v.setTextViewText(id, marks[n]?.let { "$it ${s.label}" } ?: if (open) "● ${s.label}\naperto" else s.label)
+                v.setTextColor(id, if (open && marks[n] == null) 0xFFE7C12C.toInt() else 0xFF2FC0FF.toInt())
                 val pi = PendingIntent.getBroadcast(ctx, n,
                     Intent(ctx, GateWidget::class.java).setAction(ACTION).putExtra("n", n),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

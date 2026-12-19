@@ -7,4 +7,8 @@
     <string name="widget_empty">Scegli gli accessi in Casa → Scorciatoie</string>
     <string name="widget_gate1">Accesso singolo</string>
     <string name="widget_sens1">Sensore</string>
+    <string name="widget_thermo">Termostato</string>
+    <string name="widget_ac">Climatizzatore</string>
+    <string name="widget_sensors">Sensori</string>
+    <string name="widget_cam">Telecamera</string>
 </resources>

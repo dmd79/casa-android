@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- widget 2x2 di una telecamera: ultima foto (Widgets2.kt) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:padding="6dp">
+    <ImageView android:id="@+id/w_img" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop" android:background="#FF26343A" />
+    <TextView android:id="@+id/w_name" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|start" android:layout_margin="4dp" android:background="#99000000" android:paddingHorizontal="6dp"
+        android:textColor="#FFF2F0EB" android:textSize="11sp" android:maxLines="1" />
+    <TextView android:id="@+id/w_at" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|end" android:layout_margin="4dp" android:background="#99000000" android:paddingHorizontal="6dp"
+        android:textColor="#FFF2F0EB" android:textSize="11sp" />
+    <TextView android:id="@+id/w_msg" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:textColor="#FF8A9599" android:textSize="12sp" />
+</FrameLayout>

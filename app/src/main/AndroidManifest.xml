@@ -80,6 +80,23 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sensor_one" />
         </receiver>
+        <!-- widget 2x2: termostato, climatizzatore, piu' sensori, telecamera (Widgets2.kt) -->
+        <receiver android:name=".ThermoWidget" android:exported="true" android:label="@string/widget_thermo">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_thermo" />
+        </receiver>
+        <receiver android:name=".AcWidget" android:exported="true" android:label="@string/widget_ac">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ac" />
+        </receiver>
+        <receiver android:name=".SensorsWidget" android:exported="true" android:label="@string/widget_sensors">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sensors" />
+        </receiver>
+        <receiver android:name=".CamWidget" android:exported="true" android:label="@string/widget_cam">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cam" />
+        </receiver>
         <!-- scelta di cosa mostra un widget, quando lo si aggiunge -->
         <activity android:name=".WidgetSetup" android:exported="true" android:label="Casa"
             android:theme="@style/Theme.Casa">

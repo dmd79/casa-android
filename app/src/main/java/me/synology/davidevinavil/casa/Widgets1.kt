@@ -72,6 +72,7 @@ object W1 {
     fun refreshAll(ctx: Context) {
         GateOneWidget.refresh(ctx)
         SensorWidget.refresh(ctx)
+        GateWidget.readStates(ctx)
     }
 
     fun openApp(ctx: Context, req: Int, tab: String?): PendingIntent =
@@ -221,54 +222,102 @@ class WidgetSetup : ComponentActivity() {
         setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         val mgr = AppWidgetManager.getInstance(this)
-        val gate = mgr.getAppWidgetInfo(id)?.provider?.className?.endsWith("GateOneWidget") == true
+        // tipo di widget: GateOneWidget, SensorWidget, ThermoWidget, AcWidget, SensorsWidget, CamWidget
+        val kind = mgr.getAppWidgetInfo(id)?.provider?.className?.substringAfterLast('.') ?: ""
         val app = application as CasaApp
         val cookie = Relay.cookie()
+        val ctx = this
 
         fun done() {
-            if (gate) GateOneWidget.show(this, id, null) else mgr.updateAppWidget(id, SensorWidget.views(this, id))
-            thread { if (gate) GateOneWidget.read(this) else SensorWidget.read(this) }
+            thread {
+                when (kind) {
+                    "GateOneWidget" -> GateOneWidget.read(ctx)
+                    "SensorWidget" -> SensorWidget.read(ctx)
+                    "ThermoWidget" -> ThermoWidget().read(ctx)
+                    "AcWidget" -> AcWidget().read(ctx)
+                    "SensorsWidget" -> SensorsWidget.read(ctx)
+                    "CamWidget" -> CamWidget.read(ctx)
+                }
+            }
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
             finish()
         }
+        fun save(vararg kv: Pair<String, String>) { W1.drop(ctx, id); W1.put(ctx, id, *kv); done() }
+
+        val title = when (kind) {
+            "GateOneWidget" -> "Quale accesso?"; "ThermoWidget" -> "Quale termostato?"; "AcWidget" -> "Quale climatizzatore?"
+            "SensorsWidget" -> "Quali sensori? (fino a 4)"; "CamWidget" -> "Quale telecamera?"; else -> "Quale sensore?"
+        }
+        val icon = when (kind) { "GateOneWidget" -> Icons.gate; "CamWidget" -> Icons.cam; "ThermoWidget" -> Icons.flame; "AcWidget" -> Icons.cool; else -> Icons.gauge }
+        val multi = kind == "SensorsWidget"
 
         setContent {
             ClimaTheme {
-                // (titolo, sotto, azione)
+                // (chiave, titolo, sotto, azione); per piu' sensori la chiave e' il codice
                 var items by remember { mutableStateOf<List<Triple<String, String, () -> Unit>>?>(null) }
+                var keys by remember { mutableStateOf<List<String>>(emptyList()) }
+                var picked by remember { mutableStateOf<List<String>>(emptyList()) }
                 LaunchedEffect(Unit) {
-                    items = withContext(Dispatchers.IO) {
-                        if (gate) {
-                            val rel = try { Relay.gates(cookie) } catch (e: Exception) { emptyList() }
-                            // Bluetooth solo per i cancelli che il relay non ha
-                            val bt = btGateBtns(app.store).filter { b -> rel.none { it.devName.trim().equals(b.devName.trim(), true) && it.azione == b.azione } }
-                            (rel + bt).map { b ->
-                                Triple(b.label, b.devName + if (b.dev.startsWith("bt:")) " · Bluetooth" else "") {
-                                    W1.drop(this@WidgetSetup, id)
-                                    W1.put(this@WidgetSetup, id, "dev" to b.dev, "devName" to b.devName, "az" to b.azione)
-                                    done()
+                    val r: List<Pair<String, Triple<String, String, () -> Unit>>> = withContext(Dispatchers.IO) {
+                        when (kind) {
+                            "GateOneWidget" -> {
+                                val rel = try { Relay.gates(cookie) } catch (e: Exception) { emptyList() }
+                                // Bluetooth solo per i cancelli che il relay non ha
+                                val bt = btGateBtns(app.store).filter { b -> rel.none { it.devName.trim().equals(b.devName.trim(), true) && it.azione == b.azione } }
+                                (rel + bt).map { b ->
+                                    b.dev to Triple(b.label, b.devName + if (b.dev.startsWith("bt:")) " · Bluetooth" else "") {
+                                        save("dev" to b.dev, "devName" to b.devName, "az" to b.azione)
+                                    }
                                 }
                             }
-                        } else {
-                            Relay.parseList(Relay.listRaw(cookie)).filter { it.cur != null }.map { d ->
-                                Triple(d.name, (d.cur?.let { W1.num(it) + "°" } ?: "") + (d.hum?.let { " · " + W1.num(it) + "%" } ?: "") + " · " + d.id) {
-                                    W1.drop(this@WidgetSetup, id)
-                                    W1.put(this@WidgetSetup, id, "dev" to d.id, "name" to d.name)
-                                    done()
+                            "CamWidget" -> try {
+                                val c = (java.net.URL(Relay.BASE + "/frigate/api/config").openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 4000; readTimeout = 8000; if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
+                                }
+                                val j = if (c.responseCode == 200) org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }) else null
+                                c.disconnect()
+                                val cams = j?.optJSONObject("cameras")
+                                cams?.keys()?.asSequence()?.filter { cams.optJSONObject(it)?.optBoolean("enabled", true) != false }?.map { k ->
+                                    val n = cams.optJSONObject(k)?.optString("friendly_name")?.takeIf { it.isNotBlank() } ?: k.replace('_', ' ')
+                                    k to Triple(n, k) { save("cam" to k, "name" to n) }
+                                }?.toList() ?: emptyList()
+                            } catch (e: Exception) { emptyList() }
+                            else -> {
+                                val type = when (kind) { "ThermoWidget" -> "thermostat"; "AcWidget" -> "ac"; else -> null }
+                                Relay.parseList(Relay.listRaw(cookie)).filter { if (type != null) it.type == type else it.cur != null }.map { d ->
+                                    d.id to Triple(d.name, (d.cur?.let { W1.num(it) + "°" } ?: "") + (d.hum?.let { " · " + W1.num(it) + "%" } ?: "") + " · " + d.id) {
+                                        if (multi) {
+                                            picked = if (d.id in picked) picked - d.id else if (picked.size < 4) picked + d.id else picked
+                                        } else save("dev" to d.id, "name" to d.name)
+                                    }
                                 }
                             }
                         }
                     }
+                    keys = r.map { it.first }
+                    items = r.map { it.second }
                 }
                 Column(Modifier.fillMaxSize().background(pal.bg).statusBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())) {
-                    Text(if (gate) "Quale accesso?" else "Quale sensore?", color = pal.text, fontSize = 20.sp, modifier = Modifier.padding(bottom = 14.dp))
+                    Text(title, color = pal.text, fontSize = 20.sp, modifier = Modifier.padding(bottom = 14.dp))
                     val l = items
                     when {
                         l == null -> Text("carico…", color = pal.muted, fontSize = 14.sp)
-                        l.isEmpty() -> Text(if (gate) "Nessun accesso: entra in Casa con il tuo account (o abbina un cancello Bluetooth)."
-                            else "Nessun sensore: entra in Casa con il tuo account.", color = pal.muted, fontSize = 14.sp)
-                        else -> l.forEach { (t, s, go) ->
-                            WidgetPickRow(t, s, if (gate) Icons.gate else Icons.gauge, go)
+                        l.isEmpty() -> Text(when (kind) {
+                            "GateOneWidget" -> "Nessun accesso: entra in Casa con il tuo account (o abbina un cancello Bluetooth)."
+                            "CamWidget" -> "Nessuna telecamera: entra in Casa con il tuo account."
+                            else -> "Niente da mostrare: entra in Casa con il tuo account."
+                        }, color = pal.muted, fontSize = 14.sp)
+                        else -> {
+                            l.forEachIndexed { n, (t, s, go) ->
+                                val on = multi && keys.getOrNull(n) in picked
+                                WidgetPickRow(if (on) "✓ $t" else t, s, icon, go)
+                            }
+                            if (multi) Text(if (picked.isEmpty()) "Scegli almeno un sensore" else "Fatto (${picked.size})",
+                                color = if (picked.isEmpty()) pal.muted else pal.onAccent, fontSize = 16.sp,
+                                modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(R_CARD))
+                                    .background(if (picked.isEmpty()) pal.card else pal.accent)
+                                    .clickable(enabled = picked.isNotEmpty()) { save("devs" to picked.joinToString(",")) }
+                                    .padding(14.dp))
                         }
                     }
                 }
