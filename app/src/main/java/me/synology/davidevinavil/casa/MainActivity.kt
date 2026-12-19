@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
     private val pane = MutableStateFlow(Pane.WEB)
     // permesso del microfono chiesto dalle Telecamere (parla di Frigate)
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { cam.micResult(it) }
+    // file scelto dalla pagina Telecamere (messaggio da far suonare alla camera)
+    private val files = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { cam.fileResult(it.resultCode, it.data) }
 
     // Tema scelto in Altro → Tema: chiaro o scuro anche se il telefono e'
     // impostato diversamente. Cambia la configurazione della schermata, cosi'
@@ -53,6 +55,7 @@ class MainActivity : ComponentActivity() {
         web = makeWeb(this, app.store, nav)
         cam = CamWeb(this)
         cam.askMic = { mic.launch(android.Manifest.permission.RECORD_AUDIO) }
+        cam.pickFile = { files.launch(it) }
         setContent {
             ClimaTheme {
                 val p by pane.collectAsState()

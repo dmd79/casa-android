@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -146,6 +147,14 @@ class CamWeb(private val act: Activity) {
      * WebView lo riceve. [askMic] apre la richiesta di Android (MainActivity).
      */
     var askMic: () -> Unit = {}
+
+    /** Scelta di un file per la pagina (MainActivity apre il selettore di Android). */
+    var pickFile: (android.content.Intent) -> Unit = {}
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    fun fileResult(code: Int, data: android.content.Intent?) {
+        fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(code, data))
+        fileCb = null
+    }
     private var micReq: PermissionRequest? = null
 
     /** Risposta alla richiesta di Android. */
@@ -200,6 +209,10 @@ class CamWeb(private val act: Activity) {
                     if (u.path?.startsWith("/frigate/exports/") == true) {
                         download(u.toString(), v.settings.userAgentString, null, "video/mp4"); return true
                     }
+                    // foto a risoluzione piena delle impostazioni della camera
+                    if (u.path?.startsWith("/frigate/_casa/snap/") == true) {
+                        download(u.toString(), v.settings.userAgentString, null, "image/jpeg"); return true
+                    }
                     return false
                 }
                 // link esterni: fuori dall'app
@@ -240,6 +253,13 @@ class CamWeb(private val act: Activity) {
             override fun onHideCustomView() = hideFull()
 
             override fun onPermissionRequest(r: PermissionRequest) = onMic(r)
+
+            // "Scegli un file audio" nelle impostazioni della camera
+            override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null)
+                fileCb = cb
+                return try { pickFile(p.createIntent()); true } catch (e: Exception) { fileCb = null; false }
+            }
         }
     }
 
