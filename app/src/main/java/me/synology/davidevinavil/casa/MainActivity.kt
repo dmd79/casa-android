@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as CasaApp
@@ -136,8 +137,14 @@ class MainActivity : ComponentActivity() {
         return if (Regex("[a-z0-9]{8}").matches(code)) "/$code" else null
     }
 
+    // aggiornamento dell'app dal relay (Updater.kt): controllo una volta al
+    // giorno all'apertura; dopo il permesso "installa app" si riprende da qui
+    private val ms = kotlinx.coroutines.MainScope()
+
     override fun onStart() {
         super.onStart()
+        Upd.resume(this)
+        ms.launch { Upd.auto(this@MainActivity) }
         app.fg = true
         app.ble.resume()   // tornando in primo piano: ricollega subito il clima se serve
         if (::cam.isInitialized && pane.value == Pane.CAM) cam.open()

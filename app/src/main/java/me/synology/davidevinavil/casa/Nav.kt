@@ -310,6 +310,8 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
                     }
                 }
             }
+            // versione nuova dell'app: in basso, sopra la barra (pollice)
+            act?.let { UpdBanner(it, Modifier.align(Alignment.BottomCenter)) }
         }
     }
     // Barra: solo una striscia sottile in fondo (la pagina finisce sopra);
@@ -403,6 +405,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
 
     val open = sheet ?: return
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val upd by Upd.st.collectAsState()
     fun pick(f: () -> Unit) = { sheet = null; f() }
     val items: List<Item> = when (open) {
         Cat.HEAT -> heat.map { d ->
@@ -425,6 +428,26 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             add(Item("Tema", THEMES.first { it.first == store.theme }.second.first.lowercase(), Icons.theme, null, onClick = pick { themeSheet = true }))
             add(Item("Diagnosi tocchi", if (diagOn) "accesa: striscia in alto" else "spenta", Icons.touch, null,
                 onClick = pick { val v = !diagOn; store.diag = v; Diag.set(v) }))
+            // in fondo (vicino al pollice): aggiornamento dell'app dal relay (Updater.kt). Il menu
+            // resta aperto per vedere l'esito; con una versione nuova aggiorna.
+            val ctx = act
+            val sub = when (val u = upd) {
+                is Upd.St.Idle -> "tocca per controllare" + (ctx?.let { " · installata il " + Upd.day(Upd.installed(it)) } ?: "")
+                is Upd.St.Checking -> "controllo…"
+                is Upd.St.Latest -> "è già l'ultima versione"
+                is Upd.St.Avail -> "versione nuova del " + Upd.day(u.date) + " · tocca per aggiornare"
+                is Upd.St.Down -> "scarico… " + (if (u.tot > 0) "${u.got * 100 / u.tot}%" else "")
+                is Upd.St.Err -> u.msg
+            }
+            val uc = when (upd) { is Upd.St.Latest -> pal.ok; is Upd.St.Avail, is Upd.St.Down -> pal.accent; is Upd.St.Err -> pal.bad; else -> null }
+            if (ctx != null) add(Item("Aggiornamento app", sub, if (upd is Upd.St.Avail || upd is Upd.St.Down) Icons.download else Icons.refresh, uc,
+                selected = upd is Upd.St.Avail, onClick = {
+                    when (upd) {
+                        is Upd.St.Avail -> scope.launch { Upd.update(ctx) }
+                        is Upd.St.Down, is Upd.St.Checking -> {}
+                        else -> scope.launch { Upd.check(ctx, true) }
+                    }
+                }))
         }
     }
     ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = state, containerColor = pal.bg) {

@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- aggiornamento dell'app scaricato dal relay (Altro, avviso in basso) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android 12 e successivi: "Dispositivi nelle vicinanze", senza posizione -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
@@ -68,6 +70,12 @@
             android:icon="@drawable/ic_gate" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
+
+        <!-- Casa.apk scaricato dal relay, passato ad Android per l'installazione -->
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/upd_paths" />
+        </provider>
 
         <!-- widget della schermata Home con i pulsanti degli Accessi -->
         <receiver android:name=".GateWidget" android:exported="true" android:label="@string/widget">

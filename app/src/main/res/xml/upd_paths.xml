@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aggiornamento dell'app: cartella della cache dove Updater.kt scarica Casa.apk -->
+<paths>
+    <cache-path name="upd" path="upd/" />
+</paths>
