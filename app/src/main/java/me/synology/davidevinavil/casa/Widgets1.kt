@@ -232,6 +232,7 @@ class WidgetSetup : ComponentActivity() {
             thread {
                 when (kind) {
                     "GateOneWidget" -> GateOneWidget.read(ctx)
+                    "GateWidget" -> GateWidget.readStates(ctx)
                     "SensorWidget" -> SensorWidget.read(ctx)
                     "ThermoWidget" -> ThermoWidget().read(ctx)
                     "AcWidget" -> AcWidget().read(ctx)
@@ -245,11 +246,13 @@ class WidgetSetup : ComponentActivity() {
         fun save(vararg kv: Pair<String, String>) { W1.drop(ctx, id); W1.put(ctx, id, *kv); done() }
 
         val title = when (kind) {
-            "GateOneWidget" -> "Quale accesso?"; "ThermoWidget" -> "Quale termostato?"; "AcWidget" -> "Quale climatizzatore?"
+            "GateOneWidget" -> "Quale accesso?"; "GateWidget" -> "Quali accessi? (fino a 4)"; "ThermoWidget" -> "Quale termostato?"; "AcWidget" -> "Quale climatizzatore?"
             "SensorsWidget" -> "Quali sensori? (fino a 4)"; "CamWidget" -> "Quale telecamera?"; else -> "Quale sensore?"
         }
-        val icon = when (kind) { "GateOneWidget" -> Icons.gate; "CamWidget" -> Icons.cam; "ThermoWidget" -> Icons.flame; "AcWidget" -> Icons.cool; else -> Icons.gauge }
-        val multi = kind == "SensorsWidget"
+        val icon = when (kind) { "GateOneWidget", "GateWidget" -> Icons.gate; "CamWidget" -> Icons.cam; "ThermoWidget" -> Icons.flame; "AcWidget" -> Icons.cool; else -> Icons.gauge }
+        val multi = kind == "SensorsWidget" || kind == "GateWidget"
+        // accessi scelti per il widget 4x1 (chiave -> pulsante)
+        val gbtn = HashMap<String, GateBtn>()
 
         setContent {
             ClimaTheme {
@@ -260,13 +263,16 @@ class WidgetSetup : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     val r: List<Pair<String, Triple<String, String, () -> Unit>>> = withContext(Dispatchers.IO) {
                         when (kind) {
-                            "GateOneWidget" -> {
+                            "GateOneWidget", "GateWidget" -> {
                                 val rel = try { Relay.gates(cookie) } catch (e: Exception) { emptyList() }
                                 // Bluetooth solo per i cancelli che il relay non ha
                                 val bt = btGateBtns(app.store).filter { b -> rel.none { it.devName.trim().equals(b.devName.trim(), true) && it.azione == b.azione } }
                                 (rel + bt).map { b ->
-                                    b.dev to Triple(b.label, b.devName + if (b.dev.startsWith("bt:")) " · Bluetooth" else "") {
-                                        save("dev" to b.dev, "devName" to b.devName, "az" to b.azione)
+                                    val key = b.dev + "|" + b.azione
+                                    gbtn[key] = b
+                                    key to Triple(b.label, b.devName + if (b.dev.startsWith("bt:")) " · Bluetooth" else "") {
+                                        if (multi) picked = if (key in picked) picked - key else if (picked.size < 4) picked + key else picked
+                                        else save("dev" to b.dev, "devName" to b.devName, "az" to b.azione)
                                     }
                                 }
                             }
@@ -312,11 +318,14 @@ class WidgetSetup : ComponentActivity() {
                                 val on = multi && keys.getOrNull(n) in picked
                                 WidgetPickRow(if (on) "✓ $t" else t, s, icon, go)
                             }
-                            if (multi) Text(if (picked.isEmpty()) "Scegli almeno un sensore" else "Fatto (${picked.size})",
+                            if (multi) Text(if (picked.isEmpty()) (if (kind == "GateWidget") "Scegli almeno un accesso" else "Scegli almeno un sensore") else "Fatto (${picked.size})",
                                 color = if (picked.isEmpty()) pal.muted else pal.onAccent, fontSize = 16.sp,
                                 modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(R_CARD))
                                     .background(if (picked.isEmpty()) pal.card else pal.accent)
-                                    .clickable(enabled = picked.isNotEmpty()) { save("devs" to picked.joinToString(",")) }
+                                    .clickable(enabled = picked.isNotEmpty()) {
+                                        if (kind == "GateWidget") { W1.drop(ctx, id); GateWidget.save(ctx, id, picked.mapNotNull { gbtn[it] }); done() }
+                                        else save("devs" to picked.joinToString(","))
+                                    }
                                     .padding(14.dp))
                         }
                     }

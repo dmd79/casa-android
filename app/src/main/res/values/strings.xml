@@ -4,7 +4,7 @@
     <string name="tile2">Accesso 2</string>
     <string name="tile3">Accesso 3</string>
     <string name="widget">Accessi</string>
-    <string name="widget_empty">Scegli gli accessi in Casa → Scorciatoie</string>
+    <string name="widget_empty">Tieni premuto il widget per scegliere gli accessi</string>
     <string name="widget_gate1">Accesso singolo</string>
     <string name="widget_sens1">Sensore</string>
     <string name="widget_thermo">Termostato</string>

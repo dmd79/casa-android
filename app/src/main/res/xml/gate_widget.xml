@@ -5,4 +5,6 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_gates"
+    android:configure="me.synology.davidevinavil.casa.WidgetSetup"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />
