@@ -28,7 +28,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -53,7 +57,8 @@ import java.util.Locale
  * Controllo automatico una volta al giorno all'apertura (barra in alto, con ×
  * torna il giorno dopo) e a mano da Altro → Aggiornamento app. L'installazione
  * la fa Android (schermata "Aggiorna"); la prima volta chiede di consentire a
- * Casa di installare app.
+ * Casa di installare app. L'installazione passa dal PackageInstaller di
+ * sistema; il numero di versione cresce a ogni build di GitHub.
  */
 object Upd {
     sealed class St {
@@ -178,11 +183,48 @@ object Upd {
             return
         }
         pending = null
-        val uri = FileProvider.getUriForFile(act, act.packageName + ".files", f)
-        act.startActivity(Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+        // Installatore di sistema direttamente (PackageInstaller): niente scelta
+        // dell'app con cui aprire il file, che con un installatore diverso
+        // impostato come predefinito falliva ("App non installata").
+        try {
+            val pi = act.packageManager.packageInstaller
+            val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            pi.openSession(id).use { s ->
+                s.openWrite("Casa.apk", 0, f.length()).use { o -> f.inputStream().use { it.copyTo(o) }; s.fsync(o) }
+                listen(act.applicationContext)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                s.commit(PendingIntent.getBroadcast(act, id, Intent(DONE).setPackage(act.packageName), flags).intentSender)
+            }
+        } catch (e: Exception) {
+            st.value = St.Err("installazione non riuscita")
+        }
+    }
+
+    private const val DONE = "me.synology.davidevinavil.casa.UPD_DONE"
+    private var rcv: BroadcastReceiver? = null
+
+    /** Esito dell'installatore: conferma dell'utente (schermata "Aggiorna") o errore. */
+    private fun listen(app: Context) {
+        if (rcv != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
+                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        val x: Intent? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                            else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_INTENT)
+                        x?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(it) }
+                    }
+                    PackageInstaller.STATUS_SUCCESS -> {}   // l'app si riavvia aggiornata
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> st.value = St.Err("aggiornamento annullato")
+                    PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                        st.value = St.Err("versione sul relay non installabile (più vecchia o firmata diversamente)")
+                    else -> st.value = St.Err("installazione non riuscita" +
+                        (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: ""))
+                }
+            }
+        }
+        ContextCompat.registerReceiver(app, r, IntentFilter(DONE), ContextCompat.RECEIVER_NOT_EXPORTED)
+        rcv = r
     }
 
     /** Ritorno nell'app: dopo il permesso si installa il file gia' scaricato. */

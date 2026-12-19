@@ -24,8 +24,13 @@ android {
         applicationId = "me.synology.davidevinavil.casa"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        // Numero di versione dalla build di GitHub (Actions → "Compila APK" #N):
+        // cresce da solo a ogni build, cosi' l'aggiornamento dal relay non
+        // trova mai una versione "piu' vecchia" (Android la rifiuterebbe).
+        // Compilando sul PC resta 2.
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = run ?: 2
+        versionName = if (run != null) "2.$run" else "2.0"
         buildConfigField("String", "BASE_URL", "\"https://davidevinavil.synology.me:8443\"")
         // stesso indirizzo del relay, per i link che apre l'app (AndroidManifest)
         manifestPlaceholders["relayHost"] = "davidevinavil.synology.me"
