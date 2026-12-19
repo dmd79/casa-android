@@ -35,6 +35,49 @@ fun openGateBtn(app: CasaApp, b: GateBtn, cookie: String?, who: String): String?
     return runBlocking { app.gates.open(g.address, b.azione, who, 8000) }?.let { err }
 }
 
+/**
+ * Stato dei cancelli nei widget (Accessi 4x1 e Accesso singolo), una sola
+ * lettura del relay per tutti. Dopo un comando si rilegge a 4, 10, 15, 30 s e
+ * poi ogni minuto per qualche minuto (il cancello impiega un po' ad aprirsi e
+ * chiudersi); finche' qualcosa risulta aperto si continua ogni minuto, fino a
+ * 15 minuti. Altrimenti: all'apertura dell'app e ogni 30 minuti (Android).
+ */
+object GatePoll {
+    private val DELAYS = longArrayOf(4000, 10000, 15000, 30000)
+    @Volatile private var until = 0L
+    @Volatile private var running = false
+
+    private fun any(ctx: Context): Boolean {
+        val m = AppWidgetManager.getInstance(ctx)
+        return m.getAppWidgetIds(ComponentName(ctx, GateWidget::class.java)).isNotEmpty() ||
+            m.getAppWidgetIds(ComponentName(ctx, GateOneWidget::class.java)).isNotEmpty()
+    }
+
+    /** minutes = 0: una lettura (e si continua solo se qualcosa e' aperto). */
+    fun kick(ctx0: Context, minutes: Int = 3) {
+        val ctx = ctx0.applicationContext
+        if (!any(ctx)) return
+        until = maxOf(until, System.currentTimeMillis() + minutes * 60_000L)
+        if (running) return
+        running = true
+        step(ctx, 0)
+    }
+
+    private fun step(ctx: Context, n: Int) {
+        thread {
+            val l = try { Relay.gateList(Relay.cookie()) } catch (e: Exception) { null }
+            if (l != null) { GateWidget.apply(ctx, l); GateOneWidget.apply(ctx, l) }
+            val open = l?.any { g -> g.stati.values.any { it == "aperto" } } == true
+            main.post {
+                val now = System.currentTimeMillis()
+                val go = now < until || (open && now < until + 15 * 60_000L)
+                if (go) main.postDelayed({ step(ctx, n + 1) }, if (n < DELAYS.size) DELAYS[n] else 60_000L)
+                else running = false
+            }
+        }
+    }
+}
+
 /** Pulsanti dei cancelli Bluetooth abbinati, per le scorciatoie. */
 fun btGateBtns(store: Store): List<GateBtn> =
     store.gates.value.flatMap { g -> g.azioni.map { GateBtn("bt:" + g.address, g.name, it) } }
@@ -132,7 +175,7 @@ class GateWidget : AppWidgetProvider() {
                 mgr.updateAppWidget(w, views(ctx, w, mapOf(n to if (err == null) "✓" else "✕")))
                 Toast.makeText(ctx, if (err == null) "${s.label}: inviato" else "${s.label}: $err", Toast.LENGTH_SHORT).show()
                 main.postDelayed({ refreshAll(ctx) }, 2500)
-                main.postDelayed({ readStates(ctx) }, 5000)
+                GatePoll.kick(ctx)   // il cancello si muove: stato riletto piu' volte
                 pr.finish()
             }
         }
@@ -157,15 +200,13 @@ class GateWidget : AppWidgetProvider() {
         fun save(ctx: Context, w: Int, l: List<GateBtn>) =
             W1.put(ctx, w, "btns" to l.take(4).joinToString("\n") { it.dev + "|" + it.devName.replace("|", " ") + "|" + it.azione })
 
-        /** Rilegge lo stato dal relay (all'apertura dell'app e dopo un comando). */
-        fun readStates(ctx: Context) {
-            val mgr = AppWidgetManager.getInstance(ctx)
-            if (mgr.getAppWidgetIds(ComponentName(ctx, GateWidget::class.java)).isEmpty()) return
-            thread {
-                val l = Relay.gateList(Relay.cookie()) ?: return@thread
-                states = l.flatMap { g -> g.stati.map { (k, v) -> "${g.id}|$k" to v } }.toMap()
-                main.post { refreshAll(ctx) }
-            }
+        /** Rilegge lo stato dal relay (all'apertura dell'app, ogni 30 minuti, dopo un comando). */
+        fun readStates(ctx: Context) = GatePoll.kick(ctx, 0)
+
+        /** Stato appena letto (GatePoll): aggiorna i widget Accessi. */
+        fun apply(ctx: Context, l: List<RelayGate>) {
+            states = l.flatMap { g -> g.stati.map { (k, v) -> "${g.id}|$k" to v } }.toMap()
+            main.post { refreshAll(ctx) }
         }
 
         fun refreshAll(ctx: Context, marks: Map<Int, String> = emptyMap()) {

@@ -72,7 +72,7 @@ object W1 {
     fun refreshAll(ctx: Context) {
         GateOneWidget.refresh(ctx)
         SensorWidget.refresh(ctx)
-        GateWidget.readStates(ctx)
+        GatePoll.kick(ctx, 0)
     }
 
     fun openApp(ctx: Context, req: Int, tab: String?): PendingIntent =
@@ -108,7 +108,7 @@ class GateOneWidget : AppWidgetProvider() {
                 if (err != null) Toast.makeText(ctx, "${b.label}: $err", Toast.LENGTH_SHORT).show()
                 pr.finish()
                 // lo stato cambia dopo qualche secondo (il cancello si muove)
-                main1.postDelayed({ refresh(ctx) }, 5000)
+                GatePoll.kick(ctx)
             }
         }
     }
@@ -118,13 +118,15 @@ class GateOneWidget : AppWidgetProvider() {
 
         private fun ids(ctx: Context) = AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, GateOneWidget::class.java))
 
-        fun refresh(ctx: Context) { if (ids(ctx).isNotEmpty()) thread { read(ctx) } }
+        fun refresh(ctx: Context) = GatePoll.kick(ctx, 0)
 
         /** Stato dal relay (fuori dal thread principale). */
-        fun read(ctx: Context) {
+        fun read(ctx: Context) { Relay.gateList(Relay.cookie())?.let { apply(ctx, it) } }
+
+        /** Stato appena letto (GatePoll). */
+        fun apply(ctx: Context, l: List<RelayGate>?) {
             val ids = ids(ctx)
             if (ids.isEmpty()) return
-            val l = Relay.gateList(Relay.cookie())
             ids.forEach { id ->
                 val dev = W1.get(ctx, id, "dev") ?: return@forEach
                 if (l != null && !dev.startsWith("bt:")) {
