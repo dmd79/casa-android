@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -104,6 +105,12 @@ fun makeWeb(ctx: Context, store: Store, nav: WebNav): WebView = WebView(ctx).app
     cm.setAcceptCookie(true)
     cm.setAcceptThirdPartyCookies(this, true)
     addJavascriptInterface(Bridge(ctx.applicationContext, store, this, nav), "CasaApp")
+    // Passkey (relay 2.3.0): la pagina di accesso del relay le usa come in
+    // Chrome. Serve una WebView recente; se non c'e' si entra con la password.
+    // Il relay pubblica in assetlinks.json che questa app (firma casa.keystore)
+    // puo' usare le passkey di davidevinavil.synology.me.
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION))
+        WebSettingsCompat.setWebAuthenticationSupport(settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
     val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
     if (early) WebViewCompat.addDocumentStartJavaScript(this, START_JS, setOf(Relay.BASE))
 
