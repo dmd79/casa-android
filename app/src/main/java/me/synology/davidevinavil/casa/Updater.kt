@@ -89,7 +89,8 @@ object Upd {
 
     /** Impronta dell'APK installato (ricalcolata solo dopo un aggiornamento). */
     private fun selfHash(ctx: Context): String {
-        val p = prefs(ctx), at = installed(ctx)
+        val p = prefs(ctx)
+        val at = installed(ctx)
         if (p.getLong("selfAt", -1) == at) p.getString("self", null)?.let { return it }
         val h = sha(File(ctx.applicationInfo.sourceDir))
         p.edit().putLong("selfAt", at).putString("self", h).apply()
