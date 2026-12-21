@@ -105,7 +105,8 @@ object Upd {
     private fun conn(path: String): HttpURLConnection =
         (URL(Relay.BASE + path).openConnection() as HttpURLConnection).apply {
             connectTimeout = 5000
-            readTimeout = 20000
+            // il relay 2.6.0, al controllo, scarica prima da GitHub la versione nuova
+            readTimeout = 50000
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("Connection", "close")
             Relay.cookie()?.let { if (it.isNotBlank()) setRequestProperty("Cookie", it) }

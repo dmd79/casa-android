@@ -57,7 +57,7 @@ object Upd {
     }
 
     private fun conn(ctx: Context, path: String) = (URL(Api.BASE + path).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 8000; readTimeout = 30000
+        connectTimeout = 8000; readTimeout = 50000   // il relay prima scarica da GitHub
         setRequestProperty("Cache-Control", "no-store")
         Api.cookie(ctx).let { if (it.isNotBlank()) setRequestProperty("Cookie", it) }
     }
