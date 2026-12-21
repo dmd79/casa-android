@@ -367,19 +367,19 @@ fun ThermoScreen(id: String) {
                 Text(if (m == null) d.name else if (m == "✓") "✓ inviato" else m, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE },
                     fontSize = (13 * k).sp, modifier = Modifier.at(0.5f, 0.21f).widthIn(max = (150 * k).dp))
-                Row(Modifier.at(0.5f, 0.39f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
+                Row(Modifier.at(0.5f, 0.40f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
                     Text(d2(cur ?: d.cur) + "°", fontSize = (43 * k).sp, fontWeight = FontWeight.Medium)
                     d.hum?.let { Text(d2(it) + "%", color = CYAN, fontSize = (16 * k).sp, modifier = Modifier.padding(bottom = (8 * k).dp)) }
                 }
-                // fiamma, pompa e acqua calda: accese se attive
-                Row(Modifier.at(0.5f, 0.548f), horizontalArrangement = Arrangement.spacedBy((3 * k).dp)) {
+                // fiamma, pompa e acqua calda (accese se attive): in basso, distanziate
+                Row(Modifier.at(0.5f, 0.84f), horizontalArrangement = Arrangement.spacedBy((4.5f * k).dp)) {
                     BoilerIcon(FLAME, d.flame == true, (24 * k).dp)
                     BoilerIcon(PUMP, d.pump == true, (24 * k).dp)
                     BoilerIcon(TAP, d.dhw, (24 * k).dp)
                 }
-                Box(Modifier.at(0.228f, 0.70f)) { RoundKey("−", size = (48 * k).toInt()) { change(-1, 0.1) } }
-                Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.70f))
-                Box(Modifier.at(0.772f, 0.70f)) { RoundKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
+                Box(Modifier.at(0.228f, 0.62f)) { RoundKey("−", size = (48 * k).toInt()) { change(-1, 0.1) } }
+                Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
+                Box(Modifier.at(0.772f, 0.62f)) { RoundKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
             } else {
                 val sc = rememberScrollState()
                 Column(Modifier.fillMaxSize().crown(fr1) { scope.launch { sc.scrollBy(it * 48f) } }.verticalScroll(sc)
