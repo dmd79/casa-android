@@ -175,7 +175,7 @@ fun Home(nav: NavHostController) {
                     val (s, c) = thermoState(d)
                     Chip(onClick = { nav.navigate("thermo/" + d.id) }, modifier = Modifier.fillMaxWidth(),
                         label = { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(if (!d.online) "non in linea" else d2(d.cur) + "° → " + d2(d.tgt) + "° · " + s, color = if (d.online) c else GREY, maxLines = 1) },
+                        secondaryLabel = { Text(if (!d.online) "non in linea" else d2(d.cur) + "° → " + f1(d.tgt) + "° · " + s, color = if (d.online) c else GREY, maxLines = 1) },
                         colors = chipCol)
                 }
             }
@@ -364,7 +364,7 @@ fun ThermoScreen(id: String) {
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(d2(cur ?: d.cur) + "°", fontSize = 42.sp, fontWeight = FontWeight.Medium)
-                        Text("obiettivo " + d2(shown) + "°" + (d.hum?.let { " · " + d2(it) + "%" } ?: ""), color = GREY, fontSize = 13.sp)
+                        Text("obiettivo " + f1(shown) + "°" + (d.hum?.let { " · " + d2(it) + "%" } ?: ""), color = GREY, fontSize = 13.sp)
                     }
                     // fiamma, pompa e acqua calda: accese se attive
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

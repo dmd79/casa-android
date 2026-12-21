@@ -192,4 +192,6 @@ object Api {
 
 /** Numeri all'italiana: 20,62 */
 fun d2(v: Double?) = if (v == null) "—" else "%.2f".format(Locale.ITALY, v)
+/** obiettivo del termostato: sempre un decimale (18,5) */
+fun f1(v: Double?) = if (v == null) "—" else "%.1f".format(Locale.ITALY, v)
 fun d1(v: Double?) = if (v == null) "—" else "%.1f".format(Locale.ITALY, v).removeSuffix(",0")
