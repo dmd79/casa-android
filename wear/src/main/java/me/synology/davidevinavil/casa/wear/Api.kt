@@ -47,6 +47,9 @@ object Api {
 
     class Unauthorized : Exception()
 
+    fun withDev(ck: String, dev: String): String =
+        (ck.split(";").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("bt_a=") } + "bt_a=$dev").joinToString("; ")
+
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     private fun conn(ctx: Context, path: String, dev: String?, method: String): HttpURLConnection {
@@ -59,7 +62,9 @@ object Api {
         // collegamento tenuto aperto e riusato: dall'orologio ogni nuova
         // connessione sicura costa quasi un secondo (passa dal telefono)
         var ck = cookie(ctx)
-        if (dev != null) ck = if (ck.isBlank()) "bt_a=$dev" else "$ck; bt_a=$dev"
+        // il dispositivo del comando: tolto quello aperto per ultimo sul
+        // telefono (bt_a), altrimenti il relay userebbe quello (404)
+        if (dev != null) ck = withDev(ck, dev)
         if (ck.isNotBlank()) c.setRequestProperty("Cookie", ck)
         return c
     }

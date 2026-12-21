@@ -33,7 +33,8 @@ private val main2 = Handler(Looper.getMainLooper())
 private object Dev {
     /** Comando a un dispositivo attraverso il relay (come la sua pagina): null se riuscito. */
     fun post(id: String, path: String): String? = try {
-        val ck = (Relay.cookie() ?: "").let { if (it.isBlank()) "bt_a=$id" else "$it; bt_a=$id" }
+        // tolto il dispositivo aperto per ultimo nell'app (bt_a): il relay userebbe quello
+        val ck = ((Relay.cookie() ?: "").split(";").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("bt_a=") } + "bt_a=$id").joinToString("; ")
         val c = (URL(Relay.BASE + path).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; connectTimeout = 4000; readTimeout = 8000
             setRequestProperty("Cookie", ck); setRequestProperty("Connection", "close")

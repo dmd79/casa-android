@@ -270,17 +270,22 @@ fun ThermoScreen(id: String) {
                 CircularProgressIndicator(progress = (((shown ?: 5.0) - 5.0) / 25.0).toFloat().coerceIn(0f, 1f),
                     modifier = Modifier.fillMaxSize().padding(3.dp), startAngle = 135f, endAngle = 45f,
                     indicatorColor = col, trackColor = BG2, strokeWidth = 5.dp)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(d.name, color = GREY, fontSize = 11.sp, maxLines = 1)
-                    Text("● " + stato, color = col, fontSize = 11.sp)
-                    Text(d2(d.cur) + "°", fontSize = 34.sp, fontWeight = FontWeight.Medium)
-                    Text("obiettivo " + d2(shown) + "°" + (d.hum?.let { " · " + d2(it) + "%" } ?: ""), color = GREY, fontSize = 11.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                        RoundKey("−") { change(-1, 0.1) }
-                        RoundKey("+") { change(1, 0.1) }
+                // distribuita su tutto il quadrante (sotto l'ora, sopra il bordo)
+                Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(d.name, color = GREY, fontSize = 12.sp, maxLines = 1)
+                        Text("● " + stato, color = col, fontSize = 12.sp)
                     }
-                    msg?.let { Text(it, color = ORANGE, fontSize = 10.sp) }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(d2(d.cur) + "°", fontSize = 44.sp, fontWeight = FontWeight.Medium)
+                        Text("obiettivo " + d2(shown) + "°" + (d.hum?.let { " · " + d2(it) + "%" } ?: ""), color = GREY, fontSize = 13.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(44.dp)) {
+                        RoundKey("−", size = 46) { change(-1, 0.1) }
+                        RoundKey("+", size = 46) { change(1, 0.1) }
+                    }
+                    Text(msg ?: "", color = ORANGE, fontSize = 11.sp)
                 }
             } else {
                 val sc = rememberScrollState()
@@ -377,34 +382,32 @@ fun AcScreen(id: String, nav: NavHostController) {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { temp(it) }, contentAlignment = Alignment.Center) {
                 if (a == null) { Text(if (!d.online) "non in linea" else "…", color = GREY); return@Box }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(d.name + " · stanza " + d1(a.current) + "°", color = GREY, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 30.dp))
-                    Spacer(Modifier.height(6.dp))
-                    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(BG2).clickable { nav.navigate("acmode/$id") }.padding(horizontal = 14.dp, vertical = 5.dp)) {
-                        Text(acModeLabel(a.mode) + "  ›", color = if (off) GREY else CYAN, fontSize = 13.sp)
+                Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly) {
+                    Text(d.name + " · stanza " + d1(a.current) + "°", color = GREY, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 34.dp))
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(BG2).clickable { nav.navigate("acmode/$id") }.padding(horizontal = 16.dp, vertical = 7.dp)) {
+                        Text(acModeLabel(a.mode) + "  ›", color = if (off) GREY else CYAN, fontSize = 14.sp)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        RoundKey("−") { temp(-1) }
-                        Text(d1(a.target) + "°", fontSize = 34.sp, fontWeight = FontWeight.Medium, color = if (off) GREY else Color.White,
-                            modifier = Modifier.width(76.dp), textAlign = TextAlign.Center)
-                        RoundKey("+") { temp(1) }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                        RoundKey("−", size = 44) { temp(-1) }
+                        Text(d1(a.target) + "°", fontSize = 44.sp, fontWeight = FontWeight.Medium, color = if (off) GREY else Color.White,
+                            textAlign = TextAlign.Center)
+                        RoundKey("+", size = 44) { temp(1) }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Vane("↕", VANE_V.firstOrNull { it.first == a.vs }?.second ?: a.vs) { vane(true) }
                         Button(onClick = {
                             val m = if (off) (p.getString("acl_$id", null) ?: "cool") else "off"
                             ac = a.copy(mode = m)
                             send("mode=" + AC_SET.getValue(m))
-                        }, modifier = Modifier.size(36.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (off) BG2 else CYAN)) {
+                        }, modifier = Modifier.size(44.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (off) BG2 else CYAN)) {
                             PowerIcon(if (off) Color.White else Color(0xFF111111))
                         }
                         if (a.hasH) Vane("↔", VANE_H.firstOrNull { it.first == a.hs }?.second ?: a.hs) { vane(false) }
-                        else Spacer(Modifier.width(64.dp))
+                        else Spacer(Modifier.width(76.dp))
                     }
-                    msg?.let { Text(it, color = ORANGE, fontSize = 10.sp) }
+                    Text(msg ?: "", color = ORANGE, fontSize = 11.sp)
                 }
             } else {
                 val sc = rememberScrollState()
@@ -428,7 +431,7 @@ fun AcScreen(id: String, nav: NavHostController) {
 /** Simbolo di accensione disegnato (il carattere ⏻ manca nel font dell'orologio). */
 @Composable
 fun PowerIcon(c: Color) {
-    Canvas(Modifier.size(16.dp)) {
+    Canvas(Modifier.size(20.dp)) {
         val w = size.minDimension
         val st = Stroke(width = w * 0.13f, cap = StrokeCap.Round)
         drawArc(c, startAngle = -60f, sweepAngle = 300f, useCenter = false,
@@ -439,8 +442,8 @@ fun PowerIcon(c: Color) {
 
 @Composable
 fun Vane(ic: String, t: String, onClick: () -> Unit) {
-    Box(Modifier.width(64.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(BG2).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text("$ic $t", fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+    Box(Modifier.width(76.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(BG2).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text("$ic $t", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 
