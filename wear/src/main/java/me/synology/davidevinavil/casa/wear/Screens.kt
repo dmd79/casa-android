@@ -47,7 +47,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -356,29 +359,27 @@ fun ThermoScreen(id: String) {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { change(it, 0.1) }, contentAlignment = Alignment.Center) {
                 Horseshoe((((shown ?: 5.0) - 5.0) / 25.0).toFloat(), col)
-                Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(d.name, color = GREY, fontSize = 12.sp, maxLines = 1)
-                        Text("● " + stato, color = col, fontSize = 12.sp)
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(d2(cur ?: d.cur) + "°", fontSize = 42.sp, fontWeight = FontWeight.Medium)
-                        Text("obiettivo " + f1(shown) + "°" + (d.hum?.let { " · " + d2(it) + "%" } ?: ""), color = GREY, fontSize = 13.sp)
-                    }
-                    // fiamma, pompa e acqua calda: accese se attive
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BoilerIcon(FLAME, d.flame == true)
-                        BoilerIcon(PUMP, d.pump == true)
-                        BoilerIcon(TAP, d.dhw)
-                    }
-                    // vicini al centro: in basso il quadrante e' stretto (prima finivano sull'arco)
-                    Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-                        RoundKey("−", size = 44) { change(-1, 0.1) }
-                        RoundKey("+", size = 44) { change(1, 0.1) }
-                    }
-                    StatusLine(cmd)
+                // posizioni in proporzione al quadrante (anteprima: 248 dp, 45 mm):
+                // − e + dentro il bordo dell'arco anche nella parte bassa, stretta
+                val k = LocalConfiguration.current.screenWidthDp / 248f
+                val m = cmd.msg
+                // nome, o per 2 s l'esito del comando (in basso non c'e' spazio)
+                Text(if (m == null) d.name else if (m == "✓") "✓ inviato" else m, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE },
+                    fontSize = (13 * k).sp, modifier = Modifier.at(0.5f, 0.21f).widthIn(max = (150 * k).dp))
+                Row(Modifier.at(0.5f, 0.39f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
+                    Text(d2(cur ?: d.cur) + "°", fontSize = (43 * k).sp, fontWeight = FontWeight.Medium)
+                    d.hum?.let { Text(d2(it) + "%", color = CYAN, fontSize = (16 * k).sp, modifier = Modifier.padding(bottom = (8 * k).dp)) }
                 }
+                // fiamma, pompa e acqua calda: accese se attive
+                Row(Modifier.at(0.5f, 0.548f), horizontalArrangement = Arrangement.spacedBy((3 * k).dp)) {
+                    BoilerIcon(FLAME, d.flame == true, (24 * k).dp)
+                    BoilerIcon(PUMP, d.pump == true, (24 * k).dp)
+                    BoilerIcon(TAP, d.dhw, (24 * k).dp)
+                }
+                Box(Modifier.at(0.228f, 0.70f)) { RoundKey("−", size = (48 * k).toInt()) { change(-1, 0.1) } }
+                Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.70f))
+                Box(Modifier.at(0.772f, 0.70f)) { RoundKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
             } else {
                 val sc = rememberScrollState()
                 Column(Modifier.fillMaxSize().crown(fr1) { scope.launch { sc.scrollBy(it * 48f) } }.verticalScroll(sc)
@@ -428,8 +429,14 @@ val TAP: ImageVector = vec(11f, 11f, -61.5f, -64.7f) {
 }
 
 @Composable
-fun BoilerIcon(v: ImageVector, on: Boolean) {
-    Image(imageVector = v, contentDescription = null, modifier = Modifier.size(22.dp), alpha = if (on) 1f else 0.28f)
+fun BoilerIcon(v: ImageVector, on: Boolean, size: androidx.compose.ui.unit.Dp = 22.dp) {
+    Image(imageVector = v, contentDescription = null, modifier = Modifier.size(size), alpha = if (on) 1f else 0.28f)
+}
+
+/** Elemento centrato nel punto (fx, fy) del quadrante, in frazioni della larghezza/altezza. */
+fun Modifier.at(fx: Float, fy: Float): Modifier = this.layout { mm, c ->
+    val p = mm.measure(c.copy(minWidth = 0, minHeight = 0))
+    layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth * fx - p.width / 2f).toInt(), (c.maxHeight * fy - p.height / 2f).toInt()) }
 }
 
 @Composable
