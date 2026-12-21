@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
         AppLock.onStart(this, ::askUnlock)
         W1.refreshAll(this)   // widget: valori nuovi aprendo l'app
         refreshWidgets2(this)
+        WearSync.push(this)   // accesso dell'orologio
         Upd.resume(this)
         ms.launch { Upd.auto(this@MainActivity) }
         app.fg = true
@@ -170,6 +171,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         app.fg = false
         AppLock.onStop(this)
+        WearSync.push(this)   // sessione magari rinnovata intanto
         if (::cam.isInitialized) cam.pause()   // in secondo piano il live si ferma
         super.onStop()
     }

@@ -67,4 +67,6 @@ dependencies {
     // 1.14: passkey nella WebView (WebSettingsCompat.setWebAuthenticationSupport)
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // accesso dell'app dell'orologio (Data Layer)
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
 }

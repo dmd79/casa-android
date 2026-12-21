@@ -57,6 +57,13 @@
             </intent-filter>
         </activity>
 
+        <!-- l'orologio chiede l'accesso (WearSync.kt) -->
+        <service android:name=".PhoneWear" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/casa" />
+            </intent-filter>
+        </service>
         <!-- riquadri nelle impostazioni rapide: un pulsante degli Accessi ciascuno -->
         <service android:name=".GateTile1" android:exported="true" android:label="@string/tile1"
             android:icon="@drawable/ic_gate" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

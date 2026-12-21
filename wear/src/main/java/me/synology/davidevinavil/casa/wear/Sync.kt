@@ -1,0 +1,52 @@
+package me.synology.davidevinavil.casa.wear
+
+import android.content.Context
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Accesso: la sessione del relay la manda l'app Casa del telefono
+ * (WearSync.kt) con il Data Layer. Si salva e si aggiorna il riquadro.
+ */
+class AuthListener : WearableListenerService() {
+    override fun onDataChanged(ev: DataEventBuffer) {
+        ev.forEach { e ->
+            val item = e.dataItem
+            if (item.uri.path == AuthSync.PATH) AuthSync.save(applicationContext, DataMapItem.fromDataItem(item).dataMap.getString("ck"),
+                DataMapItem.fromDataItem(item).dataMap.getString("who"))
+        }
+    }
+}
+
+object AuthSync {
+    const val PATH = "/casa/auth"
+
+    fun save(ctx: Context, ck: String?, who: String?) {
+        if (ck.isNullOrBlank()) return
+        val p = Api.prefs(ctx)
+        val changed = p.getString("ck", "") != ck
+        p.edit().putString("ck", ck).putString("who", who ?: "").apply()
+        if (changed) GateTile.refresh(ctx)
+    }
+
+    /** Legge l'ultimo accesso mandato dal telefono; se non c'e' lo chiede. */
+    suspend fun pull(ctx: Context): Boolean {
+        try {
+            val items = Wearable.getDataClient(ctx).dataItems.await()
+            try {
+                items.forEach { if (it.uri.path == PATH) DataMapItem.fromDataItem(it).dataMap.let { m -> save(ctx, m.getString("ck"), m.getString("who")) } }
+            } finally { items.release() }
+        } catch (e: Exception) { }
+        return Api.hasLogin(ctx)
+    }
+
+    /** Chiede al telefono di rimandare la sessione (scaduta o mancante). */
+    suspend fun ask(ctx: Context): Boolean = try {
+        val nodes = Wearable.getNodeClient(ctx).connectedNodes.await()
+        nodes.forEach { Wearable.getMessageClient(ctx).sendMessage(it.id, "/casa/need", null).await() }
+        nodes.isNotEmpty()
+    } catch (e: Exception) { false }
+}

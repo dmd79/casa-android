@@ -23,7 +23,13 @@ jobs:
           if [ -f Casa/settings.gradle.kts ]; then cd Casa; fi
           gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Casa.apk"
+          # app dell'orologio (Wear OS)
+          cp wear/build/outputs/apk/debug/wear-debug.apk "$GITHUB_WORKSPACE/CasaWear.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Casa-apk
           path: Casa.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CasaWear-apk
+          path: CasaWear.apk

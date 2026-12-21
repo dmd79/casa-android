@@ -1,0 +1,76 @@
+package me.synology.davidevinavil.casa.wear
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import androidx.wear.compose.material.MaterialTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Stato condiviso delle schermate. */
+object S {
+    val devs = mutableStateOf<List<Dev>?>(null)
+    val gates = mutableStateOf<List<Gate>>(emptyList())
+    val err = mutableStateOf<String?>(null)
+    val login = mutableStateOf(true)
+    /** app in primo piano: solo allora si rileggono i valori */
+    val fg = mutableStateOf(false)
+
+    /** Rilegge dispositivi e Accessi (e il riquadro). */
+    suspend fun load(ctx: Context) = withContext(Dispatchers.IO) {
+        if (!Api.hasLogin(ctx) && !AuthSync.pull(ctx)) { login.value = false; AuthSync.ask(ctx); return@withContext }
+        try {
+            val l = Api.list(ctx)
+            if (l == null) { err.value = "relay non raggiungibile"; return@withContext }
+            login.value = true
+            err.value = null
+            devs.value = l
+            val g = Api.gates(ctx, l)
+            gates.value = g
+            GateTile.store(ctx, g)
+        } catch (e: Api.Unauthorized) {
+            // sessione scaduta: si chiede quella nuova al telefono
+            login.value = false
+            AuthSync.ask(ctx)
+        }
+    }
+
+    fun gatesJson(l: List<Gate>) = JSONArray().apply {
+        l.forEach { put(JSONObject().put("d", it.dev).put("n", it.devName).put("a", it.azione).put("s", it.stato ?: "").put("o", it.online)) }
+    }.toString()
+
+    fun parseGates(raw: String?): List<Gate> = try {
+        val a = JSONArray(raw ?: "[]")
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Gate(it.getString("d"), it.optString("n"), it.getString("a"), it.optString("s").ifBlank { null }, it.optBoolean("o", true)) } }
+    } catch (e: Exception) { emptyList() }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        // all'avvio subito l'ultimo elenco degli Accessi (poi si rilegge)
+        if (S.gates.value.isEmpty()) S.gates.value = S.parseGates(Api.prefs(this).getString("gates", null))
+        setContent {
+            MaterialTheme {
+                val nav = rememberSwipeDismissableNavController()
+                SwipeDismissableNavHost(navController = nav, startDestination = "home") {
+                    composable("home") { Home(nav) }
+                    composable("gate/{k}") { GateScreen(it.arguments?.getString("k") ?: "") }
+                    composable("thermo/{id}") { ThermoScreen(it.arguments?.getString("id") ?: "") }
+                    composable("ac/{id}") { AcScreen(it.arguments?.getString("id") ?: "", nav) }
+                    composable("acmode/{id}") { AcModeScreen(it.arguments?.getString("id") ?: "", nav) }
+                }
+            }
+        }
+    }
+
+    override fun onStart() { super.onStart(); S.fg.value = true }
+    override fun onStop() { S.fg.value = false; super.onStop() }
+}
