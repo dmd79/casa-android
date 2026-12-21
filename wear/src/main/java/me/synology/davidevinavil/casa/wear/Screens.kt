@@ -257,19 +257,31 @@ class Cmds(private val scope: kotlinx.coroutines.CoroutineScope) {
     /** niente letture mentre parte un comando e per qualche secondo dopo */
     fun quiet(ms: Long) = sending > 0 || System.currentTimeMillis() - touched < ms
 
-    /** Comando dopo [wait] ms dall'ultimo tocco con la stessa chiave (uno solo per raffica). */
-    fun send(key: String, wait: Long, block: () -> String?) {
+    /**
+     * Comando dopo [wait] ms dall'ultimo tocco con la stessa chiave (uno solo
+     * per raffica). Con [verify]: si rilegge dal dispositivo se il valore e'
+     * quello mandato; se no si rimanda una volta, poi "non preso".
+     */
+    fun send(key: String, wait: Long, verify: (suspend () -> Boolean?)? = null, block: () -> String?) {
         touch()
         jobs[key]?.cancel()
         jobs[key] = scope.launch {
             delay(wait)
             sending++
             msg = "invio…"
-            val e = withContext(Dispatchers.IO) { block() }
-            sending--
-            touch()
-            msg = e ?: "✓"
-            if (e == null) { delay(2500); if (msg == "✓") msg = null }
+            try {
+                var e = withContext(Dispatchers.IO) { block() }
+                if (e == null && verify != null) {
+                    delay(1200)
+                    if (verify() == false) {
+                        e = withContext(Dispatchers.IO) { block() }
+                        if (e == null) { delay(1500); if (verify() == false) e = "non preso dal dispositivo" }
+                    }
+                }
+                touch()
+                msg = e ?: "✓"
+                if (e == null) { delay(2500); if (msg == "✓") msg = null }
+            } finally { sending-- }
         }
     }
 }
@@ -326,7 +338,10 @@ fun ThermoScreen(id: String) {
     fun change(n: Int, st: Double) {
         val v = ((((shown ?: 20.0) + n * st) * 100).roundToInt() / 100.0).coerceIn(5.0, 30.0)
         tgt = v
-        cmd.send("t", 500) { Api.thermoTarget(ctx, id, v) }
+        cmd.send("t", 400, verify = {
+            val c = withContext(Dispatchers.IO) { try { Api.thermoClimate(ctx, id) } catch (e: Exception) { null } }
+            c?.first?.let { devTgt = it; kotlin.math.abs(it - v) < 0.05 }
+        }) { Api.thermoTarget(ctx, id, v) }
     }
     fun sw(name: String, on: Boolean, apply: (Thermo) -> Thermo) {
         th = apply(th)
@@ -341,7 +356,7 @@ fun ThermoScreen(id: String) {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { change(it, 0.1) }, contentAlignment = Alignment.Center) {
                 Horseshoe((((shown ?: 5.0) - 5.0) / 25.0).toFloat(), col)
-                Column(Modifier.fillMaxSize().padding(top = 32.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceEvenly) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(d.name, color = GREY, fontSize = 12.sp, maxLines = 1)
@@ -351,14 +366,15 @@ fun ThermoScreen(id: String) {
                         Text(d2(cur ?: d.cur) + "°", fontSize = 42.sp, fontWeight = FontWeight.Medium)
                         Text("obiettivo " + d2(shown) + "°" + (d.hum?.let { " · " + d2(it) + "%" } ?: ""), color = GREY, fontSize = 13.sp)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    // fiamma, pompa e acqua calda: accese se attive
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BoilerIcon(FLAME, d.flame == true)
+                        BoilerIcon(PUMP, d.pump == true)
+                        BoilerIcon(TAP, d.dhw)
+                    }
+                    // vicini al centro: in basso il quadrante e' stretto (prima finivano sull'arco)
+                    Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
                         RoundKey("−", size = 44) { change(-1, 0.1) }
-                        // fiamma, pompa e acqua calda: accese se attive
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            BoilerIcon(FLAME, d.flame == true)
-                            BoilerIcon(PUMP, d.pump == true)
-                            BoilerIcon(TAP, d.dhw)
-                        }
                         RoundKey("+", size = 44) { change(1, 0.1) }
                     }
                     StatusLine(cmd)
@@ -375,10 +391,6 @@ fun ThermoScreen(id: String) {
                     }
                     Toggle("Riscaldamento", th.ch ?: false) { v -> sw("Boiler Central Heating enabled", v) { it.copy(ch = v) } }
                     Toggle("Programma orario", th.timer ?: false) { v -> sw("Timer enable", v) { it.copy(timer = v) } }
-                    Chip(onClick = {}, modifier = Modifier.fillMaxWidth(), colors = chipCol,
-                        label = { Text("Caldaia") },
-                        secondaryLabel = { Text(when { d.flame == true && d.dhw -> "fiamma · acqua calda"; d.flame == true -> "fiamma accesa"; d.ch == false -> "riscaldamento spento"; else -> "fiamma spenta" } +
-                            if (d.pump == true) " · pompa" else "", color = col) })
                     StatusLine(cmd)
                 }
             }
