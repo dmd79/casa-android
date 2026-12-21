@@ -77,5 +77,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); S.fg.value = true }
+    override fun onResume() { super.onResume(); Upd.resume(this) }
     override fun onStop() { S.fg.value = false; super.onStop() }
 }

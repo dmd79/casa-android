@@ -15,6 +15,8 @@ data class Dev(
     val id: String, val name: String, val type: String, val online: Boolean, val ok: Boolean,
     val cur: Double?, val tgt: Double?, val hum: Double?, val mode: String,
     val ch: Boolean?, val flame: Boolean?, val dhw: Boolean,
+    /** relay 2.6.0: pompa, Giorno (Target mode), programma orario; null = relay piu' vecchio */
+    val pump: Boolean? = null, val tm: Boolean? = null, val tmr: Boolean? = null,
 )
 
 /** Pulsante degli Accessi con lo stato ("aperto"/"chiuso"/null se senza sensore). */
@@ -83,8 +85,15 @@ object Api {
         body
     } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
 
-    /** Comando: null se riuscito, altrimenti il motivo. */
-    fun post(ctx: Context, path: String, dev: String? = null): String? = try {
+    /**
+     * Comando: null se riuscito, altrimenti il motivo. Se il collegamento
+     * riusato era gia' chiuso si riprova una volta (i comandi sono tutti
+     * "imposta a": mandarli due volte non cambia niente).
+     */
+    fun post(ctx: Context, path: String, dev: String? = null): String? =
+        post1(ctx, path, dev).let { if (it == "relay non raggiungibile") post1(ctx, path, dev) else it }
+
+    private fun post1(ctx: Context, path: String, dev: String?): String? = try {
         val c = conn(ctx, path, dev, "POST")
         c.doOutput = true
         c.setFixedLengthStreamingMode(0)
@@ -118,7 +127,9 @@ object Api {
                 o.optString("type").ifBlank { "other" }, o.optBoolean("online"), o.optBoolean("ok"),
                 num("cur"), num("tgt"), num("hum"), s.optString("mode"),
                 if (s.has("ch")) s.optBoolean("ch") else null, if (s.has("flame")) s.optBoolean("flame") else null,
-                s.optBoolean("dhw"))
+                s.optBoolean("dhw"),
+                if (s.has("pump")) s.optBoolean("pump") else null, if (s.has("tm")) s.optBoolean("tm") else null,
+                if (s.has("tmr")) s.optBoolean("tmr") else null)
         }
     }
 
@@ -147,6 +158,13 @@ object Api {
         val c = async { switchOn(ctx, dev, "Timer enable") }
         Thermo(a.await(), b.await(), c.await())
     }
+
+    /** Obiettivo e temperatura direttamente dal termostato (non dalla lista del relay). */
+    fun thermoClimate(ctx: Context, dev: String): Pair<Double?, Double?>? = try {
+        val j = JSONObject(get(ctx, "/climate/" + enc("Central heating"), dev) ?: "")
+        fun n(k: String) = if (j.has(k) && !j.isNull(k)) j.optString(k).toDoubleOrNull() else null
+        Pair(n("target_temperature"), n("current_temperature"))
+    } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
 
     fun ac(ctx: Context, dev: String): Ac? = try {
         val j = JSONObject(get(ctx, "/data", dev) ?: "")

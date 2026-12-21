@@ -4,6 +4,9 @@ name: Compila APK
 on:
   workflow_dispatch:
   push:
+# contents: write = pubblicare la release con gli APK (li scarica il relay)
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,3 +36,16 @@ jobs:
         with:
           name: CasaWear-apk
           path: CasaWear.apk
+      # Release con i due APK (non zippati): il relay con github_token la
+      # scarica da solo in /share/casa. Si tengono le ultime 5.
+      - name: Pubblica la release
+        if: github.ref == 'refs/heads/stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          printf '%s\n' "${MSG:-build manuale}" > notes.txt
+          gh release create "b${{ github.run_number }}" Casa.apk CasaWear.apk \
+            --target "${{ github.sha }}" --title "Casa ${{ github.run_number }}" --notes-file notes.txt --latest
+          gh release list --limit 100 --json tagName,createdAt -q 'sort_by(.createdAt) | reverse | .[5:][].tagName' \
+            | xargs -r -n1 gh release delete --yes --cleanup-tag

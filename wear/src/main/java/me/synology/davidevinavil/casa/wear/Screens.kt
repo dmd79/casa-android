@@ -1,6 +1,11 @@
 package me.synology.davidevinavil.casa.wear
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -129,6 +134,11 @@ fun Home(nav: NavHostController) {
     val gates by S.gates
     val err by S.err
     val login by S.login
+    // aggiornamento dell'app: una volta al giorno aprendo l'elenco
+    LaunchedEffect(Unit) { Upd.auto(ctx) }
+    val act = ctx as? android.app.Activity
+    val updMsg by Upd.msg
+    val updAvail by Upd.avail
     // solo con l'elenco davanti (resta sotto le altre schermate)
     Poll(15000) { if (nav.currentDestination?.route == "home") S.load(ctx) }
     val st = rememberScalingLazyListState()
@@ -140,6 +150,11 @@ fun Home(nav: NavHostController) {
                 return@ScalingLazyColumn
             }
             err?.let { m -> item { Text(m, color = ORANGE, fontSize = 12.sp, textAlign = TextAlign.Center) } }
+            if (updAvail) item {
+                Chip(onClick = { act?.let { scope.launch { Upd.tap(it) } } }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Aggiorna l'app") }, secondaryLabel = { Text(updMsg ?: "versione nuova", maxLines = 2) },
+                    colors = ChipDefaults.chipColors(backgroundColor = CYAN, contentColor = Color(0xFF111111), secondaryContentColor = Color(0xFF111111)))
+            }
             if (devs == null && gates.isEmpty()) item { Text("…", color = GREY) }
             if (gates.isNotEmpty()) {
                 item { ListHeader { Text("Accessi") } }
@@ -185,6 +200,12 @@ fun Home(nav: NavHostController) {
                         colors = chipCol)
                 }
             }
+            item { Spacer(Modifier.height(8.dp)) }
+            item {
+                Chip(onClick = { act?.let { scope.launch { Upd.tap(it) } } }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    label = { Text("Aggiornamento app", maxLines = 1) },
+                    secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 2) })
+            }
         }
     }
 }
@@ -223,7 +244,56 @@ fun GateScreen(key: String) {
     }
 }
 
+// ── invio dei comandi con lo stato ("invio…" → "✓") ────────
+
+/** Comandi di una schermata: quanti in corso, ultimo tocco, messaggio. */
+class Cmds(private val scope: kotlinx.coroutines.CoroutineScope) {
+    var sending by mutableStateOf(0)
+    var touched by mutableStateOf(0L)
+    var msg by mutableStateOf<String?>(null)
+    private val jobs = HashMap<String, Job>()
+
+    fun touch() { touched = System.currentTimeMillis() }
+    /** niente letture mentre parte un comando e per qualche secondo dopo */
+    fun quiet(ms: Long) = sending > 0 || System.currentTimeMillis() - touched < ms
+
+    /** Comando dopo [wait] ms dall'ultimo tocco con la stessa chiave (uno solo per raffica). */
+    fun send(key: String, wait: Long, block: () -> String?) {
+        touch()
+        jobs[key]?.cancel()
+        jobs[key] = scope.launch {
+            delay(wait)
+            sending++
+            msg = "invio…"
+            val e = withContext(Dispatchers.IO) { block() }
+            sending--
+            touch()
+            msg = e ?: "✓"
+            if (e == null) { delay(2500); if (msg == "✓") msg = null }
+        }
+    }
+}
+
+@Composable
+fun StatusLine(c: Cmds) {
+    val m = c.msg
+    Text(m ?: "", color = when { m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE }, fontSize = 12.sp, maxLines = 1)
+}
+
 // ── termostato ─────────────────────────────────────────────
+
+/** Arco a ferro di cavallo aperto in alto (lascia libera l'ora), pieno da sinistra. */
+@Composable
+fun Horseshoe(p: Float, col: Color) {
+    Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+        val w = 5.dp.toPx()
+        val tl = Offset(w / 2, w / 2)
+        val sz = Size(size.width - w, size.height - w)
+        val st = Stroke(width = w, cap = StrokeCap.Round)
+        drawArc(BG2, 305f, 290f, false, tl, sz, style = st)
+        if (p > 0f) drawArc(col, 235f, -290f * p.coerceIn(0f, 1f), false, tl, sz, style = st)
+    }
+}
 
 @Composable
 fun ThermoScreen(id: String) {
@@ -231,33 +301,36 @@ fun ThermoScreen(id: String) {
     val scope = rememberCoroutineScope()
     val devs by S.devs
     val d = devs?.firstOrNull { it.id == id } ?: return
-    var th by remember { mutableStateOf<Thermo?>(null) }
-    var tgt by remember { mutableStateOf<Double?>(null) }
-    var touched by remember { mutableStateOf(0L) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    Poll(5000) {
-        if (System.currentTimeMillis() - touched < 4000) return@Poll
-        S.load(ctx, withGates = false)
-        th = withContext(Dispatchers.IO) { try { Api.thermo(ctx, id) } catch (e: Exception) { null } } ?: th
-        if (System.currentTimeMillis() - touched >= 4000) tgt = null
-    }
-    val shown = tgt ?: d.tgt
-    fun change(n: Int, st: Double) {
-        val v = (((shown ?: 20.0) + n * st) * 100).roundToInt() / 100.0
-        tgt = v.coerceIn(5.0, 30.0)
-        touched = System.currentTimeMillis()
-        job?.cancel()
-        job = scope.launch {
-            delay(800)   // un solo comando dopo l'ultimo scatto
-            msg = withContext(Dispatchers.IO) { Api.thermoTarget(ctx, id, tgt!!) }
-            touched = System.currentTimeMillis()
+    val cmd = remember { Cmds(scope) }
+    var tgt by remember { mutableStateOf<Double?>(null) }       // scelto qui, non ancora confermato
+    var devTgt by remember { mutableStateOf<Double?>(null) }    // letto dal termostato
+    var cur by remember { mutableStateOf<Double?>(null) }
+    var th by remember { mutableStateOf(Thermo(d.tm, d.ch, d.tmr)) }
+    var listT by remember { mutableStateOf(0L) }
+    // come il clima: obiettivo e temperatura direttamente dal termostato (una
+    // lettura); caldaia, Giorno/Notte e programma dalla lista ogni 15 s
+    Poll(4000) {
+        if (cmd.quiet(6000)) return@Poll
+        val c = withContext(Dispatchers.IO) { try { Api.thermoClimate(ctx, id) } catch (e: Exception) { null } }
+        if (c != null && !cmd.quiet(6000)) { devTgt = c.first ?: devTgt; cur = c.second ?: cur; tgt = null }
+        if (System.currentTimeMillis() - listT > 15000 && !cmd.quiet(6000)) {
+            listT = System.currentTimeMillis()
+            S.load(ctx, withGates = false)
+            val n = S.devs.value?.firstOrNull { it.id == id } ?: return@Poll
+            // relay prima della 2.6.0: Giorno/Notte e programma letti dal termostato
+            val t = if (n.tm == null) withContext(Dispatchers.IO) { try { Api.thermo(ctx, id) } catch (e: Exception) { null } } else null
+            if (!cmd.quiet(6000)) th = Thermo(n.tm ?: t?.day ?: th.day, n.ch ?: t?.ch ?: th.ch, n.tmr ?: t?.timer ?: th.timer)
         }
     }
+    val shown = tgt ?: devTgt ?: d.tgt
+    fun change(n: Int, st: Double) {
+        val v = ((((shown ?: 20.0) + n * st) * 100).roundToInt() / 100.0).coerceIn(5.0, 30.0)
+        tgt = v
+        cmd.send("t", 500) { Api.thermoTarget(ctx, id, v) }
+    }
     fun sw(name: String, on: Boolean, apply: (Thermo) -> Thermo) {
-        th = apply(th ?: Thermo(null, null, null))
-        touched = System.currentTimeMillis()
-        scope.launch { msg = withContext(Dispatchers.IO) { Api.thermoSwitch(ctx, id, name, on) }; delay(1500); touched = 0; S.load(ctx, withGates = false) }
+        th = apply(th)
+        cmd.send(name, 0) { Api.thermoSwitch(ctx, id, name, on) }
     }
     val pager = rememberPagerState(pageCount = { 2 })
     val fr0 = remember { FocusRequester() }
@@ -267,25 +340,28 @@ fun ThermoScreen(id: String) {
     Scaffold(timeText = { if (pager.currentPage == 0) TimeText() }) {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { change(it, 0.1) }, contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(progress = (((shown ?: 5.0) - 5.0) / 25.0).toFloat().coerceIn(0f, 1f),
-                    modifier = Modifier.fillMaxSize().padding(3.dp), startAngle = 135f, endAngle = 45f,
-                    indicatorColor = col, trackColor = BG2, strokeWidth = 5.dp)
-                // distribuita su tutto il quadrante (sotto l'ora, sopra il bordo)
-                Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                Horseshoe((((shown ?: 5.0) - 5.0) / 25.0).toFloat(), col)
+                Column(Modifier.fillMaxSize().padding(top = 32.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceEvenly) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(d.name, color = GREY, fontSize = 12.sp, maxLines = 1)
                         Text("● " + stato, color = col, fontSize = 12.sp)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(d2(d.cur) + "°", fontSize = 44.sp, fontWeight = FontWeight.Medium)
+                        Text(d2(cur ?: d.cur) + "°", fontSize = 42.sp, fontWeight = FontWeight.Medium)
                         Text("obiettivo " + d2(shown) + "°" + (d.hum?.let { " · " + d2(it) + "%" } ?: ""), color = GREY, fontSize = 13.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(44.dp)) {
-                        RoundKey("−", size = 46) { change(-1, 0.1) }
-                        RoundKey("+", size = 46) { change(1, 0.1) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        RoundKey("−", size = 44) { change(-1, 0.1) }
+                        // fiamma, pompa e acqua calda: accese se attive
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BoilerIcon(FLAME, d.flame == true)
+                            BoilerIcon(PUMP, d.pump == true)
+                            BoilerIcon(TAP, d.dhw)
+                        }
+                        RoundKey("+", size = 44) { change(1, 0.1) }
                     }
-                    Text(msg ?: "", color = ORANGE, fontSize = 11.sp)
+                    StatusLine(cmd)
                 }
             } else {
                 val sc = rememberScrollState()
@@ -294,19 +370,54 @@ fun ThermoScreen(id: String) {
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Comandi", color = GREY, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Seg("☀ Giorno", th?.day == true, Modifier.weight(1f)) { sw("Target mode", true) { it.copy(day = true) } }
-                        Seg("☾ Notte", th?.day == false, Modifier.weight(1f)) { sw("Target mode", false) { it.copy(day = false) } }
+                        Seg("☀ Giorno", th.day == true, Modifier.weight(1f)) { sw("Target mode", true) { it.copy(day = true) } }
+                        Seg("☾ Notte", th.day == false, Modifier.weight(1f)) { sw("Target mode", false) { it.copy(day = false) } }
                     }
-                    Toggle("Riscaldamento", th?.ch ?: d.ch ?: false) { v -> sw("Boiler Central Heating enabled", v) { it.copy(ch = v) } }
-                    Toggle("Programma orario", th?.timer ?: false) { v -> sw("Timer enable", v) { it.copy(timer = v) } }
+                    Toggle("Riscaldamento", th.ch ?: false) { v -> sw("Boiler Central Heating enabled", v) { it.copy(ch = v) } }
+                    Toggle("Programma orario", th.timer ?: false) { v -> sw("Timer enable", v) { it.copy(timer = v) } }
                     Chip(onClick = {}, modifier = Modifier.fillMaxWidth(), colors = chipCol,
                         label = { Text("Caldaia") },
-                        secondaryLabel = { Text(when { d.flame == true && d.dhw -> "fiamma · acqua calda"; d.flame == true -> "fiamma accesa"; d.ch == false -> "riscaldamento spento"; else -> "fiamma spenta" }, color = col) })
-                    msg?.let { Text(it, color = ORANGE, fontSize = 10.sp) }
+                        secondaryLabel = { Text(when { d.flame == true && d.dhw -> "fiamma · acqua calda"; d.flame == true -> "fiamma accesa"; d.ch == false -> "riscaldamento spento"; else -> "fiamma spenta" } +
+                            if (d.pump == true) " · pompa" else "", color = col) })
+                    StatusLine(cmd)
                 }
             }
         }
     }
+}
+
+// icone della caldaia, disegnate come sul display del termostato (boiler.js)
+private fun vec(w: Float, h: Float, tx: Float, ty: Float, build: ImageVector.Builder.() -> Unit) =
+    ImageVector.Builder(defaultWidth = 22.dp, defaultHeight = 22.dp, viewportWidth = w, viewportHeight = h)
+        .addGroup(translationX = tx, translationY = ty).apply(build).clearGroup().build()
+
+private fun ImageVector.Builder.fillP(d: String, c: Color) = addPath(addPathNodes(d), fill = SolidColor(c))
+private fun ImageVector.Builder.strokeP(d: String, c: Color) = addPath(addPathNodes(d), stroke = SolidColor(c),
+    strokeLineWidth = 1f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+
+val FLAME: ImageVector = vec(16f, 17f, -42f, -61.8f) {
+    fillP("M50 78C44.5 78 42.5 74.5 43 71.5C43.4 69 44.8 67.6 45.4 65.8C46.4 67.4 46.6 68.6 46.6 69.6C47.4 67.2 48.6 64.6 50.4 63C51 65.6 53 67.2 54.2 69.2C54.6 68.2 55 67.4 55.6 66.6C57 68.8 57.4 70.4 57.2 72C57 75.6 54.6 78 50 78Z", Color(0xFFFF6A00))
+    fillP("M50 77.6C47.6 77.6 46.6 76 46.8 74.4C47 72.8 48.8 71.4 50 69.8C50.8 71.8 53.4 72.6 53.3 74.6C53.2 76.4 52.2 77.6 50 77.6Z", Color(0xFFFFC533))
+}
+val PUMP: ImageVector = vec(11f, 11f, -26f, -65.5f) {
+    fillP("M29.9 71a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z", CYAN)
+    strokeP("M27.18 69.43A4.6 4.6 0 0 1 35.48 68.7", CYAN)
+    strokeP("M34.1 67.9L35.48 68.7L35.48 67.1", CYAN)
+    strokeP("M35.82 72.57A4.6 4.6 0 0 1 27.52 73.3", CYAN)
+    strokeP("M28.9 74.1L27.52 73.3L27.52 74.9", CYAN)
+}
+val TAP: ImageVector = vec(11f, 11f, -61.5f, -64.7f) {
+    val w = Color(0xFFF2F0EB)
+    strokeP("M62.5 67.5h3.6v2.8h-3.6z", w)
+    strokeP("M66.1 68.9h2.4a1.8 1.8 0 0 1 1.8 1.8v.9", w)
+    strokeP("M69 71.6h2.6", w)
+    strokeP("M64.3 67.5v-2.2h1.8", w)
+    strokeP("M70.3 73.2c0 .7-.5.9-.5 1.4a.5.5 0 0 0 1 0c0-.5-.5-.7-.5-1.4z", CYAN)
+}
+
+@Composable
+fun BoilerIcon(v: ImageVector, on: Boolean) {
+    Image(imageVector = v, contentDescription = null, modifier = Modifier.size(22.dp), alpha = if (on) 1f else 0.28f)
 }
 
 @Composable
@@ -338,93 +449,82 @@ fun AcScreen(id: String, nav: NavHostController) {
     val scope = rememberCoroutineScope()
     val devs by S.devs
     val d = devs?.firstOrNull { it.id == id } ?: return
+    val cmd = remember { Cmds(scope) }
     var ac by remember { mutableStateOf<Ac?>(null) }
-    var touched by remember { mutableStateOf(0L) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    var tJob by remember { mutableStateOf<Job?>(null) }
-    var vJob by remember { mutableStateOf<Job?>(null) }
-    var hJob by remember { mutableStateOf<Job?>(null) }
     val p = Api.prefs(ctx)
     Poll(5000) {
-        if (System.currentTimeMillis() - touched < 4000) return@Poll
+        if (cmd.quiet(4000)) return@Poll
         val a = withContext(Dispatchers.IO) { try { Api.ac(ctx, id) } catch (e: Exception) { null } }
-        if (a != null && System.currentTimeMillis() - touched >= 4000) {
+        if (a != null && !cmd.quiet(4000)) {
             ac = a
             if (a.mode != "off") p.edit().putString("acl_$id", a.mode).apply()   // per riaccendere
         }
     }
     val a = ac
-    fun now() { touched = System.currentTimeMillis() }
-    fun send(q: String) { now(); scope.launch { msg = withContext(Dispatchers.IO) { Api.acSet(ctx, id, q) }; now() } }
     fun temp(n: Int) {
         val c = a ?: return
         val v = ((c.target ?: 24.0) + n).coerceIn(16.0, 30.0)
-        ac = c.copy(target = v); now()
-        tJob?.cancel()
-        tJob = scope.launch { delay(800); msg = withContext(Dispatchers.IO) { Api.acSet(ctx, id, "target_temperature=" + "%.1f".format(java.util.Locale.ROOT, v)) }; now() }
+        ac = c.copy(target = v)
+        cmd.send("t", 500) { Api.acSet(ctx, id, "target_temperature=" + "%.1f".format(java.util.Locale.ROOT, v)) }
     }
-    // alette: ogni tocco passa alla posizione dopo; parte solo l'ultima scelta
+    // alette e ventola: ogni tocco passa alla posizione dopo; parte solo l'ultima scelta
     fun vane(vert: Boolean) {
         val c = a ?: return
         val l = if (vert) VANE_V else VANE_H
-        val cur = l.indexOfFirst { it.first == if (vert) c.vs else c.hs }
-        val nx = l[(cur + 1).mod(l.size)].first
-        ac = if (vert) c.copy(vs = nx) else c.copy(hs = nx); now()
-        val run = suspend { delay(700); msg = withContext(Dispatchers.IO) { Api.acVane(ctx, id, vert, nx) }; now() }
-        if (vert) { vJob?.cancel(); vJob = scope.launch { run() } } else { hJob?.cancel(); hJob = scope.launch { run() } }
+        val nx = l[(l.indexOfFirst { it.first == if (vert) c.vs else c.hs } + 1).mod(l.size)].first
+        ac = if (vert) c.copy(vs = nx) else c.copy(hs = nx)
+        cmd.send(if (vert) "v" else "h", 700) { Api.acVane(ctx, id, vert, nx) }
     }
-    val pager = rememberPagerState(pageCount = { 2 })
-    val fr0 = remember { FocusRequester() }
-    val fr1 = remember { FocusRequester() }
-    LaunchedEffect(pager.currentPage) { try { (if (pager.currentPage == 0) fr0 else fr1).requestFocus() } catch (e: Exception) { } }
+    fun fan() {
+        val c = a ?: return
+        // Auto con il clima spento o in Ventilatore lo split la rifiuta: si salta
+        val l = AC_FANS.filter { !(it.first == "auto" && (c.mode == "off" || c.mode == "fan")) }
+        val nx = l[(l.indexOfFirst { it.first == c.fan } + 1).mod(l.size)].first
+        ac = c.copy(fan = nx)
+        cmd.send("f", 700) { Api.acSet(ctx, id, "fan_mode=" + nx.uppercase()) }
+    }
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
     val off = a == null || a.mode == "off"
-    Scaffold(timeText = { if (pager.currentPage == 0) TimeText() }) {
-        VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { temp(it) }, contentAlignment = Alignment.Center) {
-                if (a == null) { Text(if (!d.online) "non in linea" else "…", color = GREY); return@Box }
-                Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly) {
-                    Text(d.name + " · stanza " + d1(a.current) + "°", color = GREY, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 34.dp))
-                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(BG2).clickable { nav.navigate("acmode/$id") }.padding(horizontal = 16.dp, vertical = 7.dp)) {
-                        Text(acModeLabel(a.mode) + "  ›", color = if (off) GREY else CYAN, fontSize = 14.sp)
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                        RoundKey("−", size = 44) { temp(-1) }
-                        Text(d1(a.target) + "°", fontSize = 44.sp, fontWeight = FontWeight.Medium, color = if (off) GREY else Color.White,
-                            textAlign = TextAlign.Center)
-                        RoundKey("+", size = 44) { temp(1) }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Vane("↕", VANE_V.firstOrNull { it.first == a.vs }?.second ?: a.vs) { vane(true) }
-                        Button(onClick = {
-                            val m = if (off) (p.getString("acl_$id", null) ?: "cool") else "off"
-                            ac = a.copy(mode = m)
-                            send("mode=" + AC_SET.getValue(m))
-                        }, modifier = Modifier.size(44.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (off) BG2 else CYAN)) {
-                            PowerIcon(if (off) Color.White else Color(0xFF111111))
-                        }
-                        if (a.hasH) Vane("↔", VANE_H.firstOrNull { it.first == a.hs }?.second ?: a.hs) { vane(false) }
-                        else Spacer(Modifier.width(76.dp))
-                    }
-                    Text(msg ?: "", color = ORANGE, fontSize = 11.sp)
+    Scaffold(timeText = { TimeText() }) {
+        Box(Modifier.fillMaxSize().crown(fr) { temp(it) }, contentAlignment = Alignment.Center) {
+            if (a == null) { Text(if (!d.online) "non in linea" else "…", color = GREY); return@Box }
+            Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly) {
+                Text(d.name + " · stanza " + d1(a.current) + "°", color = GREY, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 34.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill(acModeLabel(a.mode) + "  ›", if (off) GREY else CYAN) { nav.navigate("acmode/$id") }
+                    Pill("༄ " + (AC_FANS.firstOrNull { it.first == a.fan }?.second ?: a.fan)) { fan() }
                 }
-            } else {
-                val sc = rememberScrollState()
-                Column(Modifier.fillMaxSize().crown(fr1) { scope.launch { sc.scrollBy(it * 48f) } }.verticalScroll(sc)
-                    .padding(horizontal = 14.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Ventola", color = GREY, fontSize = 12.sp)
-                    AC_FANS.forEach { (k, t) ->
-                        val on = a?.fan == k
-                        Chip(onClick = { a?.let { ac = it.copy(fan = k) }; send("fan_mode=" + k.uppercase()) }, modifier = Modifier.fillMaxWidth(),
-                            label = { Text(t) }, icon = { if (on) Text("✓", color = Color(0xFF111111)) },
-                            colors = ChipDefaults.chipColors(backgroundColor = if (on) CYAN else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
-                    }
-                    msg?.let { Text(it, color = ORANGE, fontSize = 10.sp) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    RoundKey("−", size = 44) { temp(-1) }
+                    Text(d1(a.target) + "°", fontSize = 44.sp, fontWeight = FontWeight.Medium, color = if (off) GREY else Color.White,
+                        textAlign = TextAlign.Center)
+                    RoundKey("+", size = 44) { temp(1) }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Vane("↕", VANE_V.firstOrNull { it.first == a.vs }?.second ?: a.vs) { vane(true) }
+                    Button(onClick = {
+                        val m = if (off) (p.getString("acl_$id", null) ?: "cool") else "off"
+                        ac = a.copy(mode = m)
+                        cmd.send("p", 0) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(m)) }
+                    }, modifier = Modifier.size(44.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (off) BG2 else CYAN)) {
+                        PowerIcon(if (off) Color.White else Color(0xFF111111))
+                    }
+                    if (a.hasH) Vane("↔", VANE_H.firstOrNull { it.first == a.hs }?.second ?: a.hs) { vane(false) }
+                    else Spacer(Modifier.width(76.dp))
+                }
+                StatusLine(cmd)
             }
         }
+    }
+}
+
+@Composable
+fun Pill(t: String, c: Color = Color.White, onClick: () -> Unit) {
+    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(BG2).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp)) {
+        Text(t, color = c, fontSize = 13.sp, maxLines = 1)
     }
 }
 

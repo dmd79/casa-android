@@ -1,0 +1,169 @@
+package me.synology.davidevinavil.casa.wear
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Aggiornamento dell'app dell'orologio dal relay (relay 2.6.0), come quella
+ * del telefono: il relay da' impronta e file di CasaWear.apk (/_app/info?w=1,
+ * /_app/casawear.apk); impronta diversa da quella installata = versione nuova.
+ * Controllo una volta al giorno aprendo l'app, e a mano in fondo all'elenco.
+ * La prima volta l'orologio chiede di consentire a Casa di installare app.
+ */
+object Upd {
+    /** testo sotto "Aggiornamento app"; avail = c'e' una versione nuova */
+    val msg = mutableStateOf<String?>(null)
+    val avail = mutableStateOf(false)
+    val busy = mutableStateOf(false)
+    private var want: String? = null
+    private var pending: File? = null
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("upd", Context.MODE_PRIVATE)
+    private fun today() = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date())
+
+    private fun sha(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun selfHash(ctx: Context): String {
+        val p = prefs(ctx)
+        val at = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime } catch (e: Exception) { 0L }
+        if (p.getLong("selfAt", -1) == at) p.getString("self", null)?.let { return it }
+        val h = sha(File(ctx.applicationInfo.sourceDir))
+        p.edit().putLong("selfAt", at).putString("self", h).apply()
+        return h
+    }
+
+    private fun conn(ctx: Context, path: String) = (URL(Api.BASE + path).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 8000; readTimeout = 30000
+        setRequestProperty("Cache-Control", "no-store")
+        Api.cookie(ctx).let { if (it.isNotBlank()) setRequestProperty("Cookie", it) }
+    }
+
+    suspend fun check(ctx: Context, manual: Boolean) = withContext(Dispatchers.IO) {
+        if (busy.value) return@withContext
+        if (manual) msg.value = "controllo…"
+        try {
+            val c = conn(ctx, "/_app/info?w=1")
+            val code = c.responseCode
+            val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            val j = JSONObject(body.ifBlank { "{}" })
+            if (!j.optBoolean("ok")) {
+                if (manual) msg.value = if (code == 401) "apri Casa sul telefono" else "nessuna versione sul relay"
+                return@withContext
+            }
+            prefs(ctx).edit().putString("checked", today()).apply()
+            if (j.optString("sha256") == selfHash(ctx)) { want = null; avail.value = false; msg.value = "ultima versione ✓"; return@withContext }
+            want = j.optString("sha256")
+            avail.value = true
+            msg.value = "versione nuova: tocca per aggiornare"
+        } catch (e: Exception) { if (manual) msg.value = "relay non raggiungibile" }
+    }
+
+    suspend fun auto(ctx: Context) {
+        if (prefs(ctx).getString("checked", "") == today()) return
+        check(ctx, false)
+    }
+
+    /** Tocco su "Aggiornamento app": controlla, oppure scarica e installa. */
+    suspend fun tap(act: Activity) {
+        if (busy.value) return
+        if (!avail.value || want == null) { check(act, true); return }
+        busy.value = true
+        val f = withContext(Dispatchers.IO) {
+            try {
+                val f = File(File(act.cacheDir, "upd").apply { mkdirs() }, "CasaWear.apk")
+                val c = conn(act, "/_app/casawear.apk")
+                if (c.responseCode != 200) throw Exception()
+                val tot = c.contentLengthLong
+                var got = 0L
+                c.inputStream.use { i -> f.outputStream().use { o ->
+                    val b = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = i.read(b); if (n < 0) break
+                        o.write(b, 0, n); got += n
+                        msg.value = if (tot > 0) "scarico… ${got * 100 / tot}%" else "scarico…"
+                    }
+                } }
+                if (sha(f) != want) throw Exception()
+                f
+            } catch (e: Exception) { msg.value = "download non riuscito, riprova"; null }
+        }
+        busy.value = false
+        if (f != null) install(act, f)
+    }
+
+    private fun install(act: Activity, f: File) {
+        if (!act.packageManager.canRequestPackageInstalls()) {
+            pending = f
+            msg.value = "consenti a Casa di installare app, poi torna qui"
+            try { act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName))) }
+            catch (e: Exception) { msg.value = "consenti l'installazione: Impostazioni → App → Casa" }
+            return
+        }
+        pending = null
+        msg.value = "installo…"
+        try {
+            val pi = act.packageManager.packageInstaller
+            val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            pi.openSession(id).use { s ->
+                s.openWrite("CasaWear.apk", 0, f.length()).use { o -> f.inputStream().use { it.copyTo(o) }; s.fsync(o) }
+                listen(act.applicationContext)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                s.commit(PendingIntent.getBroadcast(act, id, Intent(DONE).setPackage(act.packageName), flags).intentSender)
+            }
+        } catch (e: Exception) { msg.value = "installazione non riuscita" }
+    }
+
+    /** Ritorno nell'app dopo il permesso: si installa il file gia' scaricato. */
+    fun resume(act: Activity) {
+        val f = pending ?: return
+        if (!act.packageManager.canRequestPackageInstalls()) return
+        if (f.exists()) install(act, f) else pending = null
+    }
+
+    private const val DONE = "me.synology.davidevinavil.casa.wear.UPD_DONE"
+    private var rcv: BroadcastReceiver? = null
+
+    private fun listen(app: Context) {
+        if (rcv != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
+                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        val x: Intent? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                            else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_INTENT)
+                        x?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(it) }
+                    }
+                    PackageInstaller.STATUS_SUCCESS -> {}
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> msg.value = "aggiornamento annullato"
+                    else -> msg.value = "installazione non riuscita" + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: "")
+                }
+            }
+        }
+        ContextCompat.registerReceiver(app, r, IntentFilter(DONE), ContextCompat.RECEIVER_NOT_EXPORTED)
+        rcv = r
+    }
+}
