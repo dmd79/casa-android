@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -381,18 +382,25 @@ fun ThermoScreen(id: String) {
                 Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
                 Box(Modifier.at(0.772f, 0.62f)) { RoundKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
             } else {
-                val sc = rememberScrollState()
-                Column(Modifier.fillMaxSize().crown(fr1) { scope.launch { sc.scrollBy(it * 48f) } }.verticalScroll(sc)
-                    .padding(horizontal = 14.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Comandi", color = GREY, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Seg("☀ Giorno", th.day == true, Modifier.weight(1f)) { sw("Target mode", true) { it.copy(day = true) } }
-                        Seg("☾ Notte", th.day == false, Modifier.weight(1f)) { sw("Target mode", false) { it.copy(day = false) } }
+                // tutto in una schermata, dentro il bordo del quadrante (anteprima 45 mm)
+                val k = LocalConfiguration.current.screenWidthDp / 248f
+                val m = cmd.msg
+                Box(Modifier.fillMaxSize().crown(fr1) { }) {
+                    Text(if (m == null) "Comandi" else if (m == "✓") "✓ inviato" else m, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE },
+                        fontSize = (13 * k).sp, modifier = Modifier.at(0.5f, 0.185f).widthIn(max = (150 * k).dp))
+                    // Giorno / Notte: un solo selettore
+                    Row(Modifier.at(0.5f, 0.339f).width((160 * k).dp).height((40 * k).dp).clip(RoundedCornerShape(50)).background(BG2).padding((3 * k).dp)) {
+                        listOf(true to "☀ Giorno", false to "☾ Notte").forEach { (day, t) ->
+                            val on = th.day == day
+                            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (on) CYAN else Color.Transparent)
+                                .clickable { if (!on) sw("Target mode", day) { it.copy(day = day) } }, contentAlignment = Alignment.Center) {
+                                Text(t, color = if (on) Color(0xFF111111) else Color.White, fontSize = (14 * k).sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal)
+                            }
+                        }
                     }
-                    Toggle("Riscaldamento", th.ch ?: false) { v -> sw("Boiler Central Heating enabled", v) { it.copy(ch = v) } }
-                    Toggle("Programma orario", th.timer ?: false) { v -> sw("Timer enable", v) { it.copy(timer = v) } }
-                    StatusLine(cmd)
+                    SwitchRow("Riscaldamento", th.ch ?: false, k, Modifier.at(0.5f, 0.556f)) { v -> sw("Boiler Central Heating enabled", v) { it.copy(ch = v) } }
+                    SwitchRow("Scheduler", th.timer ?: false, k, Modifier.at(0.5f, 0.774f)) { v -> sw("Timer enable", v) { it.copy(timer = v) } }
                 }
             }
         }
@@ -443,6 +451,19 @@ fun Modifier.at(fx: Float, fy: Float): Modifier = this.layout { mm, c ->
 fun RoundKey(t: String, bg: Color = BG2, fg: Color = Color.White, size: Int = 36, onClick: () -> Unit) {
     Button(onClick = onClick, modifier = Modifier.size(size.dp), colors = ButtonDefaults.buttonColors(backgroundColor = bg)) {
         Text(t, fontSize = (size / 2).sp, color = fg)
+    }
+}
+
+/** Riga con interruttore (scura, arancio quando acceso, come l'arco). */
+@Composable
+fun SwitchRow(t: String, on: Boolean, k: Float, m: Modifier, set: (Boolean) -> Unit) {
+    Row(m.width((186 * k).dp).height((44 * k).dp).clip(RoundedCornerShape(50)).background(BG2).clickable { set(!on) }
+        .padding(start = (20 * k).dp, end = (16 * k).dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t, color = Color.White, fontSize = (15 * k).sp, maxLines = 1, modifier = Modifier.weight(1f))
+        Box(Modifier.width((34 * k).dp).height((18 * k).dp).clip(RoundedCornerShape(50)).background(if (on) ORANGE.copy(alpha = 0.45f) else Color(0xFF3A4247)),
+            contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.padding(horizontal = (1 * k).dp).size((16 * k).dp).clip(CircleShape).background(if (on) ORANGE else Color(0xFF8A9599)))
+        }
     }
 }
 
