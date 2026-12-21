@@ -1,5 +1,6 @@
 package me.synology.davidevinavil.casa.wear
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -34,7 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
@@ -388,10 +393,12 @@ fun AcScreen(id: String, nav: NavHostController) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Vane("↕", VANE_V.firstOrNull { it.first == a.vs }?.second ?: a.vs) { vane(true) }
-                        RoundKey("⏻", if (off) BG2 else CYAN, if (off) Color.White else Color(0xFF111111), 34) {
+                        Button(onClick = {
                             val m = if (off) (p.getString("acl_$id", null) ?: "cool") else "off"
                             ac = a.copy(mode = m)
                             send("mode=" + AC_SET.getValue(m))
+                        }, modifier = Modifier.size(36.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (off) BG2 else CYAN)) {
+                            PowerIcon(if (off) Color.White else Color(0xFF111111))
                         }
                         if (a.hasH) Vane("↔", VANE_H.firstOrNull { it.first == a.hs }?.second ?: a.hs) { vane(false) }
                         else Spacer(Modifier.width(64.dp))
@@ -414,6 +421,18 @@ fun AcScreen(id: String, nav: NavHostController) {
                 }
             }
         }
+    }
+}
+
+/** Simbolo di accensione disegnato (il carattere ⏻ manca nel font dell'orologio). */
+@Composable
+fun PowerIcon(c: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.minDimension
+        val st = Stroke(width = w * 0.13f, cap = StrokeCap.Round)
+        drawArc(c, startAngle = -60f, sweepAngle = 300f, useCenter = false,
+            topLeft = Offset(w * 0.1f, w * 0.14f), size = Size(w * 0.8f, w * 0.8f), style = st)
+        drawLine(c, Offset(w / 2, w * 0.02f), Offset(w / 2, w * 0.5f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
     }
 }
 
