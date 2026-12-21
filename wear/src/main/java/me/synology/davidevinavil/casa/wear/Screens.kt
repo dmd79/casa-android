@@ -129,7 +129,8 @@ fun Home(nav: NavHostController) {
     val gates by S.gates
     val err by S.err
     val login by S.login
-    Poll(15000) { S.load(ctx) }
+    // solo con l'elenco davanti (resta sotto le altre schermate)
+    Poll(15000) { if (nav.currentDestination?.route == "home") S.load(ctx) }
     val st = rememberScalingLazyListState()
     Scaffold(timeText = { TimeText() }) {
         ScalingLazyColumn(Modifier.fillMaxSize(), state = st) {
@@ -237,7 +238,7 @@ fun ThermoScreen(id: String) {
     var job by remember { mutableStateOf<Job?>(null) }
     Poll(5000) {
         if (System.currentTimeMillis() - touched < 4000) return@Poll
-        S.load(ctx)
+        S.load(ctx, withGates = false)
         th = withContext(Dispatchers.IO) { try { Api.thermo(ctx, id) } catch (e: Exception) { null } } ?: th
         if (System.currentTimeMillis() - touched >= 4000) tgt = null
     }
@@ -256,7 +257,7 @@ fun ThermoScreen(id: String) {
     fun sw(name: String, on: Boolean, apply: (Thermo) -> Thermo) {
         th = apply(th ?: Thermo(null, null, null))
         touched = System.currentTimeMillis()
-        scope.launch { msg = withContext(Dispatchers.IO) { Api.thermoSwitch(ctx, id, name, on) }; delay(1500); touched = 0; S.load(ctx) }
+        scope.launch { msg = withContext(Dispatchers.IO) { Api.thermoSwitch(ctx, id, name, on) }; delay(1500); touched = 0; S.load(ctx, withGates = false) }
     }
     val pager = rememberPagerState(pageCount = { 2 })
     val fr0 = remember { FocusRequester() }

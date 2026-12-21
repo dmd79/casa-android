@@ -32,9 +32,12 @@ android {
 
     buildTypes {
         debug { signingConfig = signingConfigs.getByName("casa") }
+        // versione "release" ottimizzata: Compose nella debug sull'orologio scatta
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("casa")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
     compileOptions {
@@ -63,4 +66,6 @@ dependencies {
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    // profilo di avvio/scorrimento di Compose installato subito (meno scatti le prime volte)
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

@@ -1,6 +1,8 @@
 package me.synology.davidevinavil.casa.wear
 
 import android.content.Context
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -54,7 +56,8 @@ object Api {
         c.readTimeout = 10000
         c.useCaches = false
         c.setRequestProperty("Cache-Control", "no-store")
-        c.setRequestProperty("Connection", "close")
+        // collegamento tenuto aperto e riusato: dall'orologio ogni nuova
+        // connessione sicura costa quasi un secondo (passa dal telefono)
         var ck = cookie(ctx)
         if (dev != null) ck = if (ck.isBlank()) "bt_a=$dev" else "$ck; bt_a=$dev"
         if (ck.isNotBlank()) c.setRequestProperty("Cookie", ck)
@@ -62,12 +65,16 @@ object Api {
     }
 
     /** GET: testo della risposta, null se non raggiungibile o errore. */
-    private fun get(ctx: Context, path: String, dev: String? = null): String? = try {
+    private fun get(ctx: Context, path: String, dev: String? = null): String? =
+        // un secondo tentativo: il collegamento riusato puo' essere gia' chiuso
+        get1(ctx, path, dev) ?: get1(ctx, path, dev)
+
+    private fun get1(ctx: Context, path: String, dev: String?): String? = try {
         val c = conn(ctx, path, dev, "GET")
         val code = c.responseCode
-        if (code == 401) { c.disconnect(); throw Unauthorized() }
-        val body = if (code in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
-        c.disconnect()
+        if (code == 401) { c.errorStream?.close(); throw Unauthorized() }
+        // letta tutta e chiusa (senza disconnect): il collegamento torna libero per la prossima
+        val body = if (code in 200..299) c.inputStream.bufferedReader().use { it.readText() } else { c.errorStream?.use { it.readBytes() }; null }
         body
     } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
 
@@ -79,7 +86,6 @@ object Api {
         c.outputStream.close()
         val code = c.responseCode
         val body = try { (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
-        c.disconnect()
         when {
             code == 401 -> "apri Casa sul telefono"
             code == 403 -> "non hai il permesso"
@@ -111,21 +117,17 @@ object Api {
         }
     }
 
-    /** Pulsanti degli Accessi dei cancelli in elenco. */
-    fun gates(ctx: Context, devs: List<Dev>): List<Gate> {
-        val out = mutableListOf<Gate>()
-        for (d in devs.filter { it.type == "gate" && it.ok }) {
-            val g = try { JSONObject(get(ctx, "/_gatedata?d=" + enc(d.id)) ?: continue) } catch (e: Exception) { continue }
-            val az = g.optJSONObject("log")?.optJSONArray("azioni") ?: continue
-            val st = g.optJSONObject("stati")
-            val name = g.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: d.name
-            val on = g.optBoolean("online", d.online)
-            for (k in 0 until az.length()) {
-                val a = az.getString(k)
-                out += Gate(d.id, name, a, st?.optString(a)?.takeIf { it.isNotBlank() }, on)
-            }
+    /** Pulsanti degli Accessi di un cancello (vuoto se non risponde). */
+    fun gates(ctx: Context, d: Dev): List<Gate> {
+        val g = try { JSONObject(get(ctx, "/_gatedata?d=" + enc(d.id)) ?: return emptyList()) } catch (e: Unauthorized) { throw e } catch (e: Exception) { return emptyList() }
+        val az = g.optJSONObject("log")?.optJSONArray("azioni") ?: return emptyList()
+        val st = g.optJSONObject("stati")
+        val name = g.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: d.name
+        val on = g.optBoolean("online", d.online)
+        return (0 until az.length()).map { k ->
+            val a = az.getString(k)
+            Gate(d.id, name, a, st?.optString(a)?.takeIf { it.isNotBlank() }, on)
         }
-        return out
     }
 
     private fun switchOn(ctx: Context, dev: String, name: String): Boolean? = try {
@@ -133,10 +135,13 @@ object Api {
         if (j.has("value")) j.optBoolean("value") else if (j.has("state")) j.optString("state") == "ON" else null
     } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
 
-    fun thermo(ctx: Context, dev: String) = Thermo(
-        switchOn(ctx, dev, "Target mode"),
-        switchOn(ctx, dev, "Boiler Central Heating enabled"),
-        switchOn(ctx, dev, "Timer enable"))
+    /** I tre interruttori letti insieme (in parallelo). */
+    suspend fun thermo(ctx: Context, dev: String): Thermo = coroutineScope {
+        val a = async { switchOn(ctx, dev, "Target mode") }
+        val b = async { switchOn(ctx, dev, "Boiler Central Heating enabled") }
+        val c = async { switchOn(ctx, dev, "Timer enable") }
+        Thermo(a.await(), b.await(), c.await())
+    }
 
     fun ac(ctx: Context, dev: String): Ac? = try {
         val j = JSONObject(get(ctx, "/data", dev) ?: "")

@@ -10,6 +10,9 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import androidx.wear.compose.material.MaterialTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,8 +26,8 @@ object S {
     /** app in primo piano: solo allora si rileggono i valori */
     val fg = mutableStateOf(false)
 
-    /** Rilegge dispositivi e Accessi (e il riquadro). */
-    suspend fun load(ctx: Context) = withContext(Dispatchers.IO) {
+    /** Rilegge dispositivi e (se richiesto) Accessi e riquadro. */
+    suspend fun load(ctx: Context, withGates: Boolean = true) = withContext(Dispatchers.IO) {
         if (!Api.hasLogin(ctx) && !AuthSync.pull(ctx)) { login.value = false; AuthSync.ask(ctx); return@withContext }
         try {
             val l = Api.list(ctx)
@@ -32,7 +35,9 @@ object S {
             login.value = true
             err.value = null
             devs.value = l
-            val g = Api.gates(ctx, l)
+            if (!withGates) return@withContext
+            // un cancello per volta sarebbe lento: tutti insieme
+            val g = coroutineScope { l.filter { it.type == "gate" && it.ok }.map { d -> async { Api.gates(ctx, d) } }.awaitAll() }.flatten()
             gates.value = g
             GateTile.store(ctx, g)
         } catch (e: Api.Unauthorized) {
