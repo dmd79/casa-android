@@ -68,20 +68,21 @@ object TK {
     fun img(res: String, size: Float, tint: Int? = null) = L.Image.Builder().setResourceId(res).setWidth(dp(size)).setHeight(dp(size))
         .apply { if (tint != null) setColorFilter(L.ColorFilter.Builder().setTint(argb(tint)).build()) }.build()
 
-    fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L, ver: String = "3"): TileBuilders.Tile = TileBuilders.Tile.Builder()
+    fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L, ver: String = "4"): TileBuilders.Tile = TileBuilders.Tile.Builder()
         .setResourcesVersion(ver).setFreshnessIntervalMillis(fresh)
         .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(
             L.Box.Builder().setWidth(expand()).setHeight(expand()).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
                 .setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER).addContent(content).build()))
         .build()
 
-    fun res(ver: String = "3", extra: Map<String, ByteArray> = emptyMap(), w: Int = 0, h: Int = 0): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion(ver).apply {
+    fun res(ver: String = "4", extra: Map<String, ByteArray> = emptyMap(), w: Int = 0, h: Int = 0): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion(ver).apply {
         extra.forEach { (n, png) ->
             addIdToImageMapping(n, ResourceBuilders.ImageResource.Builder().setInlineResource(
                 ResourceBuilders.InlineImageResource.Builder().setData(png).setWidthPx(w).setHeightPx(h)
                     .setFormat(ResourceBuilders.IMAGE_FORMAT_UNDEFINED).build()).build())
         }
         listOf("flame" to R.drawable.t_flame, "pump" to R.drawable.t_pump, "tap" to R.drawable.t_tap, "power" to R.drawable.t_power,
+            "m_cool" to R.drawable.m_cool, "m_heat" to R.drawable.m_heat, "m_dry" to R.drawable.m_dry, "m_fan" to R.drawable.m_fan, "m_auto" to R.drawable.m_auto,
             "garage" to R.drawable.g_garage, "cancello" to R.drawable.g_cancello, "cancellino" to R.drawable.g_cancellino).forEach { (n, r) ->
             addIdToImageMapping(n, ResourceBuilders.ImageResource.Builder().setAndroidResourceByResId(
                 ResourceBuilders.AndroidImageResourceByResId.Builder().setResourceId(r).build()).build())
@@ -408,16 +409,26 @@ class CasaTile : TileService() {
         val c = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
         c.addContent(TK.txt("Casa", 13f, TK.GREYC))
         l.chunked(3).forEach { row ->
-            c.addContent(TK.vs(8f))
-            val r = L.Row.Builder()
+            c.addContent(TK.vs(6f))
+            val r = L.Row.Builder().setVerticalAlignment(L.VERTICAL_ALIGN_TOP)
             row.forEachIndexed { i, h ->
-                if (i > 0) r.addContent(TK.hs(8f))
-                r.addContent(icon(ctx, h, gates, devs))
+                if (i > 0) r.addContent(TK.hs(4f))
+                // cerchio e, sotto, il nome (cosi' si distinguono termostato e i vari clima)
+                r.addContent(L.Column.Builder().setWidth(dp(56f)).setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
+                    .addContent(icon(ctx, h, gates, devs))
+                    .addContent(TK.vs(2f))
+                    .addContent(L.Text.Builder().setText(h.label).setMaxLines(1).setOverflow(L.TEXT_OVERFLOW_ELLIPSIZE_END)
+                        .setFontStyle(L.FontStyle.Builder().setSize(sp(9f)).setColor(argb(TK.GREYC)).build()).build())
+                    .build())
             }
             c.addContent(r.build())
         }
         return c.build()
     }
+
+    /** Icona piccola del tipo sopra la temperatura. */
+    private fun withIcon(img: L.LayoutElement, t: String, col: Int) = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
+        .addContent(img).addContent(TK.txt(t, 12f, col, true)).build()
 
     private fun icon(ctx: Context, h: HomeItem, gates: List<Gate>, devs: List<Dev>?): L.LayoutElement {
         val id = h.key.substring(2)
@@ -430,16 +441,21 @@ class CasaTile : TileService() {
                 TK.round(52f, if (open) 0xFFFFC93C.toInt() else TK.BG, click, TK.img(gateImg(g?.azione ?: ""), 28f, if (open) TK.DARK else TK.WHITE))
             }
             't' -> {
+                // fiamma colorata se la caldaia e' accesa, grigia se spenta
                 val d = devs?.firstOrNull { it.id == id }
                 val col = when { d == null -> TK.DIM; d.flame == true -> TK.REDC; d.ch == false -> TK.BLUEC; else -> TK.ORANGEC }
-                TK.round(52f, TK.BG, click, TK.txt(TK.f1(d?.cur) + "°", 13f, TK.WHITE, true), border = col)
+                TK.round(52f, TK.BG, click, withIcon(TK.img("flame", 14f, if (d?.flame == true) null else TK.DIM), TK.f1(d?.cur) + "°", TK.WHITE), border = col)
             }
             'a' -> {
+                // icona del modo (sole = caldo, fiocco = freddo...), nel colore del modo; grigia da spento
                 val d = devs?.firstOrNull { it.id == id }
                 val m = d?.mode?.lowercase().orEmpty().let { if (it == "heat_cool") "auto" else if (it == "fan_only") "fan" else it }
                 val off = m.isBlank() || m == "off"
+                val last = p.getString("acl_$id", null) ?: "cool"
+                val im = "m_" + (if (off) last else m).let { if (it in listOf("cool", "heat", "dry", "fan")) it else "auto" }
                 val room = p.getString("room_$id", "")!!.split("|").getOrNull(0)?.toDoubleOrNull()
-                TK.round(52f, TK.BG, click, TK.txt(TK.f1(room ?: d?.cur) + "°", 13f, if (off) TK.GREYC else TK.WHITE, true),
+                TK.round(52f, TK.BG, click, withIcon(TK.img(im, 14f, if (off) TK.DIM else acColor(m).toArgb()),
+                    TK.f1(room ?: d?.cur) + "°", if (off) TK.GREYC else TK.WHITE),
                     border = if (off) TK.DIM else acColor(m).toArgb())
             }
             else -> {
