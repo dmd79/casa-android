@@ -609,7 +609,7 @@ fun ValueArc(cur: Double?, tgt: Double?, lo: Double, hi: Double, bright: Color, 
     fun arcPct(t: Double?) = if (t == null) 0f else ((t - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxSize().padding(5.dp)) {
         val w = 5.dp.toPx()
-        val r = size.minDimension / 2 - w
+        val r = size.minDimension / 2 - w * 1.8f   // spazio per il pallino intero dentro il bordo
         val c = Offset(size.width / 2, size.height / 2)
         val tl = Offset(c.x - r, c.y - r); val sz = Size(r * 2, r * 2)
         val st = Stroke(width = w, cap = StrokeCap.Round)
@@ -624,11 +624,15 @@ fun ValueArc(cur: Double?, tgt: Double?, lo: Double, hi: Double, bright: Color, 
             if (pc > pt && bright != dark && lo > 10.0) drawArc(bright, a0 + pt * sweep, (pc - pt) * sweep, false, tl, sz, style = st)
         }
         fun at(p: Float): Offset { val a = Math.toRadians((a0 + p * sweep).toDouble()); return Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()) }
-        if (cur != null) drawCircle(Color(0xFFB3AFA8), w * 0.6f, at(arcPct(cur)))
         if (tgt != null) {
-            drawCircle(Color.White, w * 1.25f, at(pt))
-            drawCircle(bright, w * 1.25f, at(pt), style = Stroke(width = w * 0.5f))
+            // pallino dell'obiettivo: bianco, bordo nel colore dentro il cerchio, centrato sull'arco
+            val kr = w * 1.4f; val bw = w * 0.45f
+            drawCircle(Color.Black, kr + w * 0.3f, at(pt))
+            drawCircle(bright, kr, at(pt))
+            drawCircle(Color.White, kr - bw, at(pt))
         }
+        // pallino grigio della misura, sopra a tutto (resta visibile anche vicino all'obiettivo)
+        if (cur != null) drawCircle(Color(0xFFB3AFA8), w * 0.55f, at(arcPct(cur)))
     }
 }
 
