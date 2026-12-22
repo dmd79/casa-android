@@ -250,7 +250,7 @@ fun Home(nav: NavHostController) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Image(imageVector = modeIcon(m ?: "cool"), contentDescription = null, modifier = Modifier.size(14.dp),
                                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (m != null) acColor(m) else GREY))
-                            Text(if (ac.size == 1) f1(Rooms.v[ac.first().id] ?: ac.first().cur) + "°" else "${on.size} / ${ac.size}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(if (ac.size == 1) f1(Rooms.v[ac.first().id] ?: ac.first().cur) + "°" else "${ac.size}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
