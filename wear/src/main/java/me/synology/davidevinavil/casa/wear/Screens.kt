@@ -455,9 +455,10 @@ fun SettingsScreen(nav: NavHostController) {
                     label = { Text("Aggiornamento app", maxLines = 1) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 2) })
             }
-            run {
-                Chip(onClick = { nav.navigate("tilepick") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
-                    label = { Text("Riquadro Casa") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
+            // tre riquadri Casa, ognuno con i suoi elementi
+            for (n in 1..3) run {
+                Chip(onClick = { nav.navigate("tilepick/$n") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    label = { Text(if (n == 1) "Riquadro Casa" else "Riquadro Casa $n") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
             }
             run {
                 val v = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" }
@@ -469,22 +470,22 @@ fun SettingsScreen(nav: NavHostController) {
 
 /** Scelta degli elementi del riquadro Casa (al massimo 6, nell'ordine in cui si toccano). */
 @Composable
-fun TilePickScreen() {
+fun TilePickScreen(slot: Int = 1) {
     val ctx = LocalContext.current
     val gates by S.gates
     val devs by S.devs
     val all = homeItems(gates, devs)
-    var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all).map { it.key }) }
+    var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all, slot).map { it.key }) }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
-            Text("Riquadro Casa · ${sel.size}/6", color = GREY, fontSize = 13.sp)
+            Text((if (slot == 1) "Riquadro Casa" else "Riquadro Casa $slot") + " · ${sel.size}/6", color = GREY, fontSize = 13.sp)
             all.forEach { h ->
                 val n = sel.indexOf(h.key) + 1
                 val on = n > 0
                 Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(BG2)
                     .clickable {
                         sel = if (on) sel - h.key else if (sel.size < 6) sel + h.key else sel
-                        CasaTile.save(ctx, sel)
+                        CasaTile.save(ctx, sel, slot)
                     }.padding(start = 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF0D0D0D)), contentAlignment = Alignment.Center) { PickIcon(h, gates, devs) }
                     Text(h.label, color = if (on) Color.White else GREY, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -8,6 +8,8 @@
     <string name="comp_thermo">Termostato</string>
     <string name="comp_ac">Clima</string>
     <string name="tile_casa">Casa</string>
+    <string name="tile_casa2">Casa 2</string>
+    <string name="tile_casa3">Casa 3</string>
     <string name="tile_thermo">Termostato</string>
     <string name="tile_ac">Clima</string>
     <string name="tile_sens">Sensori</string>

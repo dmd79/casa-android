@@ -58,6 +58,22 @@
             </intent-filter>
             <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tp_casa" />
         </service>
+        <service android:name=".CasaTile2" android:exported="true" android:label="@string/tile_casa2"
+            android:icon="@drawable/ti_casa"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tp_casa" />
+        </service>
+        <service android:name=".CasaTile3" android:exported="true" android:label="@string/tile_casa3"
+            android:icon="@drawable/ti_casa"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tp_casa" />
+        </service>
         <service android:name=".ThermoTile" android:exported="true" android:label="@string/tile_thermo"
             android:icon="@drawable/ti_thermo"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">

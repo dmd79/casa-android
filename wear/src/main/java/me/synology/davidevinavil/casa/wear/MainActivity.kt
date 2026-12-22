@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                     composable("settings") { SettingsScreen(nav) }
                     composable("sens/{id}") { SensScreen(it.arguments?.getString("id") ?: "") }
                     composable("group/{k}") { GroupScreen(it.arguments?.getString("k") ?: "", nav) }
-                    composable("tilepick") { TilePickScreen() }
+                    composable("tilepick/{n}") { TilePickScreen(it.arguments?.getString("n")?.toIntOrNull() ?: 1) }
                     composable("actimer/{id}") { AcTimerScreen(it.arguments?.getString("id") ?: "", nav) }
                     composable("acmode/{id}") { AcModeScreen(it.arguments?.getString("id") ?: "", nav) }
                 }

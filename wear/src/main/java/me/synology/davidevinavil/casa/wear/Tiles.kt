@@ -112,7 +112,7 @@ object TK {
     }
 
     fun refreshAll(ctx: Context) {
-        for (c in listOf(ThermoTile::class.java, AcTile::class.java, SensTile::class.java, CasaTile::class.java))
+        for (c in listOf(ThermoTile::class.java, AcTile::class.java, SensTile::class.java, CasaTile::class.java, CasaTile2::class.java, CasaTile3::class.java))
             try { TileService.getUpdater(ctx).requestUpdate(c) } catch (e: Exception) { }
     }
 
@@ -392,7 +392,13 @@ class SensTile : TileService() {
 
 // ── Casa: fino a 6 icone (accessi, termostati, clima, sensori) ──
 
-class CasaTile : TileService() {
+/** Riquadri Casa 2 e 3: stessi del primo, ognuno con i suoi elementi. */
+class CasaTile2 : CasaTile() { override val slot = 2 }
+class CasaTile3 : CasaTile() { override val slot = 3 }
+
+open class CasaTile : TileService() {
+    open val slot = 1
+
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         TK.freshen(ctx)
@@ -404,10 +410,10 @@ class CasaTile : TileService() {
         val p = Api.prefs(ctx)
         val gates = S.parseGates(p.getString("gates", null))
         val devs = Api.cachedList(ctx)
-        val l = chosen(ctx, homeItems(gates, devs))
-        if (l.isEmpty()) return TK.txt("niente da mostrare", 12f, TK.WHITE)
+        val l = chosen(ctx, homeItems(gates, devs), slot)
+        if (l.isEmpty()) return TK.txt("⚙ → Riquadro Casa $slot", 12f, TK.WHITE)
         val c = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
-        c.addContent(TK.txt("Casa", 13f, TK.GREYC))
+        c.addContent(TK.txt(if (slot == 1) "Casa" else "Casa $slot", 13f, TK.GREYC))
         l.chunked(3).forEach { row ->
             c.addContent(TK.vs(6f))
             val r = L.Row.Builder().setVerticalAlignment(L.VERTICAL_ALIGN_TOP)
@@ -471,15 +477,19 @@ class CasaTile : TileService() {
         fun gateImg(az: String) = when (az.lowercase()) { "garage" -> "garage"; "cancellino" -> "cancellino"; else -> "cancello" }
 
         /** Elementi scelti nelle impostazioni (al massimo 6); senza scelta: i primi 6. */
-        fun chosen(ctx: Context, all: List<HomeItem>): List<HomeItem> {
-            val raw = Api.prefs(ctx).getString("home_tile", null) ?: return all.take(6)
+        /** Preferenza di ogni riquadro: il primo "home_tile", gli altri "home_tile2", "home_tile3". */
+        fun key(slot: Int) = if (slot == 1) "home_tile" else "home_tile$slot"
+
+        /** Elementi del riquadro [slot]; il primo senza scelta mostra i primi 6, gli altri nulla. */
+        fun chosen(ctx: Context, all: List<HomeItem>, slot: Int = 1): List<HomeItem> {
+            val raw = Api.prefs(ctx).getString(key(slot), null) ?: return if (slot == 1) all.take(6) else emptyList()
             val keys = try { org.json.JSONArray(raw).let { a -> (0 until a.length()).map { a.getString(it) } } } catch (e: Exception) { return all.take(6) }
             return keys.mapNotNull { k -> all.firstOrNull { it.key == k } }.take(6)
         }
 
-        fun save(ctx: Context, keys: List<String>) {
-            Api.prefs(ctx).edit().putString("home_tile", org.json.JSONArray(keys.take(6)).toString()).apply()
-            try { getUpdater(ctx).requestUpdate(CasaTile::class.java) } catch (e: Exception) { }
+        fun save(ctx: Context, keys: List<String>, slot: Int = 1) {
+            Api.prefs(ctx).edit().putString(key(slot), org.json.JSONArray(keys.take(6)).toString()).apply()
+            try { getUpdater(ctx).requestUpdate(when (slot) { 2 -> CasaTile2::class.java; 3 -> CasaTile3::class.java; else -> CasaTile::class.java }) } catch (e: Exception) { }
         }
     }
 }
