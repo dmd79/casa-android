@@ -248,7 +248,6 @@ class AcTile : TileService() {
         val c = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
         c.addContent(L.Box.Builder().setModifiers(M.Modifiers.Builder().apply { if (pages > 1) setClickable(TK.load("n")) }.build())
             .addContent(TK.txt("Clima" + if (pages > 1) "  ${page + 1}/$pages" else "", 13f, TK.GREYC)).build())
-        val widths = listOf(168f, 176f, 168f)
         l.forEachIndexed { i, d ->
             c.addContent(TK.vs(6f))
             val m = mode(p, d)
@@ -258,7 +257,7 @@ class AcTile : TileService() {
             val sub = (if (room != null) TK.f1(room) else TK.f1(d.cur)) + "° · " + if (off) "spento" else acModeLabel(m).substringAfter(" ").lowercase() + " " + TK.f0(d.tgt) + "°"
             val info = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_START)
                 .addContent(TK.txt(d.name, 13f, TK.WHITE)).addContent(TK.txt(sub, 11f, if (off) TK.GREYC else col)).build()
-            val w = widths.getOrElse(i) { 168f }
+            val w = 168f   // tutte le righe larghe uguali: i tasti ⏻ in colonna
             c.addContent(L.Box.Builder().setWidth(dp(w)).setHeight(dp(44f)).setModifiers(TK.bg(TK.BG, 22f))
                 .addContent(L.Row.Builder().setWidth(expand()).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
                     .addContent(TK.hs(16f))
