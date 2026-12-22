@@ -609,7 +609,7 @@ fun ValueArc(cur: Double?, tgt: Double?, lo: Double, hi: Double, bright: Color, 
     fun arcPct(t: Double?) = if (t == null) 0f else ((t - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxSize().padding(5.dp)) {
         val w = 5.dp.toPx()
-        val r = size.minDimension / 2 - w * 1.8f   // spazio per il pallino intero dentro il bordo
+        val r = size.minDimension / 2 - w * 2.8f   // arco piu' piccolo: il pallino resta tutto dentro lo schermo
         val c = Offset(size.width / 2, size.height / 2)
         val tl = Offset(c.x - r, c.y - r); val sz = Size(r * 2, r * 2)
         val st = Stroke(width = w, cap = StrokeCap.Round)
