@@ -378,9 +378,15 @@ fun SensScreen(id: String) {
                 d.hum?.let { Text(d2(it) + "%", color = CYAN, fontSize = (14 * k).sp, modifier = Modifier.padding(bottom = (6 * k).dp)) }
             }
             val ok = h?.first?.filterNotNull().orEmpty()
+            // massimo e minimo: temperatura in grigio a sinistra, umidita' in azzurro a destra
             if (ok.isNotEmpty()) {
-                Text("max " + d1(ok.max()) + "°", color = GREY, fontSize = (9 * k).sp, modifier = Modifier.at(0.24f, 0.45f))
-                Text("min " + d1(ok.min()) + "°", color = GREY, fontSize = (9 * k).sp, modifier = Modifier.at(0.76f, 0.70f))
+                Text("max " + d1(ok.max()) + "°", color = GREY, fontSize = (9 * k).sp, modifier = Modifier.at(0.30f, 0.45f))
+                Text("min " + d1(ok.min()) + "°", color = GREY, fontSize = (9 * k).sp, modifier = Modifier.at(0.30f, 0.70f))
+            }
+            val okh = h?.second?.filterNotNull().orEmpty()
+            if (okh.isNotEmpty()) {
+                Text("max " + d1(okh.max()) + "%", color = CYAN, fontSize = (9 * k).sp, modifier = Modifier.at(0.70f, 0.45f))
+                Text("min " + d1(okh.min()) + "%", color = CYAN, fontSize = (9 * k).sp, modifier = Modifier.at(0.70f, 0.70f))
             }
             Box(Modifier.at(0.5f, 0.575f).width((188 * k).dp).height((52 * k).dp)) {
                 if (h != null) Chart(h.first, h.second) else Text("…", color = GREY, modifier = Modifier.align(Alignment.Center))
