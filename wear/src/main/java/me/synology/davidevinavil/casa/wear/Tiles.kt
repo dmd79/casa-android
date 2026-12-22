@@ -147,6 +147,29 @@ class ThermoTile : TileService() {
         return TK.fut(TK.tile(layout(ctx, all, d)))
     }
 
+    /** Arco come sul display del termostato (aperto in basso, 240 gradi, scala 5-40). */
+    private fun arc(cur: Double?, tgt: Double?): L.LayoutElement {
+        fun line(from: Float, len: Float, color: Int, th: Float) = L.Arc.Builder()
+            .setAnchorAngle(androidx.wear.protolayout.DimensionBuilders.degrees(240f + from * 240f))
+            .setAnchorType(L.ARC_ANCHOR_START)
+            .addContent(L.ArcLine.Builder().setLength(androidx.wear.protolayout.DimensionBuilders.degrees(len)).setThickness(dp(th))
+                .setColor(argb(color)).setStrokeCap(L.StrokeCapProp.Builder().setValue(L.STROKE_CAP_ROUND).build()).build())
+            .build()
+        val b = L.Box.Builder().setWidth(expand()).setHeight(expand())
+            .setModifiers(M.Modifiers.Builder().setPadding(M.Padding.Builder().setAll(dp(4f)).build()).build())
+        b.addContent(line(0f, 240f, 0xFF2F2F2F.toInt(), 5f))
+        val pc = arcPct(cur ?: tgt); val pt = arcPct(tgt)
+        if (tgt != null) {
+            val m = minOf(pc, pt)
+            if (m > 0f) b.addContent(line(0f, m * 240f, 0xFFA84300.toInt(), 5f))
+            if (pt > pc) b.addContent(line(pc, (pt - pc) * 240f, 0xFFFF6600.toInt(), 5f))
+        }
+        // pallini: tratti cortissimi con le punte tonde
+        if (cur != null) b.addContent(line(arcPct(cur), 0.5f, 0xFFB3AFA8.toInt(), 4f))
+        if (tgt != null) { b.addContent(line(pt, 0.5f, 0xFFFF6600.toInt(), 12f)); b.addContent(line(pt, 0.5f, 0xFFFFFFFF.toInt(), 7f)) }
+        return b.build()
+    }
+
     private fun layout(ctx: Context, all: List<Dev>, d: Dev?): L.LayoutElement {
         if (!Api.hasLogin(ctx)) return TK.noLogin()
         if (d == null) return TK.txt("nessun termostato", 12f, TK.WHITE)
@@ -167,14 +190,16 @@ class ThermoTile : TileService() {
         c.addContent(TK.vs(8f))
         c.addContent(L.Row.Builder().setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
             .addContent(TK.round(44f, TK.BG, TK.load("m"), TK.txt("−", 22f, TK.WHITE)))
-            .addContent(L.Box.Builder().setWidth(dp(76f)).addContent(TK.txt(TK.f1(tgt) + "°", 22f, col, true)).build())
+            .addContent(L.Box.Builder().setWidth(dp(76f)).addContent(TK.txt(TK.f1(tgt) + "°", 22f, 0xFFFF6600.toInt(), true)).build())
             .addContent(TK.round(44f, TK.BG, TK.load("p"), TK.txt("+", 22f, TK.WHITE))).build())
         c.addContent(TK.vs(10f))
         c.addContent(L.Row.Builder()
             .addContent(TK.img("flame", 22f, if (d.flame == true) null else TK.DIM)).addContent(TK.hs(10f))
             .addContent(TK.img("pump", 22f, if (d.pump == true) null else TK.DIM)).addContent(TK.hs(10f))
             .addContent(TK.img("tap", 22f, if (d.dhw) null else TK.DIM)).build())
-        return c.build()
+        return L.Box.Builder().setWidth(expand()).setHeight(expand())
+            .setVerticalAlignment(L.VERTICAL_ALIGN_CENTER).setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
+            .addContent(arc(d.cur, tgt)).addContent(c.build()).build()
     }
 
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest) = TK.fut(TK.res())

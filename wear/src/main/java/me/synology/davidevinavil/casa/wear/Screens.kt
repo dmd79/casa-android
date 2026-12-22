@@ -591,6 +591,48 @@ fun StatusLine(c: Cmds) {
 
 // ── termostato ─────────────────────────────────────────────
 
+/** Temperature dell'arco del termostato: stessa scala del display (5-40 gradi). */
+fun arcPct(t: Double?) = if (t == null) 0f else ((t - 5.0) / 35.0).toFloat().coerceIn(0f, 1f)
+
+/**
+ * Arco del termostato come sul display: aperto in basso (240 gradi), pista
+ * grigia; arancio scuro fino al minore fra misura e obiettivo; arancio chiaro
+ * fra misura e obiettivo (se l'obiettivo e' piu' alto); pallino grigio sulla
+ * misura; pallino bianco bordato d'arancio sull'obiettivo.
+ */
+@Composable
+fun ThermoArc(cur: Double?, tgt: Double?) {
+    Canvas(Modifier.fillMaxSize().padding(5.dp)) {
+        val w = 5.dp.toPx()
+        val r = size.minDimension / 2 - w
+        val c = Offset(size.width / 2, size.height / 2)
+        val tl = Offset(c.x - r, c.y - r); val sz = Size(r * 2, r * 2)
+        val st = Stroke(width = w, cap = StrokeCap.Round)
+        val a0 = 150f; val sweep = 240f
+        drawArc(Color(0xFF2F2F2F), a0, sweep, false, tl, sz, style = st)
+        val pc = arcPct(cur ?: tgt); val pt = arcPct(tgt)
+        if (tgt != null) {
+            if (pt > pc) drawArc(Color(0xFFFF6600), a0 + pc * sweep, (pt - pc) * sweep, false, tl, sz, style = st)
+            val m = minOf(pc, pt)
+            if (m > 0f) drawArc(Color(0xFFA84300), a0, m * sweep, false, tl, sz, style = st)
+        }
+        fun at(p: Float): Offset { val a = Math.toRadians((a0 + p * sweep).toDouble()); return Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()) }
+        if (cur != null) drawCircle(Color(0xFFB3AFA8), w * 0.6f, at(arcPct(cur)))
+        if (tgt != null) {
+            drawCircle(Color.White, w * 1.25f, at(pt))
+            drawCircle(Color(0xFFFF6600), w * 1.25f, at(pt), style = Stroke(width = w * 0.5f))
+        }
+    }
+}
+
+/** Ora (ore:minuti), aggiornata ogni 10 secondi. */
+@Composable
+fun Clock(m: Modifier, size: androidx.compose.ui.unit.TextUnit) {
+    var now by remember { mutableStateOf(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(java.util.Date())) }
+    LaunchedEffect(Unit) { while (true) { now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(java.util.Date()); delay(10000) } }
+    Text(now, fontSize = size, fontWeight = FontWeight.Medium, modifier = m)
+}
+
 /** Arco a ferro di cavallo aperto in alto (lascia libera l'ora), pieno da sinistra. */
 @Composable
 fun Horseshoe(p: Float, col: Color) {
@@ -679,10 +721,11 @@ fun ThermoScreen(id: String) {
     val fr1 = remember { FocusRequester() }
     LaunchedEffect(pager.currentPage) { try { (if (pager.currentPage == 0) fr0 else fr1).requestFocus() } catch (e: Exception) { } }
     val (stato, col) = thermoState(d)
-    Scaffold(timeText = { if (pager.currentPage == 0) TimeText() }) {
+    // niente ora in alto: l'arco e' aperto in basso come sul termostato, l'ora va li'
+    Scaffold {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { change(it, 0.1) }, contentAlignment = Alignment.Center) {
-                Horseshoe((((shown ?: 5.0) - 5.0) / 25.0).toFloat(), col)
+                ThermoArc(cur ?: d.cur, shown)
                 // posizioni in proporzione al quadrante (anteprima: 248 dp, 45 mm):
                 // − e + dentro il bordo dell'arco anche nella parte bassa, stretta
                 val k = LocalConfiguration.current.screenWidthDp / 248f
@@ -701,6 +744,8 @@ fun ThermoScreen(id: String) {
                     BoilerIcon(PUMP, d.pump == true, (24 * k).dp)
                     BoilerIcon(TAP, d.dhw, (24 * k).dp)
                 }
+                // ora in basso, nell'apertura dell'arco
+                Clock(Modifier.at(0.5f, 0.935f), (12 * k).sp)
                 Box(Modifier.at(0.228f, 0.62f)) { RepeatKey("−", size = (48 * k).toInt()) { change(-1, 0.1) } }
                 Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
                 Box(Modifier.at(0.772f, 0.62f)) { RepeatKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
