@@ -161,6 +161,7 @@ object Rooms {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Home(nav: NavHostController) {
     val ctx = LocalContext.current
@@ -174,12 +175,26 @@ fun Home(nav: NavHostController) {
     val act = ctx as? android.app.Activity
     val updMsg by Upd.msg
     val updAvail by Upd.avail
-    // solo con le icone davanti (restano sotto le altre schermate)
+    // solo con la home davanti (resta sotto le altre schermate)
     Poll(15000) { if (nav.currentDestination?.route == "home") { S.load(ctx); Rooms.load(ctx, S.devs.value) } }
-    val st = rememberScalingLazyListState()
-    val items = homeItems(gates, devs)
+    // esito del tocco su ciascun accesso ("invio…", "✓", errore)
+    val gmsg = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    fun openGate(g: Gate) {
+        if (gmsg[g.key] == "invio…") return
+        gmsg[g.key] = "invio…"
+        scope.launch {
+            val e = withContext(Dispatchers.IO) { Api.open(ctx, g) }
+            gmsg[g.key] = e ?: "✓"
+            // stato del cancello: si rilegge mentre si muove
+            for (t in listOf(2500L, 3000L, 4000L, 6000L)) { delay(t); if (gmsg[g.key] != "invio…") gmsg.remove(g.key); S.load(ctx) }
+        }
+    }
+    val l = devs.orEmpty().filter { it.ok }
+    val th = l.filter { it.type == "thermostat" }
+    val ac = l.filter { it.type == "ac" }
+    val se = l.filter { it.type == "sensor" }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), state = st, contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp),
+        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 26.dp, bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!login) {
                 item { Text("Apri Casa sul telefono per entrare", textAlign = TextAlign.Center, color = GREY, fontSize = 13.sp) }
@@ -193,54 +208,116 @@ fun Home(nav: NavHostController) {
                     colors = ChipDefaults.chipColors(backgroundColor = CYAN, contentColor = Color(0xFF111111), secondaryContentColor = Color(0xFF111111)))
             }
             if (devs == null && gates.isEmpty()) item { Text("…", color = GREY) }
-            // tre per riga, poi l'ingranaggio delle impostazioni
-            val cells: List<@Composable () -> Unit> = items.map { it -> @Composable { HomeCell(it, gates, devs, nav) } } +
-                listOf(@Composable { Cell("Impostazioni", { nav.navigate("settings") }) { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(24.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) } })
-            cells.chunked(3).forEach { row ->
-                item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
+            // accessi: pulsanti (tocco = apre subito, pressione lunga = la sua pagina)
+            if (gates.isNotEmpty()) {
+                item { Text("Accessi", color = GREY, fontSize = 11.sp) }
+                gates.chunked(3).forEach { row ->
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { g ->
+                                val open = g.stato == "aperto"
+                                val m = gmsg[g.key]
+                                Cell(m?.let { if (it == "✓") "✓ inviato" else it } ?: g.label, { openGate(g) }, onLong = { nav.navigate("gate/" + g.key) },
+                                    bg = if (open) YELLOW else BG2,
+                                    labelColor = when { m == "✓" -> GREEN; m == "invio…" -> GREY; m != null -> ORANGE; open -> YELLOW; else -> GREY }) {
+                                    Image(painterResource(gateRes(g.azione)), null, Modifier.size(26.dp),
+                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (open) Color(0xFF111111) else Color.White))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // un'icona per tipo: elenco (con uno solo, direttamente la sua pagina)
+            val groups = buildList<@Composable () -> Unit> {
+                if (th.isNotEmpty()) add {
+                    val d = th.first()
+                    val (_, col) = thermoState(d)
+                    Cell(if (th.size == 1) d.name else "Termostati", { nav.navigate(if (th.size == 1) "thermo/" + d.id else "group/t") }, border = col) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(imageVector = FLAME, contentDescription = null, modifier = Modifier.size(14.dp), alpha = if (d.flame == true) 1f else 0.28f)
+                            Text(f1(d.cur) + "°", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                if (ac.isNotEmpty()) add {
+                    val on = ac.filter { a -> acModeOf(a) != "off" }
+                    val m = on.firstOrNull()?.let { acModeOf(it) }
+                    Cell("Clima", { nav.navigate(if (ac.size == 1) "ac/" + ac.first().id else "group/a") }, border = if (m != null) acColor(m) else Color(0xFF5A6266)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(imageVector = modeIcon(m ?: "cool"), contentDescription = null, modifier = Modifier.size(14.dp),
+                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (m != null) acColor(m) else GREY))
+                            Text(if (ac.size == 1) f1(Rooms.v[ac.first().id] ?: ac.first().cur) + "°" else "${on.size} / ${ac.size}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                if (se.isNotEmpty()) add {
+                    Cell("Sensori", { nav.navigate("group/s") }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(imageVector = THERMO_IC, contentDescription = null, modifier = Modifier.size(14.dp),
+                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(CYAN))
+                            Text("${se.size}", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            if (groups.isNotEmpty()) item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { groups.forEach { it() } } }
+            item {
+                Box(Modifier.padding(top = 4.dp).size(34.dp).clip(CircleShape).background(BG2).clickable { nav.navigate("settings") }, contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
+                }
             }
         }
     }
 }
 
+/** Modo del condizionatore dalla lista ("off" se spento). */
+fun acModeOf(d: Dev): String = d.mode.lowercase().let { if (it.isBlank()) "off" else if (it == "heat_cool") "auto" else if (it == "fan_only") "fan" else it }
+
+val THERMO_IC = ImageVector.Builder(defaultWidth = 14.dp, defaultHeight = 14.dp, viewportWidth = 10f, viewportHeight = 18f)
+    .addPath(addPathNodes("M4 2v9.5a3.2 3.2 0 1 0 2 0V2a1 1 0 0 0-2 0z"), stroke = SolidColor(Color.White), strokeLineWidth = 1.6f).build()
+
+/** Elenco di un tipo (t termostati, a clima, s sensori): tocco = la sua pagina. */
 @Composable
-fun HomeCell(it: HomeItem, gates: List<Gate>, devs: List<Dev>?, nav: NavHostController) {
-    val go = { if (it.route.isNotBlank()) nav.navigate(it.route) }
-    val id = it.key.substring(2)
-    when (it.key[0]) {
-        'g' -> {
-            val g = gates.firstOrNull { g -> g.key == id }
-            val open = g?.stato == "aperto"
-            Cell(it.label, go, bg = if (open) YELLOW else BG2, labelColor = if (open) YELLOW else GREY) {
-                Image(painterResource(gateRes(g?.azione ?: "")), null, Modifier.size(26.dp),
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (open) Color(0xFF111111) else Color.White))
+fun GroupScreen(k: String, nav: NavHostController) {
+    val ctx = LocalContext.current
+    val devs by S.devs
+    Poll(15000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
+    val l = devs.orEmpty().filter { it.ok && it.type == when (k) { "t" -> "thermostat"; "a" -> "ac"; else -> "sensor" } }
+    Scaffold(timeText = { TimeText() }) {
+        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            item { Text(when (k) { "t" -> "Termostati"; "a" -> "Clima"; else -> "Sensori" }, color = GREY, fontSize = 13.sp) }
+            items(l) { d ->
+                val (sub, sc, dot) = when (k) {
+                    "t" -> thermoState(d).let { (s, c) -> Triple(d2(d.cur) + "° → " + f1(d.tgt) + "° · " + s, c, c) }
+                    "a" -> acModeOf(d).let { m ->
+                        val off = m == "off"
+                        Triple(d1(Rooms.v[d.id] ?: d.cur) + "° · " + (if (off) "spento" else acModeLabel(m).substringAfter(" ").lowercase() + " " + d1(d.tgt) + "°"),
+                            if (off) GREY else acColor(m), if (off) null else acColor(m))
+                    }
+                    else -> Triple(listOfNotNull(d.cur?.let { d2(it) + "°" }, d.hum?.let { d2(it) + "%" }).joinToString(" · "), CYAN, null)
+                }
+                Row(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50)).background(BG2)
+                    .clickable(enabled = k != "s") { nav.navigate((if (k == "t") "thermo/" else "ac/") + d.id) }
+                    .padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (!d.online) "non in linea" else sub, color = if (d.online) sc else GREY, fontSize = 11.sp, maxLines = 1)
+                    }
+                    if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+                }
             }
-        }
-        't' -> {
-            val d = devs?.firstOrNull { x -> x.id == id }
-            Cell(it.label, go, border = d?.let { x -> thermoState(x).second }) { Text(f1(d?.cur) + "°", fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-        }
-        'a' -> {
-            val d = devs?.firstOrNull { x -> x.id == id }
-            val m = d?.mode?.lowercase().orEmpty().let { x -> if (x == "heat_cool") "auto" else if (x == "fan_only") "fan" else x }
-            val off = m.isBlank() || m == "off"
-            Cell(it.label, go, border = if (off) Color(0xFF5A6266) else acColor(m)) {
-                Text(f1(Rooms.v[id] ?: d?.cur) + "°", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (off) GREY else Color.White)
-            }
-        }
-        else -> {
-            val d = devs?.firstOrNull { x -> x.id == id }
-            Cell(it.label, go) { Text(f1(d?.cur) + "°", fontSize = 12.sp) }
         }
     }
 }
 
 /** Icona tonda con il nome sotto. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun Cell(label: String, onClick: () -> Unit, bg: Color = BG2, border: Color? = null, labelColor: Color = GREY, content: @Composable () -> Unit) {
+fun Cell(label: String, onClick: () -> Unit, onLong: (() -> Unit)? = null, bg: Color = BG2, border: Color? = null, labelColor: Color = GREY, content: @Composable () -> Unit) {
     Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(50.dp).clip(CircleShape).background(bg).let { m -> if (border != null) m.border(2.dp, border, CircleShape) else m }
-            .clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
+            .combinedClickable(onLongClick = onLong, onClick = onClick), contentAlignment = Alignment.Center) { content() }
         Text(label, color = labelColor, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -272,25 +349,45 @@ fun SettingsScreen(nav: NavHostController) {
     }
 }
 
-/** Scelta degli elementi del riquadro Casa (al massimo 6, nell'ordine dell'elenco). */
+/** Scelta degli elementi del riquadro Casa (al massimo 6, nell'ordine in cui si toccano). */
 @Composable
 fun TilePickScreen() {
     val ctx = LocalContext.current
     val gates by S.gates
     val devs by S.devs
     val all = homeItems(gates, devs)
-    var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all).map { it.key }.toSet()) }
+    var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all).map { it.key }) }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp)) {
-            item { ListHeader { Text("Riquadro Casa · ${sel.size}/6") } }
+        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            item { Text("Riquadro Casa · ${sel.size}/6", color = GREY, fontSize = 13.sp) }
             items(all) { h ->
-                val on = h.key in sel
-                Toggle(h.label, on) { v ->
-                    sel = if (v) (if (sel.size < 6) sel + h.key else sel) else sel - h.key
-                    CasaTile.save(ctx, all.map { it.key }.filter { it in sel })
+                val n = sel.indexOf(h.key) + 1
+                val on = n > 0
+                Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(BG2)
+                    .clickable {
+                        sel = if (on) sel - h.key else if (sel.size < 6) sel + h.key else sel
+                        CasaTile.save(ctx, sel)
+                    }.padding(start = 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF0D0D0D)), contentAlignment = Alignment.Center) { PickIcon(h, gates, devs) }
+                    Text(h.label, color = if (on) Color.White else GREY, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(if (on) CYAN else Color.Transparent)
+                        .let { if (on) it else it.border(2.dp, Color(0xFF5A6266), CircleShape) }, contentAlignment = Alignment.Center) {
+                        if (on) Text("$n", color = Color(0xFF111111), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+fun PickIcon(h: HomeItem, gates: List<Gate>, devs: List<Dev>?) {
+    val id = h.key.substring(2)
+    when (h.key[0]) {
+        'g' -> Image(painterResource(gateRes(gates.firstOrNull { it.key == id }?.azione ?: "")), null, Modifier.size(18.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White))
+        else -> Text(f1(devs?.firstOrNull { it.id == id }?.cur) + "°", fontSize = 8.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
