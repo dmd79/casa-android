@@ -196,7 +196,8 @@ fun Home(nav: NavHostController) {
     val l = devs.orEmpty().filter { it.ok }
     val th = l.filter { it.type == "thermostat" }
     val ac = l.filter { it.type == "ac" }
-    val se = l.filter { it.type == "sensor" }
+    // sensori: anche i termostati (temperatura e umidita' della stanza, con il loro grafico)
+    val se = l.filter { it.type == "thermostat" || it.type == "sensor" }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll(gap = 4) {
             if (!login) {
@@ -286,7 +287,8 @@ fun GroupScreen(k: String, nav: NavHostController) {
     val ctx = LocalContext.current
     val devs by S.devs
     Poll(15000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
-    val l = devs.orEmpty().filter { it.ok && it.type == when (k) { "t" -> "thermostat"; "a" -> "ac"; else -> "sensor" } }
+    val l = devs.orEmpty().filter { it.ok && when (k) { "t" -> it.type == "thermostat"; "a" -> it.type == "ac"; else -> it.type == "thermostat" || it.type == "sensor" } }
+        .let { x -> if (k == "s") x.sortedBy { if (it.type == "thermostat") 0 else 1 } else x }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
             run { Text(when (k) { "t" -> "Termostati"; "a" -> "Clima"; else -> "Sensori" }, color = GREY, fontSize = 13.sp) }

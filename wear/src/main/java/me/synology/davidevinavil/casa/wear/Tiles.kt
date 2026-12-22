@@ -287,7 +287,8 @@ class SensTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
-        val all = Api.cachedList(ctx)?.filter { it.type == "sensor" && it.ok }.orEmpty()
+        // anche i termostati: hanno temperatura, umidita' e storico
+        val all = Api.cachedList(ctx)?.filter { (it.type == "thermostat" || it.type == "sensor") && it.ok }.orEmpty().sortedBy { if (it.type == "thermostat") 0 else 1 }
         val pages = (all.size + 2) / 3
         var page = p.getInt("st_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         if (req.currentState.lastClickableId == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("st_pg", page).apply() }
@@ -376,7 +377,7 @@ class SensTile : TileService() {
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> {
         val ctx = applicationContext
         val imgs = HashMap<String, ByteArray>()
-        Api.cachedList(ctx)?.filter { it.type == "sensor" && it.ok }?.forEach { d ->
+        Api.cachedList(ctx)?.filter { (it.type == "thermostat" || it.type == "sensor") && it.ok }?.forEach { d ->
             data(ctx, d.id)?.let { (t, h) -> try { imgs["ch_" + d.id] = chart(ctx, t, h) } catch (e: Exception) { } }
         }
         val dens = ctx.resources.displayMetrics.density
