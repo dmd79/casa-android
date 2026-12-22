@@ -120,6 +120,15 @@ object Api {
     fun list(ctx: Context): List<Dev>? {
         val raw = get(ctx, "/_list") ?: return null
         if (!raw.trimStart().startsWith("[")) return null
+        // ultima lista: per i riquadri e per aprire subito l'app
+        prefs(ctx).edit().putString("list", raw).putLong("list_t", System.currentTimeMillis()).apply()
+        return parseList(raw)
+    }
+
+    /** Ultima lista salvata (null se mai letta). */
+    fun cachedList(ctx: Context): List<Dev>? = prefs(ctx).getString("list", null)?.let { try { parseList(it) } catch (e: Exception) { null } }
+
+    fun parseList(raw: String): List<Dev> {
         val a = JSONArray(raw)
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o ->
             val s = o.optJSONObject("sum") ?: JSONObject()

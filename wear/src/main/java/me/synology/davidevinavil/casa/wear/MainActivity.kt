@@ -64,9 +64,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b)
         // all'avvio subito l'ultimo elenco degli Accessi (poi si rilegge)
         if (S.gates.value.isEmpty()) S.gates.value = S.parseGates(Api.prefs(this).getString("gates", null))
+        if (S.devs.value == null) S.devs.value = Api.cachedList(this)
+        // aperta da un riquadro: direttamente la pagina del dispositivo ("thermo/<id>", "ac/<id>")
+        val open = intent.getStringExtra("open")
         setContent {
             MaterialTheme {
                 val nav = rememberSwipeDismissableNavController()
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    if (open != null && b == null) try { nav.navigate(open) } catch (e: Exception) { }
+                    // fuori dall'elenco l'elenco non rilegge: valori freschi per la pagina aperta
+                    if (open != null) S.load(applicationContext, withGates = false)
+                }
                 SwipeDismissableNavHost(navController = nav, startDestination = "home") {
                     composable("home") { Home(nav) }
                     composable("gate/{k}") { GateScreen(it.arguments?.getString("k") ?: "") }
