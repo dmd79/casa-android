@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     composable("thermo/{id}") { ThermoScreen(it.arguments?.getString("id") ?: "") }
                     composable("ac/{id}") { AcScreen(it.arguments?.getString("id") ?: "", nav) }
                     composable("settings") { SettingsScreen(nav) }
+                    composable("sens/{id}") { SensScreen(it.arguments?.getString("id") ?: "") }
                     composable("group/{k}") { GroupScreen(it.arguments?.getString("k") ?: "", nav) }
                     composable("tilepick") { TilePickScreen() }
                     composable("actimer/{id}") { AcTimerScreen(it.arguments?.getString("id") ?: "", nav) }

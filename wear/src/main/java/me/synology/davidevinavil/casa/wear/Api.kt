@@ -249,6 +249,17 @@ object Api {
         return null
     }
 
+    /**
+     * Storico di un sensore dal relay (/_hist, come i grafici della Plancia):
+     * [z] 3 = 1 h, 2 = 24 h, 1 = 7 giorni; temperatura e umidita' (null = buco).
+     */
+    fun hist(ctx: Context, dev: String, z: Int, n: Int): Pair<List<Double?>, List<Double?>?>? = try {
+        val j = JSONObject(get(ctx, "/_hist?d=" + enc(dev) + "&z=$z&n=$n") ?: "")
+        val ss = j.optJSONArray("s")
+        fun arr(i: Int): List<Double?>? = ss?.optJSONObject(i)?.optJSONArray("v")?.let { a -> (0 until a.length()).map { k -> if (a.isNull(k)) null else a.optDouble(k).takeIf { !it.isNaN() } } }
+        arr(0)?.let { Pair(it, arr(1)) }
+    } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
+
     // ── comandi ──────────────────────────────────────────────
 
     fun open(ctx: Context, g: Gate): String? =

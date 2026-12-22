@@ -299,13 +299,99 @@ fun GroupScreen(k: String, nav: NavHostController) {
                     else -> Triple(listOfNotNull(d.cur?.let { d2(it) + "°" }, d.hum?.let { d2(it) + "%" }).joinToString(" · "), CYAN, null)
                 }
                 Row(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50)).background(BG2)
-                    .clickable(enabled = k != "s") { nav.navigate((if (k == "t") "thermo/" else "ac/") + d.id) }
+                    .clickable { nav.navigate(when (k) { "t" -> "thermo/"; "a" -> "ac/"; else -> "sens/" } + d.id) }
                     .padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(d.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (!d.online) "non in linea" else sub, color = if (d.online) sc else GREY, fontSize = 11.sp, maxLines = 1)
                     }
                     if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+                    // sensori: mini grafico delle 24 ore (temperatura arancio, umidita' azzurra)
+                    if (k == "s") {
+                        val h = Hist.get(d.id, 2)
+                        LaunchedEffect(d.id) { Hist.load(ctx, d.id, 2, 48) }
+                        if (h != null) Box(Modifier.width(56.dp).height(26.dp)) { Chart(h.first, h.second, mini = true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Storici dei sensori (5 minuti per intervallo, 1 minuto per l'ora). */
+object Hist {
+    private val v = androidx.compose.runtime.mutableStateMapOf<String, Pair<List<Double?>, List<Double?>?>>()
+    private val t = HashMap<String, Long>()
+    fun get(id: String, z: Int) = v["$id/$z"]
+    suspend fun load(ctx: android.content.Context, id: String, z: Int, n: Int) {
+        val k = "$id/$z"
+        if (System.currentTimeMillis() - (t[k] ?: 0) < (if (z == 3) 60_000 else 300_000)) return
+        t[k] = System.currentTimeMillis()
+        withContext(Dispatchers.IO) { try { Api.hist(ctx, id, z, n) } catch (e: Exception) { null } }?.let { v[k] = it }
+    }
+}
+
+/** Grafico: temperatura (arancio) e umidita' (azzurro, tratteggiata), ognuna con la sua scala. */
+@Composable
+fun Chart(t: List<Double?>, h: List<Double?>?, mini: Boolean = false) {
+    Canvas(Modifier.fillMaxSize()) {
+        fun line(vals: List<Double?>, c: Color, w: Float, dash: Boolean) {
+            val ok = vals.filterNotNull()
+            if (ok.size < 2) return
+            val lo = ok.min(); val hi = ok.max(); val sp = (hi - lo).takeIf { it > 0.0001 } ?: 1.0
+            val path = androidx.compose.ui.graphics.Path()
+            var pen = false
+            vals.forEachIndexed { i, x ->
+                if (x == null) { pen = false; return@forEachIndexed }
+                val px = i / (vals.size - 1f) * size.width
+                val py = (1f - ((x - lo) / sp).toFloat()) * (size.height - w * 2) + w
+                if (pen) path.lineTo(px, py) else path.moveTo(px, py)
+                pen = true
+            }
+            drawPath(path, c, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round,
+                pathEffect = if (dash) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(w * 2.5f, w * 2.5f)) else null))
+        }
+        if (h != null) line(h, CYAN, if (mini) 1.2.dp.toPx() else 1.5.dp.toPx(), !mini)
+        line(t, ORANGE, if (mini) 1.6.dp.toPx() else 2.dp.toPx(), false)
+    }
+}
+
+/** Pagina del sensore: valori, grafico e intervallo (1 h, 24 h, 7 g; anche con la corona). */
+@Composable
+fun SensScreen(id: String) {
+    val ctx = LocalContext.current
+    val devs by S.devs
+    val d = devs?.firstOrNull { it.id == id } ?: return
+    var z by remember { mutableStateOf(2) }
+    val zs = listOf(3 to "1 h", 2 to "24 h", 1 to "7 g")
+    LaunchedEffect(z) { Hist.load(ctx, id, z, 96) }
+    Poll(30000) { S.load(ctx, withGates = false) }
+    val h = Hist.get(id, z)
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
+    val k = LocalConfiguration.current.screenWidthDp / 248f
+    Scaffold(timeText = { TimeText() }) {
+        Box(Modifier.fillMaxSize().crown(fr) { n -> val i = (zs.indexOfFirst { it.first == z } + n).coerceIn(0, zs.size - 1); z = zs[i].first }) {
+            Text(d.name, color = GREY, fontSize = (13 * k).sp, maxLines = 1, modifier = Modifier.at(0.5f, 0.18f))
+            Row(Modifier.at(0.5f, 0.32f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
+                Text(d2(d.cur) + "°", fontSize = (32 * k).sp, fontWeight = FontWeight.Medium)
+                d.hum?.let { Text(d2(it) + "%", color = CYAN, fontSize = (14 * k).sp, modifier = Modifier.padding(bottom = (6 * k).dp)) }
+            }
+            val ok = h?.first?.filterNotNull().orEmpty()
+            if (ok.isNotEmpty()) {
+                Text("max " + d1(ok.max()) + "°", color = GREY, fontSize = (9 * k).sp, modifier = Modifier.at(0.24f, 0.45f))
+                Text("min " + d1(ok.min()) + "°", color = GREY, fontSize = (9 * k).sp, modifier = Modifier.at(0.76f, 0.70f))
+            }
+            Box(Modifier.at(0.5f, 0.575f).width((188 * k).dp).height((52 * k).dp)) {
+                if (h != null) Chart(h.first, h.second) else Text("…", color = GREY, modifier = Modifier.align(Alignment.Center))
+            }
+            Row(Modifier.at(0.5f, 0.81f), horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
+                zs.forEach { (zz, l) ->
+                    val on = zz == z
+                    Box(Modifier.width((40 * k).dp).height((24 * k).dp).clip(RoundedCornerShape(50)).background(if (on) CYAN else BG2).clickable { z = zz },
+                        contentAlignment = Alignment.Center) {
+                        Text(l, color = if (on) Color(0xFF111111) else GREY, fontSize = (11 * k).sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                    }
                 }
             }
         }
