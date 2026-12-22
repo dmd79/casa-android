@@ -526,9 +526,10 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
                 }))
         }
     }
-    // indietro dal sottomenu: di nuovo Altro
-    androidx.activity.compose.BackHandler(enabled = moreSub != null) { moreSub = null }
-    ModalBottomSheet(onDismissRequest = { sheet = null; moreSub = null }, sheetState = state, containerColor = pal.bg) {
+    // indietro (o trascinato giu') da Personalizza / Avanzate: si torna ad Altro, non si chiude
+    ModalBottomSheet(onDismissRequest = {
+        if (moreSub != null) { moreSub = null; scope.launch { state.show() } } else sheet = null
+    }, sheetState = state, containerColor = pal.bg) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Text(when (moreSub) { "pers" -> "‹ Personalizza"; "adv" -> "‹ Avanzate"; else -> open.label }, color = pal.muted, fontSize = 14.sp,
                 modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).then(if (moreSub != null) Modifier.clickable { moreSub = null } else Modifier))
