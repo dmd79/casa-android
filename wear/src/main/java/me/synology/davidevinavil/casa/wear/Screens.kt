@@ -747,10 +747,10 @@ fun ThermoScreen(id: String) {
                     Text(d2(cur ?: d.cur) + "°", fontSize = (43 * k).sp, fontWeight = FontWeight.Medium)
                     d.hum?.let { Text(d2(it) + "%", color = CYAN, fontSize = (16 * k).sp, modifier = Modifier.padding(bottom = (8 * k).dp)) }
                 }
-                // fiamma, pompa e acqua calda (accese se attive): in basso, distanziate
+                // pompa, fiamma e acqua calda (accese se attive): in basso, distanziate
                 Row(Modifier.at(0.5f, 0.84f), horizontalArrangement = Arrangement.spacedBy((4.5f * k).dp)) {
-                    BoilerIcon(FLAME, d.flame == true, (24 * k).dp)
                     BoilerIcon(PUMP, d.pump == true, (24 * k).dp)
+                    BoilerIcon(FLAME, d.flame == true, (24 * k).dp)
                     BoilerIcon(TAP, d.dhw, (24 * k).dp)
                 }
                 // ora in basso, nell'apertura dell'arco
