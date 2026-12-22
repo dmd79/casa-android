@@ -118,7 +118,7 @@ class GateTile : TileService() {
             val j = S.gatesJson(l)
             val changed = p.getString("gates", null) != j
             p.edit().putString("gates", j).putLong("gates_t", System.currentTimeMillis()).apply()
-            if (changed) refresh(ctx)
+            if (changed) { refresh(ctx); Comp.refresh(ctx); TK.refreshAll(ctx) }
         }
 
         private var follow: Job? = null
