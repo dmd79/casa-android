@@ -601,7 +601,12 @@ fun arcPct(t: Double?) = if (t == null) 0f else ((t - 5.0) / 35.0).toFloat().coe
  * misura; pallino bianco bordato d'arancio sull'obiettivo.
  */
 @Composable
-fun ThermoArc(cur: Double?, tgt: Double?) {
+fun ThermoArc(cur: Double?, tgt: Double?) = ValueArc(cur, tgt, 5.0, 40.0, Color(0xFFFF6600), Color(0xFFA84300))
+
+/** Arco come quello del termostato, con scala e colori a scelta (clima: 16-30, colore del modo). */
+@Composable
+fun ValueArc(cur: Double?, tgt: Double?, lo: Double, hi: Double, bright: Color, dark: Color) {
+    fun arcPct(t: Double?) = if (t == null) 0f else ((t - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxSize().padding(5.dp)) {
         val w = 5.dp.toPx()
         val r = size.minDimension / 2 - w
@@ -612,15 +617,17 @@ fun ThermoArc(cur: Double?, tgt: Double?) {
         drawArc(Color(0xFF2F2F2F), a0, sweep, false, tl, sz, style = st)
         val pc = arcPct(cur ?: tgt); val pt = arcPct(tgt)
         if (tgt != null) {
-            if (pt > pc) drawArc(Color(0xFFFF6600), a0 + pc * sweep, (pt - pc) * sweep, false, tl, sz, style = st)
+            if (pt > pc) drawArc(bright, a0 + pc * sweep, (pt - pc) * sweep, false, tl, sz, style = st)
             val m = minOf(pc, pt)
-            if (m > 0f) drawArc(Color(0xFFA84300), a0, m * sweep, false, tl, sz, style = st)
+            if (m > 0f) drawArc(dark, a0, m * sweep, false, tl, sz, style = st)
+            // clima in freddo: obiettivo sotto la misura, il tratto chiaro sta fra obiettivo e misura
+            if (pc > pt && bright != dark && lo > 10.0) drawArc(bright, a0 + pt * sweep, (pc - pt) * sweep, false, tl, sz, style = st)
         }
         fun at(p: Float): Offset { val a = Math.toRadians((a0 + p * sweep).toDouble()); return Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()) }
         if (cur != null) drawCircle(Color(0xFFB3AFA8), w * 0.6f, at(arcPct(cur)))
         if (tgt != null) {
             drawCircle(Color.White, w * 1.25f, at(pt))
-            drawCircle(Color(0xFFFF6600), w * 1.25f, at(pt), style = Stroke(width = w * 0.5f))
+            drawCircle(bright, w * 1.25f, at(pt), style = Stroke(width = w * 0.5f))
         }
     }
 }
@@ -1006,7 +1013,8 @@ fun AcScreen(id: String, nav: NavHostController) {
     val last = p.getString("acl_$id", null) ?: "cool"
     val col = if (off) Color(0xFF5A6266) else acColor(a!!.mode)
     val k = LocalConfiguration.current.screenWidthDp / 248f
-    Scaffold(timeText = { if (pager.currentPage == 0) TimeText() }) {
+    // niente ora in alto: arco aperto in basso, l'ora va li'
+    Scaffold {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             if (a == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (!d.online) "non in linea" else "…", color = GREY) }; return@VerticalPager }
             val m = cmd.msg
@@ -1018,7 +1026,9 @@ fun AcScreen(id: String, nav: NavHostController) {
             }
             val tcol = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE }
             if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { temp(it) }) {
-                Horseshoe((((a.target ?: 16.0) - 16.0) / 14.0).toFloat(), col)
+                // arco come il termostato (16-30), colore del modo; misura = sensore scelto nell'app
+                ValueArc(room?.first ?: a.current, a.target, 16.0, 30.0,
+                    if (off) Color(0xFF5A6266) else col, if (off) Color(0xFF3A4247) else androidx.compose.ui.graphics.lerp(col, Color.Black, 0.45f))
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tcol, fontSize = (13 * k).sp,
                     modifier = Modifier.at(0.5f, 0.185f).widthIn(max = (160 * k).dp))
                 // temperatura e umidita': sensore scelto nell'app, altrimenti lo split
@@ -1030,12 +1040,12 @@ fun AcScreen(id: String, nav: NavHostController) {
                 Box(Modifier.at(0.228f, 0.62f)) { RepeatKey("−", size = (48 * k).toInt()) { temp(-1) } }
                 Text(d1(a.target) + "°", color = if (off) GREY else col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
                 Box(Modifier.at(0.772f, 0.62f)) { RepeatKey("+", size = (48 * k).toInt()) { temp(1) } }
-                // modo e accensione: stessa forma, nel colore del modo (scuri da spento)
-                Row(Modifier.at(0.5f, 0.83f), horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
+                // modo e accensione: rettangoli arrotondati, nel colore del modo (scuri da spento)
+                Row(Modifier.at(0.5f, 0.815f), horizontalArrangement = Arrangement.spacedBy((12 * k).dp)) {
                     // modo: tondo come ⏻, icona e bordo nel colore del modo.
                     // Tocco: accende nel modo scelto; pressione lunga: elenco dei modi
                     val mc = if (off) GREY else col
-                    Box(Modifier.size((36 * k).dp).clip(CircleShape).background(BG2).border((2 * k).dp, mc, CircleShape)
+                    Box(Modifier.width((48 * k).dp).height((34 * k).dp).clip(RoundedCornerShape((11 * k).dp)).background(BG2).border((2 * k).dp, mc, RoundedCornerShape((11 * k).dp))
                         .combinedClickable(onLongClick = { nav.navigate("acmode/$id") }) {
                             if (off) {
                                 ac = a.copy(mode = last)
@@ -1045,12 +1055,14 @@ fun AcScreen(id: String, nav: NavHostController) {
                         Image(imageVector = modeIcon(if (off) last else a.mode), contentDescription = acModeLabel(if (off) last else a.mode),
                             modifier = Modifier.size((20 * k).dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(mc))
                     }
-                    Box(Modifier.size((36 * k).dp).clip(CircleShape).background(if (off) BG2 else col).clickable {
+                    Box(Modifier.width((48 * k).dp).height((34 * k).dp).clip(RoundedCornerShape((11 * k).dp)).background(if (off) BG2 else col).clickable {
                         val nm = if (off) last else "off"
                         ac = a.copy(mode = nm, timer = if (nm == "off") false else a.timer)
                         cmd.send("p", 0) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(nm)) }
                     }, contentAlignment = Alignment.Center) { PowerIcon(if (off) Color.White else Color(0xFF111111)) }
                 }
+                // ora in basso, nell'apertura dell'arco
+                Clock(Modifier.at(0.5f, 0.935f), (12 * k).sp)
             } else Box(Modifier.fillMaxSize().crown(fr1) { }) {
                 Text(if (m == null) "Aria e timer" else title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tcol, fontSize = (13 * k).sp,
                     modifier = Modifier.at(0.5f, 0.15f).widthIn(max = (150 * k).dp))
