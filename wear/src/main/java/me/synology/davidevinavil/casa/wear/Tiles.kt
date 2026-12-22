@@ -68,14 +68,19 @@ object TK {
     fun img(res: String, size: Float, tint: Int? = null) = L.Image.Builder().setResourceId(res).setWidth(dp(size)).setHeight(dp(size))
         .apply { if (tint != null) setColorFilter(L.ColorFilter.Builder().setTint(argb(tint)).build()) }.build()
 
-    fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L): TileBuilders.Tile = TileBuilders.Tile.Builder()
-        .setResourcesVersion("3").setFreshnessIntervalMillis(fresh)
+    fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L, ver: String = "3"): TileBuilders.Tile = TileBuilders.Tile.Builder()
+        .setResourcesVersion(ver).setFreshnessIntervalMillis(fresh)
         .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(
             L.Box.Builder().setWidth(expand()).setHeight(expand()).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
                 .setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER).addContent(content).build()))
         .build()
 
-    fun res(): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion("3").apply {
+    fun res(ver: String = "3", extra: Map<String, ByteArray> = emptyMap(), w: Int = 0, h: Int = 0): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion(ver).apply {
+        extra.forEach { (n, png) ->
+            addIdToImageMapping(n, ResourceBuilders.ImageResource.Builder().setInlineResource(
+                ResourceBuilders.InlineImageResource.Builder().setData(png).setWidthPx(w).setHeightPx(h)
+                    .setFormat(ResourceBuilders.IMAGE_FORMAT_UNDEFINED).build()).build())
+        }
         listOf("flame" to R.drawable.t_flame, "pump" to R.drawable.t_pump, "tap" to R.drawable.t_tap, "power" to R.drawable.t_power,
             "garage" to R.drawable.g_garage, "cancello" to R.drawable.g_cancello, "cancellino" to R.drawable.g_cancellino).forEach { (n, r) ->
             addIdToImageMapping(n, ResourceBuilders.ImageResource.Builder().setAndroidResourceByResId(
@@ -276,34 +281,107 @@ class AcTile : TileService() {
 // ── Sensori ───────────────────────────────────────────────
 
 class SensTile : TileService() {
+    // grafico piccolo: 64x28 dp, disegnato come immagine (i riquadri non hanno un canvas)
+    private val GW = 64f; private val GH = 28f
+
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
+        val p = Api.prefs(ctx)
+        val all = Api.cachedList(ctx)?.filter { it.type == "sensor" && it.ok }.orEmpty()
+        val pages = (all.size + 2) / 3
+        var page = p.getInt("st_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
+        if (req.currentState.lastClickableId == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("st_pg", page).apply() }
+        val l = all.drop(page * 3).take(3)
         TK.freshen(ctx)
-        return TK.fut(TK.tile(layout(ctx)))
+        histSoon(ctx, l)
+        return TK.fut(TK.tile(layout(ctx, l, pages, page), ver = ver(ctx, l)))
     }
 
-    private fun layout(ctx: Context): L.LayoutElement {
+    /** Storico delle ultime 24 ore, riletto ogni 10 minuti; salvato per disegnare il grafico. */
+    private fun histSoon(ctx: Context, l: List<Dev>) {
+        val p = Api.prefs(ctx)
+        if (System.currentTimeMillis() - p.getLong("sh_t", 0) < 600_000) return
+        p.edit().putLong("sh_t", System.currentTimeMillis()).apply()
+        GateTile.bg.launch {
+            var any = false
+            for (d in l) {
+                val h = try { Api.hist(ctx, d.id, 2, 48) } catch (e: Exception) { null } ?: continue
+                fun enc(v: List<Double?>?) = v?.joinToString(",") { it?.let { x -> "%.2f".format(Locale.ROOT, x) } ?: "" } ?: ""
+                p.edit().putString("sh_" + d.id, enc(h.first) + "|" + enc(h.second)).apply()
+                any = true
+            }
+            if (any) try { TileService.getUpdater(ctx).requestUpdate(SensTile::class.java) } catch (e: Exception) { }
+        }
+    }
+
+    private fun data(ctx: Context, id: String): Pair<List<Double?>, List<Double?>>? {
+        val s = Api.prefs(ctx).getString("sh_$id", null) ?: return null
+        val parts = s.split("|")
+        fun dec(x: String) = if (x.isEmpty()) emptyList() else x.split(",").map { it.toDoubleOrNull() }
+        return Pair(dec(parts[0]), dec(parts.getOrElse(1) { "" }))
+    }
+
+    /** Versione delle immagini: cambia quando cambiano i dati, cosi' l'orologio ridisegna i grafici. */
+    private fun ver(ctx: Context, l: List<Dev>) = "s" + l.joinToString("") { (Api.prefs(ctx).getString("sh_" + it.id, "") ?: "").hashCode().toString(36) + it.id.hashCode().toString(36) }.hashCode().toString(36)
+
+    private fun chart(ctx: Context, t: List<Double?>, h: List<Double?>): ByteArray {
+        val dens = ctx.resources.displayMetrics.density
+        val w = (GW * dens).toInt(); val hh = (GH * dens).toInt()
+        val bmp = android.graphics.Bitmap.createBitmap(w, hh, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(bmp)
+        fun line(vals: List<Double?>, color: Int, sw: Float) {
+            val ok = vals.filterNotNull(); if (ok.size < 2) return
+            val lo = ok.min(); val hi = ok.max(); val sp = (hi - lo).takeIf { it > 0.0001 } ?: 1.0
+            val path = android.graphics.Path(); var pen = false
+            vals.forEachIndexed { i, x ->
+                if (x == null) { pen = false; return@forEachIndexed }
+                val px = i / (vals.size - 1f) * (w - sw) + sw / 2
+                val py = (1f - ((x - lo) / sp).toFloat()) * (hh - sw * 2) + sw
+                if (pen) path.lineTo(px, py) else path.moveTo(px, py); pen = true
+            }
+            cv.drawPath(path, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE; strokeWidth = sw; this.color = color
+                strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND })
+        }
+        line(h, TK.CYANC, 1.3f * dens)
+        line(t, 0xFFFF6600.toInt(), 1.6f * dens)
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+
+    private fun layout(ctx: Context, l: List<Dev>, pages: Int, page: Int): L.LayoutElement {
         if (!Api.hasLogin(ctx)) return TK.noLogin()
-        val l = Api.cachedList(ctx)?.filter { it.type == "sensor" && it.ok }.orEmpty().take(4)
         if (l.isEmpty()) return TK.txt("nessun sensore", 12f, TK.WHITE)
         val c = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
-            .setModifiers(M.Modifiers.Builder().setClickable(TK.open(ctx, "", "o")).build())
-        c.addContent(TK.txt("Sensori", 13f, TK.GREYC))
-        val widths = listOf(144f, 168f, 168f, 136f)
-        l.forEachIndexed { i, d ->
-            c.addContent(TK.vs(5f))
-            val w = widths[i]
-            val vals = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_END)
-                .addContent(TK.txt(if (d.online) TK.f2(d.cur) + "°" else "—", 14f, TK.WHITE))
-                .apply { d.hum?.let { addContent(TK.txt(TK.f1(it) + "%", 11f, TK.CYANC)) } }.build()
-            c.addContent(L.Row.Builder().setWidth(dp(w)).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
-                .addContent(L.Box.Builder().setWidth(dp(w - 64f)).setHorizontalAlignment(L.HORIZONTAL_ALIGN_START).addContent(TK.txt(d.name, 14f, TK.WHITE)).build())
-                .addContent(L.Box.Builder().setWidth(dp(64f)).setHorizontalAlignment(L.HORIZONTAL_ALIGN_END).addContent(vals).build()).build())
+        c.addContent(L.Box.Builder().setModifiers(M.Modifiers.Builder().apply { if (pages > 1) setClickable(TK.load("n")) }.build())
+            .addContent(TK.txt("Sensori" + if (pages > 1) "  ${page + 1}/$pages" else "", 13f, TK.GREYC)).build())
+        val w = 172f
+        l.forEach { d ->
+            c.addContent(TK.vs(6f))
+            val sub = (if (d.online) TK.f2(d.cur) + "°" else "—") + (d.hum?.let { " · " + TK.f2(it) + "%" } ?: "")
+            val info = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_START)
+                .addContent(TK.txt(d.name, 14f, TK.WHITE)).addContent(TK.txt(sub, 11f, TK.CYANC)).build()
+            val row = L.Row.Builder().setWidth(expand()).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
+                .addContent(TK.hs(16f))
+                .addContent(L.Box.Builder().setWidth(dp(w - 16f - GW - 14f)).setHorizontalAlignment(L.HORIZONTAL_ALIGN_START).addContent(info).build())
+            if (data(ctx, d.id) != null) row.addContent(L.Image.Builder().setResourceId("ch_" + d.id).setWidth(dp(GW)).setHeight(dp(GH)).build())
+            c.addContent(L.Box.Builder().setWidth(dp(w)).setHeight(dp(44f))
+                .setModifiers(TK.bg(TK.BG, 22f, TK.open(ctx, "sens/" + d.id, "o:" + d.id)))
+                .addContent(row.build()).build())
         }
         return c.build()
     }
 
-    override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest) = TK.fut(TK.res())
+    override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> {
+        val ctx = applicationContext
+        val imgs = HashMap<String, ByteArray>()
+        Api.cachedList(ctx)?.filter { it.type == "sensor" && it.ok }?.forEach { d ->
+            data(ctx, d.id)?.let { (t, h) -> try { imgs["ch_" + d.id] = chart(ctx, t, h) } catch (e: Exception) { } }
+        }
+        val dens = ctx.resources.displayMetrics.density
+        return TK.fut(TK.res(req.version, imgs, (GW * dens).toInt(), (GH * dens).toInt()))
+    }
 }
 
 // ── Casa: fino a 6 icone (accessi, termostati, clima, sensori) ──
