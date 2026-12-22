@@ -144,10 +144,10 @@ class CompConfigActivity : ComponentActivity() {
         setResult(RESULT_OK)   // senza scelta: il primo
         setContent {
             MaterialTheme {
-                ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp)) {
-                    item { ListHeader { Text(when (kind) { 'g' -> "Quale accesso"; 's' -> "Quale sensore"; 't' -> "Quale termostato"; else -> "Quale clima" }) } }
-                    if (items.isEmpty()) item { Text("Apri prima Casa sull'orologio", color = GREY) }
-                    items(items) { h ->
+                CenterScroll {
+                    run { ListHeader { Text(when (kind) { 'g' -> "Quale accesso"; 's' -> "Quale sensore"; 't' -> "Quale termostato"; else -> "Quale clima" }) } }
+                    if (items.isEmpty()) run { Text("Apri prima Casa sull'orologio", color = GREY) }
+                    items.forEach { h ->
                         Chip(onClick = {
                             p.edit().putString("comp_$id", h.key).apply()
                             setResult(RESULT_OK)

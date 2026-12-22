@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -194,25 +196,24 @@ fun Home(nav: NavHostController) {
     val ac = l.filter { it.type == "ac" }
     val se = l.filter { it.type == "sensor" }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 26.dp, bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        CenterScroll(gap = 4) {
             if (!login) {
-                item { Text("Apri Casa sul telefono per entrare", textAlign = TextAlign.Center, color = GREY, fontSize = 13.sp) }
-                item { Chip(onClick = { scope.launch { AuthSync.ask(ctx); delay(2500); S.load(ctx) } }, label = { Text("Riprova") }, colors = chipCol) }
-                return@ScalingLazyColumn
+                run { Text("Apri Casa sul telefono per entrare", textAlign = TextAlign.Center, color = GREY, fontSize = 13.sp) }
+                run { Chip(onClick = { scope.launch { AuthSync.ask(ctx); delay(2500); S.load(ctx) } }, label = { Text("Riprova") }, colors = chipCol) }
+                return@CenterScroll
             }
-            err?.let { m -> item { Text(m, color = ORANGE, fontSize = 12.sp, textAlign = TextAlign.Center) } }
-            if (updAvail) item {
+            err?.let { m -> run { Text(m, color = ORANGE, fontSize = 12.sp, textAlign = TextAlign.Center) } }
+            if (updAvail) run {
                 Chip(onClick = { act?.let { scope.launch { Upd.tap(it) } } }, modifier = Modifier.fillMaxWidth(),
                     label = { Text("Aggiorna l'app") }, secondaryLabel = { Text(updMsg ?: "versione nuova", maxLines = 2) },
                     colors = ChipDefaults.chipColors(backgroundColor = CYAN, contentColor = Color(0xFF111111), secondaryContentColor = Color(0xFF111111)))
             }
-            if (devs == null && gates.isEmpty()) item { Text("…", color = GREY) }
+            if (devs == null && gates.isEmpty()) run { Text("…", color = GREY) }
             // accessi: pulsanti (tocco = apre subito, pressione lunga = la sua pagina)
             if (gates.isNotEmpty()) {
-                item { Text("Accessi", color = GREY, fontSize = 11.sp) }
+                run { Text("Accessi", color = GREY, fontSize = 11.sp) }
                 gates.chunked(3).forEach { row ->
-                    item {
+                    run {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { g ->
                                 val open = g.stato == "aperto"
@@ -261,8 +262,8 @@ fun Home(nav: NavHostController) {
                     }
                 }
             }
-            if (groups.isNotEmpty()) item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { groups.forEach { it() } } }
-            item {
+            if (groups.isNotEmpty()) run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { groups.forEach { it() } } }
+            run {
                 Box(Modifier.padding(top = 4.dp).size(34.dp).clip(CircleShape).background(BG2).clickable { nav.navigate("settings") }, contentAlignment = Alignment.Center) {
                     Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
                 }
@@ -285,9 +286,9 @@ fun GroupScreen(k: String, nav: NavHostController) {
     Poll(15000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
     val l = devs.orEmpty().filter { it.ok && it.type == when (k) { "t" -> "thermostat"; "a" -> "ac"; else -> "sensor" } }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            item { Text(when (k) { "t" -> "Termostati"; "a" -> "Clima"; else -> "Sensori" }, color = GREY, fontSize = 13.sp) }
-            items(l) { d ->
+        CenterScroll {
+            run { Text(when (k) { "t" -> "Termostati"; "a" -> "Clima"; else -> "Sensori" }, color = GREY, fontSize = 13.sp) }
+            (l).forEach { d ->
                 val (sub, sc, dot) = when (k) {
                     "t" -> thermoState(d).let { (s, c) -> Triple(d2(d.cur) + "° → " + f1(d.tgt) + "° · " + s, c, c) }
                     "a" -> acModeOf(d).let { m ->
@@ -311,6 +312,26 @@ fun GroupScreen(k: String, nav: NavHostController) {
     }
 }
 
+/**
+ * Contenuto centrato nel quadrante (in verticale) e scorrevole con dito e
+ * corona se non ci sta. ScalingLazyColumn metteva al centro il secondo
+ * elemento: la schermata si apriva spostata in basso.
+ */
+@Composable
+fun CenterScroll(gap: Int = 5, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val sc = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val h = maxHeight
+        Column(Modifier.fillMaxWidth().crown(fr) { scope.launch { sc.animateScrollBy(it * 60f) } }.verticalScroll(sc)
+            .heightIn(min = h).padding(vertical = 28.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(gap.dp, Alignment.CenterVertically), content = content)
+    }
+}
+
 /** Icona tonda con il nome sotto. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -330,18 +351,18 @@ fun SettingsScreen(nav: NavHostController) {
     val act = ctx as? android.app.Activity
     val updMsg by Upd.msg
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp)) {
-            item { ListHeader { Text("Impostazioni") } }
-            item {
+        CenterScroll {
+            run { ListHeader { Text("Impostazioni") } }
+            run {
                 Chip(onClick = { act?.let { scope.launch { Upd.tap(it) } } }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
                     label = { Text("Aggiornamento app", maxLines = 1) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 2) })
             }
-            item {
+            run {
                 Chip(onClick = { nav.navigate("tilepick") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
                     label = { Text("Riquadro Casa") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
             }
-            item {
+            run {
                 val v = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" }
                 Text("Casa $v", color = GREY, fontSize = 11.sp)
             }
@@ -358,7 +379,8 @@ fun TilePickScreen() {
     val all = homeItems(gates, devs)
     var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all).map { it.key }) }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        ScalingLazyColumn(Modifier.fillMaxSize(), state = rememberScalingLazyListState(initialCenterItemIndex = 0), autoCentering = null,
+            contentPadding = PaddingValues(top = 30.dp, bottom = 30.dp, start = 8.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             item { Text("Riquadro Casa · ${sel.size}/6", color = GREY, fontSize = 13.sp) }
             items(all) { h ->
                 val n = sel.indexOf(h.key) + 1
@@ -834,9 +856,9 @@ fun AcTimerScreen(id: String, nav: NavHostController) {
     var a by remember { mutableStateOf<Ac?>(null) }
     LaunchedEffect(Unit) { a = withContext(Dispatchers.IO) { try { Api.ac(ctx, id) } catch (e: Exception) { null } } }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp)) {
-            item { ListHeader { Text("Timer") } }
-            items(TIMER_OPTS) { mn ->
+        CenterScroll {
+            run { ListHeader { Text("Timer") } }
+            (TIMER_OPTS).forEach { mn ->
                 val on = a?.dur == mn
                 Chip(onClick = {
                     scope.launch {
@@ -880,9 +902,9 @@ fun AcModeScreen(id: String, nav: NavHostController) {
     var cur by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { cur = withContext(Dispatchers.IO) { try { Api.ac(ctx, id)?.mode } catch (e: Exception) { null } } }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp)) {
-            item { ListHeader { Text("Modo") } }
-            items(AC_MODES) { (k, t) ->
+        CenterScroll {
+            run { ListHeader { Text("Modo") } }
+            (AC_MODES).forEach { (k, t) ->
                 val on = cur == k
                 Chip(onClick = {
                     cur = k
