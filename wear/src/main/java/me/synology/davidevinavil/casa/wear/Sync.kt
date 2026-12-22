@@ -5,6 +5,7 @@ import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -12,6 +13,19 @@ import kotlinx.coroutines.tasks.await
  * (WearSync.kt) con il Data Layer. Si salva e si aggiorna il riquadro.
  */
 class AuthListener : WearableListenerService() {
+    /** Avviso dal telefono (notifica push del relay): si rilegge e si ridisegna. */
+    override fun onMessageReceived(e: com.google.android.gms.wearable.MessageEvent) {
+        if (e.path != "/casa/ping") return
+        val ctx = applicationContext
+        GateTile.bg.launch {
+            S.load(ctx, withGates = true)
+            Rooms.load(ctx, S.devs.value)
+            Comp.refresh(ctx)
+            TK.refreshAll(ctx)
+            GateTile.refresh(ctx)
+        }
+    }
+
     override fun onDataChanged(ev: DataEventBuffer) {
         ev.forEach { e ->
             val item = e.dataItem

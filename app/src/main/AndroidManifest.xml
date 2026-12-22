@@ -57,6 +57,12 @@
             </intent-filter>
         </activity>
 
+        <!-- notifiche push dal relay (Push.kt) -->
+        <service android:name=".CasaPush" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <!-- l'orologio chiede l'accesso (WearSync.kt) -->
         <service android:name=".PhoneWear" android:exported="true">
             <intent-filter>

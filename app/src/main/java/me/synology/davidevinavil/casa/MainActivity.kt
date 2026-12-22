@@ -161,6 +161,7 @@ class MainActivity : ComponentActivity() {
         W1.refreshAll(this)   // widget: valori nuovi aprendo l'app
         refreshWidgets2(this)
         WearSync.push(this)   // accesso dell'orologio
+        Push.ensure(this)     // notifiche push: telefono registrato presso il relay
         Upd.resume(this)
         ms.launch { Upd.auto(this@MainActivity) }
         app.fg = true

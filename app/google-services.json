@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "913689242446",
+    "project_id": "casa-8e32c",
+    "storage_bucket": "casa-8e32c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:913689242446:android:d2d5b1a6905ffa22fb8c1f",
+        "android_client_info": {
+          "package_name": "me.synology.davidevinavil.casa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBzALxwAllEItxyYUnD2GUKdWv6Hg7j7JY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
