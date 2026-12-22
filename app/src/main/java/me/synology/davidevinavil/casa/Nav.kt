@@ -386,7 +386,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             // indietro: si torna al menu da cui si e' arrivati (Personalizza), non si chiude tutto
             androidx.activity.compose.BackHandler { barSheet = false; moreSub = "pers"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
-                Text("Barra delle pagine", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                Text("‹ Barra delle pagine", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).clickable { barSheet = false; moreSub = "pers"; sheet = Cat.MORE })
                 BAR_MODES.forEach { (k, t) ->
                     SheetRow(Item(t.first, t.second, if (k == "rail") Icons.dash else NavIcons.more, null, selected = barMode == k,
                         onClick = { barMode = k; store.barMode = k; barSheet = false }))
@@ -406,7 +406,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             // indietro: si torna al menu da cui si e' arrivati (Avanzate), non si chiude tutto
             androidx.activity.compose.BackHandler { addrSheet = false; moreSub = "adv"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
-                Text("Indirizzi del relay", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                Text("‹ Indirizzi del relay", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).clickable { addrSheet = false; moreSub = "adv"; sheet = Cat.MORE })
                 @Composable fun field(label: String, v: String, ok: Boolean?, note: String, set: (String) -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(pal.card).padding(12.dp)) {
                         Text(label, color = pal.muted, fontSize = 12.sp)
@@ -453,7 +453,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             // indietro: si torna al menu da cui si e' arrivati (Personalizza), non si chiude tutto
             androidx.activity.compose.BackHandler { lockSheet = false; moreSub = "pers"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
-                Text("Blocco app", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                Text("‹ Blocco app", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).clickable { lockSheet = false; moreSub = "pers"; sheet = Cat.MORE })
                 AppLock.MODES.forEach { (k, t) ->
                     SheetRow(Item(t.first, t.second, if (k == "off") Icons.theme else Icons.lock, null, selected = cur == k,
                         onClick = {
@@ -475,7 +475,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             // indietro: si torna al menu da cui si e' arrivati (Personalizza), non si chiude tutto
             androidx.activity.compose.BackHandler { themeSheet = false; moreSub = "pers"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
-                Text("Tema", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                Text("‹ Tema", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).clickable { themeSheet = false; moreSub = "pers"; sheet = Cat.MORE })
                 THEMES.forEach { (k, t) ->
                     SheetRow(Item(t.first, t.second, when (k) { "light" -> Icons.heat; "dark" -> Icons.moon; else -> Icons.theme }, null, selected = cur == k,
                         onClick = {
