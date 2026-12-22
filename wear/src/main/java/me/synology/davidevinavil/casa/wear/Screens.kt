@@ -507,6 +507,7 @@ val TIMER_OPTS = listOf(30, 60, 120, 180, 240, 360, 480)
 fun durLabel(m: Int) = when { m < 60 -> "$m min"; m % 60 == 0 -> if (m == 60) "1 ora" else "${m / 60} ore"; else -> "${m / 60} h ${m % 60}" }
 fun leftLabel(m: Int) = if (m >= 60) "${m / 60}:" + "%02d".format(m % 60) else "$m min"
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AcScreen(id: String, nav: NavHostController) {
     val ctx = LocalContext.current
@@ -596,10 +597,16 @@ fun AcScreen(id: String, nav: NavHostController) {
                 Box(Modifier.at(0.772f, 0.62f)) { RoundKey("+", size = (48 * k).toInt()) { temp(1) } }
                 // modo e accensione: stessa forma, nel colore del modo (scuri da spento)
                 Row(Modifier.at(0.5f, 0.83f), horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
-                    // modo: tondo come ⏻, icona e bordo nel colore del modo (tocco: elenco)
+                    // modo: tondo come ⏻, icona e bordo nel colore del modo.
+                    // Tocco: accende nel modo scelto; pressione lunga: elenco dei modi
                     val mc = if (off) GREY else col
                     Box(Modifier.size((36 * k).dp).clip(CircleShape).background(BG2).border((2 * k).dp, mc, CircleShape)
-                        .clickable { nav.navigate("acmode/$id") }, contentAlignment = Alignment.Center) {
+                        .combinedClickable(onLongClick = { nav.navigate("acmode/$id") }) {
+                            if (off) {
+                                ac = a.copy(mode = last)
+                                cmd.send("p", 0) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(last)) }
+                            }
+                        }, contentAlignment = Alignment.Center) {
                         Image(imageVector = modeIcon(if (off) last else a.mode), contentDescription = acModeLabel(if (off) last else a.mode),
                             modifier = Modifier.size((20 * k).dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(mc))
                     }
