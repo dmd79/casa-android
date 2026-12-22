@@ -80,6 +80,7 @@ import androidx.wear.compose.material.Switch
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.ToggleChipDefaults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -501,7 +502,10 @@ fun SettingsScreen(nav: NavHostController) {
                 ToggleChip(checked = vib, onCheckedChange = { vib = it; Api.prefs(ctx).edit().putBoolean("vib", it).apply(); if (it) Haptic.result(ctx, null) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Vibrazione") },
                     secondaryLabel = { Text("a comando riuscito / fallito", color = GREY, maxLines = 2) },
-                    toggleControl = { Switch(checked = vib) })
+                    toggleControl = { Switch(checked = vib) },
+                    // tinta unita come le altre voci (niente sfumatura)
+                    colors = ToggleChipDefaults.toggleChipColors(checkedStartBackgroundColor = BG2, checkedEndBackgroundColor = BG2,
+                        uncheckedStartBackgroundColor = BG2, uncheckedEndBackgroundColor = BG2))
             }
             // tre riquadri Casa, ognuno con i suoi elementi
             for (n in 1..3) run {
