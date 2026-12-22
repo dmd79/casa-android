@@ -1142,8 +1142,8 @@ fun PowerIcon(c: Color) {
         val w = size.minDimension
         val st = Stroke(width = w * 0.13f, cap = StrokeCap.Round)
         drawArc(c, startAngle = -60f, sweepAngle = 300f, useCenter = false,
-            topLeft = Offset(w * 0.1f, w * 0.14f), size = Size(w * 0.8f, w * 0.8f), style = st)
-        drawLine(c, Offset(w / 2, w * 0.02f), Offset(w / 2, w * 0.5f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
+            topLeft = Offset(w * 0.12f, w * 0.15f), size = Size(w * 0.76f, w * 0.76f), style = st)   // dentro il riquadro anche lo spessore
+        drawLine(c, Offset(w / 2, w * 0.07f), Offset(w / 2, w * 0.5f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
     }
 }
 
