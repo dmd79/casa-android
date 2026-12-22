@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -684,9 +686,9 @@ fun ThermoScreen(id: String) {
                     BoilerIcon(PUMP, d.pump == true, (24 * k).dp)
                     BoilerIcon(TAP, d.dhw, (24 * k).dp)
                 }
-                Box(Modifier.at(0.228f, 0.62f)) { RoundKey("−", size = (48 * k).toInt()) { change(-1, 0.1) } }
+                Box(Modifier.at(0.228f, 0.62f)) { RepeatKey("−", size = (48 * k).toInt()) { change(-1, 0.1) } }
                 Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
-                Box(Modifier.at(0.772f, 0.62f)) { RoundKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
+                Box(Modifier.at(0.772f, 0.62f)) { RepeatKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
             } else {
                 // tutto in una schermata, dentro il bordo del quadrante (anteprima 45 mm)
                 val k = LocalConfiguration.current.screenWidthDp / 248f
@@ -751,6 +753,39 @@ fun BoilerIcon(v: ImageVector, on: Boolean, size: androidx.compose.ui.unit.Dp = 
 fun Modifier.at(fx: Float, fy: Float): Modifier = this.layout { mm, c ->
     val p = mm.measure(c.copy(minWidth = 0, minHeight = 0))
     layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth * fx - p.width / 2f).toInt(), (c.maxHeight * fy - p.height / 2f).toInt()) }
+}
+
+/**
+ * − e + che, tenuti premuti, continuano a cambiare il valore: un passo al
+ * tocco, poi dopo mezzo secondo un passo ogni 160 ms (piu' veloce dopo un po'),
+ * con una vibrazione leggera a ogni passo.
+ */
+@Composable
+fun RepeatKey(t: String, size: Int = 36, onStep: () -> Unit) {
+    val hap = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val step by androidx.compose.runtime.rememberUpdatedState(onStep)
+    var down by remember { mutableStateOf(false) }
+    Box(Modifier.size(size.dp).clip(CircleShape).background(if (down) Color(0xFF2E3840) else BG2)
+        .pointerInput(Unit) {
+            detectTapGestures(onPress = {
+                down = true
+                step()
+                val job = scope.launch {
+                    delay(500)
+                    var n = 0
+                    while (true) {
+                        step(); hap.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        delay(if (n++ < 10) 160L else 80L)
+                    }
+                }
+                tryAwaitRelease()
+                job.cancel()
+                down = false
+            })
+        }, contentAlignment = Alignment.Center) {
+        Text(t, fontSize = (size / 2).sp, color = Color.White)
+    }
 }
 
 @Composable
@@ -896,9 +931,9 @@ fun AcScreen(id: String, nav: NavHostController) {
                     Text((if (rt != null) d2(rt) else d1(a.current)) + "°", fontSize = (43 * k).sp, fontWeight = FontWeight.Medium)
                     (room?.second ?: d.hum)?.let { Text(d2(it) + "%", color = CYAN, fontSize = (16 * k).sp, modifier = Modifier.padding(bottom = (8 * k).dp)) }
                 }
-                Box(Modifier.at(0.228f, 0.62f)) { RoundKey("−", size = (48 * k).toInt()) { temp(-1) } }
+                Box(Modifier.at(0.228f, 0.62f)) { RepeatKey("−", size = (48 * k).toInt()) { temp(-1) } }
                 Text(d1(a.target) + "°", color = if (off) GREY else col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
-                Box(Modifier.at(0.772f, 0.62f)) { RoundKey("+", size = (48 * k).toInt()) { temp(1) } }
+                Box(Modifier.at(0.772f, 0.62f)) { RepeatKey("+", size = (48 * k).toInt()) { temp(1) } }
                 // modo e accensione: stessa forma, nel colore del modo (scuri da spento)
                 Row(Modifier.at(0.5f, 0.83f), horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
                     // modo: tondo come ⏻, icona e bordo nel colore del modo.
