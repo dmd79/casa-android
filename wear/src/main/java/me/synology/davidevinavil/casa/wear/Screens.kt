@@ -609,7 +609,7 @@ fun ValueArc(cur: Double?, tgt: Double?, lo: Double, hi: Double, bright: Color, 
     fun arcPct(t: Double?) = if (t == null) 0f else ((t - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxSize().padding(5.dp)) {
         val w = 5.dp.toPx()
-        val r = size.minDimension / 2 - w * 2.8f   // arco piu' piccolo: il pallino resta tutto dentro lo schermo
+        val r = size.minDimension / 2 - w
         val c = Offset(size.width / 2, size.height / 2)
         val tl = Offset(c.x - r, c.y - r); val sz = Size(r * 2, r * 2)
         val st = Stroke(width = w, cap = StrokeCap.Round)
@@ -624,16 +624,11 @@ fun ValueArc(cur: Double?, tgt: Double?, lo: Double, hi: Double, bright: Color, 
             if (pc > pt && bright != dark && lo > 10.0) drawArc(bright, a0 + pt * sweep, (pc - pt) * sweep, false, tl, sz, style = st)
         }
         fun at(p: Float): Offset { val a = Math.toRadians((a0 + p * sweep).toDouble()); return Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()) }
-        // pallini disegnati con lo stesso arco (tratto cortissimo a punta tonda): stanno per forza sulla linea dell'arco
-        fun dot(p: Float, col: Color, d: Float) =
-            drawArc(col, a0 + p * sweep - 0.05f, 0.1f, false, tl, sz, style = Stroke(width = d, cap = StrokeCap.Round))
+        if (cur != null) drawCircle(Color(0xFFB3AFA8), w * 0.6f, at(arcPct(cur)))
         if (tgt != null) {
-            val kd = w * 2.8f
-            dot(pt, Color.Black, kd + w * 0.6f)
-            dot(pt, bright, kd)
-            dot(pt, Color.White, kd - w * 0.9f)
+            drawCircle(Color.White, w * 1.25f, at(pt))
+            drawCircle(bright, w * 1.25f, at(pt), style = Stroke(width = w * 0.5f))
         }
-        if (cur != null) dot(arcPct(cur), Color(0xFFB3AFA8), w * 1.1f)
     }
 }
 

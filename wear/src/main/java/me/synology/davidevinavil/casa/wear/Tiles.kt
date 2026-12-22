@@ -149,14 +149,18 @@ class ThermoTile : TileService() {
 
     /** Arco come sul display del termostato (aperto in basso, 240 gradi, scala 5-40). */
     private fun arc(cur: Double?, tgt: Double?): L.LayoutElement {
-        fun line(from: Float, len: Float, color: Int, th: Float) = L.Arc.Builder()
-            .setAnchorAngle(androidx.wear.protolayout.DimensionBuilders.degrees(240f + from * 240f))
-            .setAnchorType(L.ARC_ANCHOR_START)
-            .addContent(L.ArcLine.Builder().setLength(androidx.wear.protolayout.DimensionBuilders.degrees(len)).setThickness(dp(th))
-                .setColor(argb(color)).setStrokeCap(L.StrokeCapProp.Builder().setValue(L.STROKE_CAP_ROUND).build()).build())
-            .build()
+        // ogni tratto sta sul bordo esterno del suo arco: lo rientro di meta' della differenza di spessore
+        // cosi' tutti hanno la stessa linea centrale (raggio della barra = margine + 7 dp dal bordo)
+        fun line(from: Float, len: Float, color: Int, th: Float): L.LayoutElement = L.Box.Builder().setWidth(expand()).setHeight(expand())
+            .setModifiers(M.Modifiers.Builder().setPadding(M.Padding.Builder().setAll(dp((14f - th) / 2f)).build()).build())
+            .addContent(L.Arc.Builder()
+                .setAnchorAngle(androidx.wear.protolayout.DimensionBuilders.degrees(240f + from * 240f))
+                .setAnchorType(L.ARC_ANCHOR_START)
+                .addContent(L.ArcLine.Builder().setLength(androidx.wear.protolayout.DimensionBuilders.degrees(len)).setThickness(dp(th))
+                    .setColor(argb(color)).setStrokeCap(L.StrokeCapProp.Builder().setValue(L.STROKE_CAP_ROUND).build()).build())
+                .build()).build()
         val b = L.Box.Builder().setWidth(expand()).setHeight(expand())
-            .setModifiers(M.Modifiers.Builder().setPadding(M.Padding.Builder().setAll(dp(4f)).build()).build())
+            .setModifiers(M.Modifiers.Builder().setPadding(M.Padding.Builder().setAll(dp(3f)).build()).build())
         b.addContent(line(0f, 240f, 0xFF2F2F2F.toInt(), 5f))
         val pc = arcPct(cur ?: tgt); val pt = arcPct(tgt)
         if (tgt != null) {
@@ -166,7 +170,7 @@ class ThermoTile : TileService() {
         }
         // pallini: tratti cortissimi con le punte tonde
         if (cur != null) b.addContent(line(arcPct(cur), 0.5f, 0xFFB3AFA8.toInt(), 4f))
-        if (tgt != null) { b.addContent(line(pt, 0.5f, 0xFFFF6600.toInt(), 12f)); b.addContent(line(pt, 0.5f, 0xFFFFFFFF.toInt(), 7f)) }
+        if (tgt != null) { b.addContent(line(pt, 0.5f, 0xFFFF6600.toInt(), 13f)); b.addContent(line(pt, 0.5f, 0xFFFFFFFF.toInt(), 8f)) }
         return b.build()
     }
 
