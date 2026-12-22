@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
@@ -77,7 +79,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); S.fg.value = true }
+    override fun onStart() {
+        super.onStart()
+        S.fg.value = true
+        // a ogni apertura: ultimi dati mandati dal telefono (accesso, sensori dei condizionatori)
+        lifecycleScope.launch { AuthSync.pull(applicationContext) }
+    }
     override fun onResume() { super.onResume(); Upd.resume(this) }
     override fun onStop() { S.fg.value = false; super.onStop() }
 }

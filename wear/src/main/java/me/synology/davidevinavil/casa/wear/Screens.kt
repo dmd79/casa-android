@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
@@ -484,6 +485,18 @@ fun Toggle(t: String, on: Boolean, set: (Boolean) -> Unit) {
 
 // ── climatizzatore ─────────────────────────────────────────
 
+// icone dei modi (contorno, colorate dal pulsante)
+private fun modeVec(build: ImageVector.Builder.() -> Unit) =
+    ImageVector.Builder(defaultWidth = 20.dp, defaultHeight = 20.dp, viewportWidth = 20f, viewportHeight = 20f).apply(build).build()
+private fun ImageVector.Builder.ln(d: String) = addPath(addPathNodes(d), stroke = SolidColor(Color.White),
+    strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+val IC_COOL = modeVec { ln("M10 1v18M2.2 5.5l15.6 9M2.2 14.5l15.6-9M7.5 2.5L10 5l2.5-2.5M7.5 17.5L10 15l2.5 2.5") }
+val IC_HEAT = modeVec { ln("M10 5.5a4.5 4.5 0 1 0 0.01 0z"); ln("M10 0v2.5M10 17.5V20M0 10h2.5M17.5 10H20M3 3l1.8 1.8M15.2 15.2L17 17M3 17l1.8-1.8M15.2 4.8L17 3") }
+val IC_DRY = modeVec { ln("M10 1.5c3.5 4.5 6 7.5 6 10.5a6 6 0 0 1-12 0c0-3 2.5-6 6-10.5z") }
+val IC_FAN = modeVec { ln("M10 8a2 2 0 1 0 0.01 0z"); ln("M10 8C9 3 12 0 15 2M12 11c5 0 7 3 5 6M8 11c-3 4-7 4-8 1") }
+val IC_AUTO = modeVec { ln("M5 16L10 4l5 12M7 12h6") }
+fun modeIcon(m: String) = when (m) { "cool" -> IC_COOL; "heat" -> IC_HEAT; "dry" -> IC_DRY; "fan" -> IC_FAN; else -> IC_AUTO }
+
 /** Colore del modo del clima (arco, obiettivo, ⏻). */
 fun acColor(m: String): Color = when (m) {
     "cool" -> CYAN; "heat" -> ORANGE; "dry" -> BLUE; "auto" -> GREEN; "fan" -> Color(0xFFD7DDE0); else -> Color(0xFF5A6266)
@@ -583,9 +596,12 @@ fun AcScreen(id: String, nav: NavHostController) {
                 Box(Modifier.at(0.772f, 0.62f)) { RoundKey("+", size = (48 * k).toInt()) { temp(1) } }
                 // modo e accensione: stessa forma, nel colore del modo (scuri da spento)
                 Row(Modifier.at(0.5f, 0.83f), horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
-                    Box(Modifier.width((90 * k).dp).height((36 * k).dp).clip(RoundedCornerShape(50)).background(BG2)
+                    // modo: tondo come ⏻, icona e bordo nel colore del modo (tocco: elenco)
+                    val mc = if (off) GREY else col
+                    Box(Modifier.size((36 * k).dp).clip(CircleShape).background(BG2).border((2 * k).dp, mc, CircleShape)
                         .clickable { nav.navigate("acmode/$id") }, contentAlignment = Alignment.Center) {
-                        Text(acModeLabel(if (off) last else a.mode) + " ›", color = if (off) GREY else col, fontSize = (13 * k).sp, maxLines = 1)
+                        Image(imageVector = modeIcon(if (off) last else a.mode), contentDescription = acModeLabel(if (off) last else a.mode),
+                            modifier = Modifier.size((20 * k).dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(mc))
                     }
                     Box(Modifier.size((36 * k).dp).clip(CircleShape).background(if (off) BG2 else col).clickable {
                         val nm = if (off) last else "off"
