@@ -52,6 +52,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -132,6 +133,34 @@ fun Modifier.crown(fr: FocusRequester, step: (Int) -> Unit): Modifier {
 
 // ── elenco ─────────────────────────────────────────────────
 
+/** Elemento della schermata a icone (e del riquadro Casa). [key]: g:<dev>|<azione>, t:<id>, a:<id>, s:<id>. */
+data class HomeItem(val key: String, val label: String, val route: String)
+
+fun gateRes(az: String) = when (az.lowercase()) {
+    "garage" -> R.drawable.g_garage; "cancellino" -> R.drawable.g_cancellino; else -> R.drawable.g_cancello
+}
+
+/** Tutti gli elementi, in ordine: accessi, termostati, clima, sensori. */
+fun homeItems(gates: List<Gate>, devs: List<Dev>?): List<HomeItem> {
+    val l = devs.orEmpty().filter { it.ok }
+    return gates.map { HomeItem("g:" + it.key, it.label, "gate/" + it.key) } +
+        l.filter { it.type == "thermostat" }.map { HomeItem("t:" + it.id, it.name, "thermo/" + it.id) } +
+        l.filter { it.type == "ac" }.map { HomeItem("a:" + it.id, it.name, "ac/" + it.id) } +
+        l.filter { it.type == "sensor" }.map { HomeItem("s:" + it.id, it.name, "") }
+}
+
+/** Temperatura della stanza dei condizionatori (sensore scelto sul telefono), letta dall'elenco. */
+object Rooms {
+    val v = androidx.compose.runtime.mutableStateMapOf<String, Double?>()
+    suspend fun load(ctx: android.content.Context, devs: List<Dev>?) = withContext(Dispatchers.IO) {
+        devs.orEmpty().filter { it.type == "ac" && it.ok }.forEach { d ->
+            val r = try { Api.acRoom(ctx, d.id, devs) } catch (e: Exception) { null }
+            v[d.id] = r?.first
+            Api.prefs(ctx).edit().putString("room_" + d.id, r?.let { "${it.first ?: ""}|${it.second ?: ""}" } ?: "").apply()
+        }
+    }
+}
+
 @Composable
 fun Home(nav: NavHostController) {
     val ctx = LocalContext.current
@@ -140,16 +169,18 @@ fun Home(nav: NavHostController) {
     val gates by S.gates
     val err by S.err
     val login by S.login
-    // aggiornamento dell'app: una volta al giorno aprendo l'elenco
+    // aggiornamento dell'app: una volta al giorno aprendo Casa
     LaunchedEffect(Unit) { Upd.auto(ctx) }
     val act = ctx as? android.app.Activity
     val updMsg by Upd.msg
     val updAvail by Upd.avail
-    // solo con l'elenco davanti (resta sotto le altre schermate)
-    Poll(15000) { if (nav.currentDestination?.route == "home") S.load(ctx) }
+    // solo con le icone davanti (restano sotto le altre schermate)
+    Poll(15000) { if (nav.currentDestination?.route == "home") { S.load(ctx); Rooms.load(ctx, S.devs.value) } }
     val st = rememberScalingLazyListState()
+    val items = homeItems(gates, devs)
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), state = st) {
+        ScalingLazyColumn(Modifier.fillMaxSize(), state = st, contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!login) {
                 item { Text("Apri Casa sul telefono per entrare", textAlign = TextAlign.Center, color = GREY, fontSize = 13.sp) }
                 item { Chip(onClick = { scope.launch { AuthSync.ask(ctx); delay(2500); S.load(ctx) } }, label = { Text("Riprova") }, colors = chipCol) }
@@ -162,55 +193,102 @@ fun Home(nav: NavHostController) {
                     colors = ChipDefaults.chipColors(backgroundColor = CYAN, contentColor = Color(0xFF111111), secondaryContentColor = Color(0xFF111111)))
             }
             if (devs == null && gates.isEmpty()) item { Text("…", color = GREY) }
-            if (gates.isNotEmpty()) {
-                item { ListHeader { Text("Accessi") } }
-                items(gates) { g ->
-                    val open = g.stato == "aperto"
-                    Chip(onClick = { nav.navigate("gate/" + g.key) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text(g.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(if (!g.online) "non in linea" else g.stato ?: g.devName, color = if (open) YELLOW else GREY, maxLines = 1) },
-                        icon = { Box(Modifier.size(10.dp).clip(CircleShape).background(if (open) YELLOW else if (g.online) GREEN else GREY)) },
-                        colors = chipCol)
-                }
+            // tre per riga, poi l'ingranaggio delle impostazioni
+            val cells: List<@Composable () -> Unit> = items.map { it -> @Composable { HomeCell(it, gates, devs, nav) } } +
+                listOf(@Composable { Cell("Impostazioni", { nav.navigate("settings") }) { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(24.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) } })
+            cells.chunked(3).forEach { row ->
+                item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
             }
-            val l = devs.orEmpty().filter { it.ok }
-            val th = l.filter { it.type == "thermostat" }
-            if (th.isNotEmpty()) {
-                item { ListHeader { Text("Termostati") } }
-                items(th) { d ->
-                    val (s, c) = thermoState(d)
-                    Chip(onClick = { nav.navigate("thermo/" + d.id) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(if (!d.online) "non in linea" else d2(d.cur) + "° → " + f1(d.tgt) + "° · " + s, color = if (d.online) c else GREY, maxLines = 1) },
-                        colors = chipCol)
-                }
+        }
+    }
+}
+
+@Composable
+fun HomeCell(it: HomeItem, gates: List<Gate>, devs: List<Dev>?, nav: NavHostController) {
+    val go = { if (it.route.isNotBlank()) nav.navigate(it.route) }
+    val id = it.key.substring(2)
+    when (it.key[0]) {
+        'g' -> {
+            val g = gates.firstOrNull { g -> g.key == id }
+            val open = g?.stato == "aperto"
+            Cell(it.label, go, bg = if (open) YELLOW else BG2, labelColor = if (open) YELLOW else GREY) {
+                Image(painterResource(gateRes(g?.azione ?: "")), null, Modifier.size(26.dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (open) Color(0xFF111111) else Color.White))
             }
-            val ac = l.filter { it.type == "ac" }
-            if (ac.isNotEmpty()) {
-                item { ListHeader { Text("Clima") } }
-                items(ac) { d ->
-                    val off = d.mode.isBlank() || d.mode.equals("off", true)
-                    Chip(onClick = { nav.navigate("ac/" + d.id) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(if (!d.online) "non in linea" else d1(d.cur) + "° · " + if (off) "spento" else d.mode.lowercase() + " " + d1(d.tgt) + "°", color = if (off || !d.online) GREY else CYAN, maxLines = 1) },
-                        colors = chipCol)
-                }
+        }
+        't' -> {
+            val d = devs?.firstOrNull { x -> x.id == id }
+            Cell(it.label, go, border = d?.let { x -> thermoState(x).second }) { Text(f1(d?.cur) + "°", fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+        }
+        'a' -> {
+            val d = devs?.firstOrNull { x -> x.id == id }
+            val m = d?.mode?.lowercase().orEmpty().let { x -> if (x == "heat_cool") "auto" else if (x == "fan_only") "fan" else x }
+            val off = m.isBlank() || m == "off"
+            Cell(it.label, go, border = if (off) Color(0xFF5A6266) else acColor(m)) {
+                Text(f1(Rooms.v[id] ?: d?.cur) + "°", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (off) GREY else Color.White)
             }
-            val se = l.filter { it.type == "sensor" }
-            if (se.isNotEmpty()) {
-                item { ListHeader { Text("Sensori") } }
-                items(se) { d ->
-                    Chip(onClick = { scope.launch { S.load(ctx) } }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(if (!d.online) "non in linea" else listOfNotNull(d.cur?.let { d2(it) + "°" }, d.hum?.let { d2(it) + "%" }).joinToString(" · "), color = GREY, maxLines = 1) },
-                        colors = chipCol)
-                }
-            }
-            item { Spacer(Modifier.height(8.dp)) }
+        }
+        else -> {
+            val d = devs?.firstOrNull { x -> x.id == id }
+            Cell(it.label, go) { Text(f1(d?.cur) + "°", fontSize = 12.sp) }
+        }
+    }
+}
+
+/** Icona tonda con il nome sotto. */
+@Composable
+fun Cell(label: String, onClick: () -> Unit, bg: Color = BG2, border: Color? = null, labelColor: Color = GREY, content: @Composable () -> Unit) {
+    Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(50.dp).clip(CircleShape).background(bg).let { m -> if (border != null) m.border(2.dp, border, CircleShape) else m }
+            .clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
+        Text(label, color = labelColor, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Ingranaggio: aggiornamento dell'app e scelta del riquadro Casa. */
+@Composable
+fun SettingsScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val act = ctx as? android.app.Activity
+    val updMsg by Upd.msg
+    Scaffold(timeText = { TimeText() }) {
+        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp)) {
+            item { ListHeader { Text("Impostazioni") } }
             item {
                 Chip(onClick = { act?.let { scope.launch { Upd.tap(it) } } }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
                     label = { Text("Aggiornamento app", maxLines = 1) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 2) })
+            }
+            item {
+                Chip(onClick = { nav.navigate("tilepick") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    label = { Text("Riquadro Casa") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
+            }
+            item {
+                val v = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" }
+                Text("Casa $v", color = GREY, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** Scelta degli elementi del riquadro Casa (al massimo 6, nell'ordine dell'elenco). */
+@Composable
+fun TilePickScreen() {
+    val ctx = LocalContext.current
+    val gates by S.gates
+    val devs by S.devs
+    val all = homeItems(gates, devs)
+    var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all).map { it.key }.toSet()) }
+    Scaffold(timeText = { TimeText() }) {
+        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 28.dp)) {
+            item { ListHeader { Text("Riquadro Casa · ${sel.size}/6") } }
+            items(all) { h ->
+                val on = h.key in sel
+                Toggle(h.label, on) { v ->
+                    sel = if (v) (if (sel.size < 6) sel + h.key else sel) else sel - h.key
+                    CasaTile.save(ctx, all.map { it.key }.filter { it in sel })
+                }
             }
         }
     }

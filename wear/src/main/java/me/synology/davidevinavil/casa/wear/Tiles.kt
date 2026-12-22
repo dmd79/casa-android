@@ -69,14 +69,15 @@ object TK {
         .apply { if (tint != null) setColorFilter(L.ColorFilter.Builder().setTint(argb(tint)).build()) }.build()
 
     fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L): TileBuilders.Tile = TileBuilders.Tile.Builder()
-        .setResourcesVersion("2").setFreshnessIntervalMillis(fresh)
+        .setResourcesVersion("3").setFreshnessIntervalMillis(fresh)
         .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(
             L.Box.Builder().setWidth(expand()).setHeight(expand()).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
                 .setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER).addContent(content).build()))
         .build()
 
-    fun res(): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion("2").apply {
-        listOf("flame" to R.drawable.t_flame, "pump" to R.drawable.t_pump, "tap" to R.drawable.t_tap, "power" to R.drawable.t_power).forEach { (n, r) ->
+    fun res(): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion("3").apply {
+        listOf("flame" to R.drawable.t_flame, "pump" to R.drawable.t_pump, "tap" to R.drawable.t_tap, "power" to R.drawable.t_power,
+            "garage" to R.drawable.g_garage, "cancello" to R.drawable.g_cancello, "cancellino" to R.drawable.g_cancellino).forEach { (n, r) ->
             addIdToImageMapping(n, ResourceBuilders.ImageResource.Builder().setAndroidResourceByResId(
                 ResourceBuilders.AndroidImageResourceByResId.Builder().setResourceId(r).build()).build())
         }
@@ -105,7 +106,7 @@ object TK {
     }
 
     fun refreshAll(ctx: Context) {
-        for (c in listOf(ThermoTile::class.java, AcTile::class.java, SensTile::class.java))
+        for (c in listOf(ThermoTile::class.java, AcTile::class.java, SensTile::class.java, CasaTile::class.java))
             try { TileService.getUpdater(ctx).requestUpdate(c) } catch (e: Exception) { }
     }
 
@@ -275,4 +276,83 @@ class SensTile : TileService() {
     }
 
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest) = TK.fut(TK.res())
+}
+
+// ── Casa: fino a 6 icone (accessi, termostati, clima, sensori) ──
+
+class CasaTile : TileService() {
+    override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
+        val ctx = applicationContext
+        TK.freshen(ctx)
+        return TK.fut(TK.tile(layout(ctx)))
+    }
+
+    private fun layout(ctx: Context): L.LayoutElement {
+        if (!Api.hasLogin(ctx)) return TK.noLogin()
+        val p = Api.prefs(ctx)
+        val gates = S.parseGates(p.getString("gates", null))
+        val devs = Api.cachedList(ctx)
+        val l = chosen(ctx, homeItems(gates, devs))
+        if (l.isEmpty()) return TK.txt("niente da mostrare", 12f, TK.WHITE)
+        val c = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
+        c.addContent(TK.txt("Casa", 13f, TK.GREYC))
+        l.chunked(3).forEach { row ->
+            c.addContent(TK.vs(8f))
+            val r = L.Row.Builder()
+            row.forEachIndexed { i, h ->
+                if (i > 0) r.addContent(TK.hs(8f))
+                r.addContent(icon(ctx, h, gates, devs))
+            }
+            c.addContent(r.build())
+        }
+        return c.build()
+    }
+
+    private fun icon(ctx: Context, h: HomeItem, gates: List<Gate>, devs: List<Dev>?): L.LayoutElement {
+        val id = h.key.substring(2)
+        val click = TK.open(ctx, h.route, "o:" + h.key)
+        val p = Api.prefs(ctx)
+        return when (h.key[0]) {
+            'g' -> {
+                val g = gates.firstOrNull { it.key == id }
+                val open = g?.stato == "aperto"
+                TK.round(52f, if (open) 0xFFFFC93C.toInt() else TK.BG, click, TK.img(gateImg(g?.azione ?: ""), 28f, if (open) TK.DARK else TK.WHITE))
+            }
+            't' -> {
+                val d = devs?.firstOrNull { it.id == id }
+                val col = when { d == null -> TK.DIM; d.flame == true -> TK.REDC; d.ch == false -> TK.BLUEC; else -> TK.ORANGEC }
+                TK.round(52f, TK.BG, click, TK.txt(TK.f1(d?.cur) + "°", 13f, TK.WHITE, true), border = col)
+            }
+            'a' -> {
+                val d = devs?.firstOrNull { it.id == id }
+                val m = d?.mode?.lowercase().orEmpty().let { if (it == "heat_cool") "auto" else if (it == "fan_only") "fan" else it }
+                val off = m.isBlank() || m == "off"
+                val room = p.getString("room_$id", "")!!.split("|").getOrNull(0)?.toDoubleOrNull()
+                TK.round(52f, TK.BG, click, TK.txt(TK.f1(room ?: d?.cur) + "°", 13f, if (off) TK.GREYC else TK.WHITE, true),
+                    border = if (off) TK.DIM else acColor(m).toArgb())
+            }
+            else -> {
+                val d = devs?.firstOrNull { it.id == id }
+                TK.round(52f, TK.BG, click, TK.txt(TK.f1(d?.cur) + "°", 12f, TK.WHITE))
+            }
+        }
+    }
+
+    override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest) = TK.fut(TK.res())
+
+    companion object {
+        fun gateImg(az: String) = when (az.lowercase()) { "garage" -> "garage"; "cancellino" -> "cancellino"; else -> "cancello" }
+
+        /** Elementi scelti nelle impostazioni (al massimo 6); senza scelta: i primi 6. */
+        fun chosen(ctx: Context, all: List<HomeItem>): List<HomeItem> {
+            val raw = Api.prefs(ctx).getString("home_tile", null) ?: return all.take(6)
+            val keys = try { org.json.JSONArray(raw).let { a -> (0 until a.length()).map { a.getString(it) } } } catch (e: Exception) { return all.take(6) }
+            return keys.mapNotNull { k -> all.firstOrNull { it.key == k } }.take(6)
+        }
+
+        fun save(ctx: Context, keys: List<String>) {
+            Api.prefs(ctx).edit().putString("home_tile", org.json.JSONArray(keys.take(6)).toString()).apply()
+            try { getUpdater(ctx).requestUpdate(CasaTile::class.java) } catch (e: Exception) { }
+        }
+    }
 }

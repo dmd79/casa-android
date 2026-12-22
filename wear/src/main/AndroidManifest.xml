@@ -47,7 +47,15 @@
             </intent-filter>
             <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/ic_gate" />
         </service>
-        <!-- riquadri Termostato, Clima e Sensori (Tiles.kt) -->
+        <!-- riquadri Casa (icone), Termostato, Clima e Sensori (Tiles.kt) -->
+        <service android:name=".CasaTile" android:exported="true" android:label="@string/tile_casa"
+            android:icon="@drawable/ic_gate"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/ic_gate" />
+        </service>
         <service android:name=".ThermoTile" android:exported="true" android:label="@string/tile_thermo"
             android:icon="@drawable/ic_gate"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">

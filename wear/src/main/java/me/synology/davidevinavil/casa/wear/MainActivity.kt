@@ -73,13 +73,15 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.LaunchedEffect(Unit) {
                     if (open != null && b == null) try { nav.navigate(open) } catch (e: Exception) { }
                     // fuori dall'elenco l'elenco non rilegge: valori freschi per la pagina aperta
-                    if (open != null) S.load(applicationContext, withGates = false)
+                    if (open != null) S.load(applicationContext, withGates = open.startsWith("gate/"))
                 }
                 SwipeDismissableNavHost(navController = nav, startDestination = "home") {
                     composable("home") { Home(nav) }
                     composable("gate/{k}") { GateScreen(it.arguments?.getString("k") ?: "") }
                     composable("thermo/{id}") { ThermoScreen(it.arguments?.getString("id") ?: "") }
                     composable("ac/{id}") { AcScreen(it.arguments?.getString("id") ?: "", nav) }
+                    composable("settings") { SettingsScreen(nav) }
+                    composable("tilepick") { TilePickScreen() }
                     composable("actimer/{id}") { AcTimerScreen(it.arguments?.getString("id") ?: "", nav) }
                     composable("acmode/{id}") { AcModeScreen(it.arguments?.getString("id") ?: "", nav) }
                 }

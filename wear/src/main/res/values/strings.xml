@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Casa</string>
     <string name="tile">Accessi</string>
+    <string name="tile_casa">Casa</string>
     <string name="tile_thermo">Termostato</string>
     <string name="tile_ac">Clima</string>
     <string name="tile_sens">Sensori</string>
