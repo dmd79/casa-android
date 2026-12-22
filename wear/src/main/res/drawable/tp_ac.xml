@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- anteprima del riquadro nell'elenco dei riquadri dell'orologio -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="200dp" android:height="200dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:fillColor="#FF000000" android:pathData="M100 0a100 100 0 1 0 0.01 0z" />
+    <path android:fillColor="#FF1C2226" android:pathData="M48.0 48h104a16 16 0 0 1 16 16v0a16 16 0 0 1 -16 16h-104a16 16 0 0 1 -16 -16v-0a16 16 0 0 1 16 -16z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M49.0 56h46a3 3 0 0 1 3 3v1a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-1a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FF2FC0FF" android:pathData="M48.0 67h34a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-34a2 2 0 0 1 -2 -2v-1a2 2 0 0 1 2 -2z" />
+    <path android:fillColor="#FF2FC0FF" android:pathData="M139.0 64a11 11 0 1 0 22 0a11 11 0 1 0 -22 0z" />
+    <path android:fillColor="#FF1C2226" android:pathData="M42.0 86h116a16 16 0 0 1 16 16v0a16 16 0 0 1 -16 16h-116a16 16 0 0 1 -16 -16v-0a16 16 0 0 1 16 -16z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M43.0 94h46a3 3 0 0 1 3 3v1a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-1a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FF8A9599" android:pathData="M42.0 105h34a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-34a2 2 0 0 1 -2 -2v-1a2 2 0 0 1 2 -2z" />
+    <path android:strokeColor="#FF5A6266" android:strokeWidth="2" android:fillColor="#FF1C2226" android:pathData="M145.0 102a11 11 0 1 0 22 0a11 11 0 1 0 -22 0z" />
+    <path android:fillColor="#FF1C2226" android:pathData="M48.0 124h104a16 16 0 0 1 16 16v0a16 16 0 0 1 -16 16h-104a16 16 0 0 1 -16 -16v-0a16 16 0 0 1 16 -16z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M49.0 132h46a3 3 0 0 1 3 3v1a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-1a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FF8A9599" android:pathData="M48.0 143h34a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-34a2 2 0 0 1 -2 -2v-1a2 2 0 0 1 2 -2z" />
+    <path android:strokeColor="#FF5A6266" android:strokeWidth="2" android:fillColor="#FF1C2226" android:pathData="M139.0 140a11 11 0 1 0 22 0a11 11 0 1 0 -22 0z" />
+</vector>

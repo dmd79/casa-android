@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- anteprima del riquadro nell'elenco dei riquadri dell'orologio -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="200dp" android:height="200dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:fillColor="#FF000000" android:pathData="M100 0a100 100 0 1 0 0.01 0z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M48.0 50h40.199999999999996a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-40.199999999999996a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M120.0 48h32a3 3 0 0 1 3 3v4a3 3 0 0 1 -3 3h-32a3 3 0 0 1 -3 -3v-4a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FF2FC0FF" android:pathData="M129.0 61h24a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-24a2 2 0 0 1 -2 -2v-2a2 2 0 0 1 2 -2z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M35.0 80h51.12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-51.12a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M133.0 78h32a3 3 0 0 1 3 3v4a3 3 0 0 1 -3 3h-32a3 3 0 0 1 -3 -3v-4a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FF2FC0FF" android:pathData="M142.0 91h24a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-24a2 2 0 0 1 -2 -2v-2a2 2 0 0 1 2 -2z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M35.0 110h51.12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-51.12a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M133.0 108h32a3 3 0 0 1 3 3v4a3 3 0 0 1 -3 3h-32a3 3 0 0 1 -3 -3v-4a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FF2FC0FF" android:pathData="M142.0 121h24a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-24a2 2 0 0 1 -2 -2v-2a2 2 0 0 1 2 -2z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M51.0 140h37.68a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-37.68a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M117.0 138h32a3 3 0 0 1 3 3v4a3 3 0 0 1 -3 3h-32a3 3 0 0 1 -3 -3v-4a3 3 0 0 1 3 -3z" />
+    <path android:fillColor="#FF2FC0FF" android:pathData="M126.0 151h24a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-24a2 2 0 0 1 -2 -2v-2a2 2 0 0 1 2 -2z" />
+</vector>

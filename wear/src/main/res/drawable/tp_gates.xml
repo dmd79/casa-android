@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- anteprima del riquadro nell'elenco dei riquadri dell'orologio -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="200dp" android:height="200dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:fillColor="#FF000000" android:pathData="M100 0a100 100 0 1 0 0.01 0z" />
+    <path android:fillColor="#FF1C2226" android:pathData="M54 58h22a20 20 0 0 1 20 20v0a20 20 0 0 1 -20 20h-22a20 20 0 0 1 -20 -20v-0a20 20 0 0 1 20 -20z" />
+    <group android:translateX="55" android:translateY="66" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:strokeColor="#FFF2F0EB" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M2.8 21V5.6M21.2 21V5.6M1.8 21h20.4M4.2 20.2V10.2Q8 7.4 11.2 7.8v12.4zM19.8 20.2V10.2Q16 7.4 12.8 7.8v12.4z" />
+    </group>
+    <path android:fillColor="#FFFFC93C" android:pathData="M124 58h22a20 20 0 0 1 20 20v0a20 20 0 0 1 -20 20h-22a20 20 0 0 1 -20 -20v-0a20 20 0 0 1 20 -20z" />
+    <group android:translateX="125" android:translateY="66" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:strokeColor="#FF111111" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 21V9l9-6 9 6v12M6 21V11h12v10M6 13.5h12M6 16h12M6 18.5h12" />
+    </group>
+    <path android:fillColor="#FF1C2226" android:pathData="M54 106h22a20 20 0 0 1 20 20v0a20 20 0 0 1 -20 20h-22a20 20 0 0 1 -20 -20v-0a20 20 0 0 1 20 -20z" />
+    <group android:translateX="55" android:translateY="114" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:strokeColor="#FFF2F0EB" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5 21V7.5M18.5 21V7.5M3.5 21h17M7 20.5V11.2Q12 7 17 11.2v9.3z" />
+    </group>
+    <path android:fillColor="#FF1C2226" android:pathData="M124 106h22a20 20 0 0 1 20 20v0a20 20 0 0 1 -20 20h-22a20 20 0 0 1 -20 -20v-0a20 20 0 0 1 20 -20z" />
+    <group android:translateX="125" android:translateY="114" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:strokeColor="#FFF2F0EB" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M2.8 21V5.6M21.2 21V5.6M1.8 21h20.4M4.2 20.2V10.2Q8 7.4 11.2 7.8v12.4zM19.8 20.2V10.2Q16 7.4 12.8 7.8v12.4z" />
+    </group>
+</vector>

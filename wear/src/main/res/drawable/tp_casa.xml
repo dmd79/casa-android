@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- anteprima del riquadro nell'elenco dei riquadri dell'orologio -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="200dp" android:height="200dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:fillColor="#FF000000" android:pathData="M100 0a100 100 0 1 0 0.01 0z" />
+    <path android:fillColor="#FF1C2226" android:pathData="M32 78a20 20 0 1 0 40 0a20 20 0 1 0 -40 0z" />
+    <group android:translateX="42" android:translateY="68" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:strokeColor="#FFF2F0EB" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M2.8 21V5.6M21.2 21V5.6M1.8 21h20.4M4.2 20.2V10.2Q8 7.4 11.2 7.8v12.4zM19.8 20.2V10.2Q16 7.4 12.8 7.8v12.4z" />
+    </group>
+    <path android:fillColor="#FFFFC93C" android:pathData="M80 78a20 20 0 1 0 40 0a20 20 0 1 0 -40 0z" />
+    <group android:translateX="90" android:translateY="68" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:strokeColor="#FF111111" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 21V9l9-6 9 6v12M6 21V11h12v10M6 13.5h12M6 16h12M6 18.5h12" />
+    </group>
+    <path android:fillColor="#FF1C2226" android:pathData="M128 78a20 20 0 1 0 40 0a20 20 0 1 0 -40 0z" />
+    <group android:translateX="138" android:translateY="68" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:strokeColor="#FFF2F0EB" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5 21V7.5M18.5 21V7.5M3.5 21h17M7 20.5V11.2Q12 7 17 11.2v9.3z" />
+    </group>
+    <path android:strokeColor="#FFFF8C00" android:strokeWidth="3" android:fillColor="#FF1C2226" android:pathData="M33 126a19 19 0 1 0 38 0a19 19 0 1 0 -38 0z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M44 122h16a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3z" />
+    <path android:strokeColor="#FF2FC0FF" android:strokeWidth="3" android:fillColor="#FF1C2226" android:pathData="M81 126a19 19 0 1 0 38 0a19 19 0 1 0 -38 0z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M92 122h16a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3z" />
+    <path android:strokeColor="#FF5A6266" android:strokeWidth="3" android:fillColor="#FF1C2226" android:pathData="M129 126a19 19 0 1 0 38 0a19 19 0 1 0 -38 0z" />
+    <path android:fillColor="#FFF2F0EB" android:pathData="M140 122h16a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3z" />
+</vector>
