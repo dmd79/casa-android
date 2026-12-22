@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     composable("gate/{k}") { GateScreen(it.arguments?.getString("k") ?: "") }
                     composable("thermo/{id}") { ThermoScreen(it.arguments?.getString("id") ?: "") }
                     composable("ac/{id}") { AcScreen(it.arguments?.getString("id") ?: "", nav) }
+                    composable("homelist") { HomeListScreen() }
                     composable("settings") { SettingsScreen(nav) }
                     composable("sens/{id}") { SensScreen(it.arguments?.getString("id") ?: "") }
                     composable("group/{k}") { GroupScreen(it.arguments?.getString("k") ?: "", nav) }

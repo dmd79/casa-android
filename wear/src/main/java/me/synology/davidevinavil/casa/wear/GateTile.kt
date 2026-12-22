@@ -153,6 +153,7 @@ class TapActivity : ComponentActivity() {
         val ctx = applicationContext
         GateTile.bg.launch {
             val e = Api.open(ctx, g)
+            Haptic.result(ctx, e)
             withContext(Dispatchers.Main) {
                 msg.value = e ?: "inviato ✓"
                 GateTile.follow(ctx)

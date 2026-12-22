@@ -17,6 +17,7 @@ class AuthListener : WearableListenerService() {
     override fun onMessageReceived(e: com.google.android.gms.wearable.MessageEvent) {
         if (e.path != "/casa/ping") return
         val ctx = applicationContext
+        Api.prefs(ctx).edit().putLong("push_t", System.currentTimeMillis()).apply()   // per le impostazioni
         GateTile.bg.launch {
             S.load(ctx, withGates = true)
             Rooms.load(ctx, S.devs.value)

@@ -188,6 +188,7 @@ fun Home(nav: NavHostController) {
         gmsg[g.key] = "invio…"
         scope.launch {
             val e = withContext(Dispatchers.IO) { Api.open(ctx, g) }
+            Haptic.result(ctx, e)
             gmsg[g.key] = e ?: "✓"
             // stato del cancello: si rilegge mentre si muove
             for (t in listOf(2500L, 3000L, 4000L, 6000L)) { delay(t); if (gmsg[g.key] != "invio…") gmsg.remove(g.key); S.load(ctx) }
@@ -212,10 +213,13 @@ fun Home(nav: NavHostController) {
                     colors = ChipDefaults.chipColors(backgroundColor = CYAN, contentColor = Color(0xFF111111), secondaryContentColor = Color(0xFF111111)))
             }
             if (devs == null && gates.isEmpty()) run { Text("…", color = GREY) }
-            // accessi: pulsanti (tocco = apre subito, pressione lunga = la sua pagina)
-            if (gates.isNotEmpty()) {
+            // accessi: pulsanti (tocco = apre subito, pressione lunga = la sua pagina); ordine e visibilita' dalle impostazioni
+            @Suppress("UNUSED_VARIABLE") val hv = HomeList.ver.value
+            val hide = HomeList.hidden(ctx)
+            val gs = HomeList.sort(ctx, gates.map { "g:" + it.key }).filter { it !in hide }.mapNotNull { k -> gates.firstOrNull { "g:" + it.key == k } }
+            if (gs.isNotEmpty()) {
                 run { Text("Accessi", color = GREY, fontSize = 11.sp) }
-                gates.chunked(3).forEach { row ->
+                gs.chunked(3).forEach { row ->
                     run {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { g ->
@@ -233,8 +237,9 @@ fun Home(nav: NavHostController) {
                 }
             }
             // un'icona per tipo: elenco (con uno solo, direttamente la sua pagina)
-            val groups = buildList<@Composable () -> Unit> {
-                if (th.isNotEmpty()) add {
+            val gm = LinkedHashMap<String, @Composable () -> Unit>()
+            run {
+                if (th.isNotEmpty()) gm["t"] = {
                     val d = th.first()
                     val (_, col) = thermoState(d)
                     Cell(if (th.size == 1) d.name else "Termostati", { nav.navigate(if (th.size == 1) "thermo/" + d.id else "group/t") }, border = col) {
@@ -244,7 +249,7 @@ fun Home(nav: NavHostController) {
                         }
                     }
                 }
-                if (ac.isNotEmpty()) add {
+                if (ac.isNotEmpty()) gm["a"] = {
                     val on = ac.filter { a -> acModeOf(a) != "off" }
                     val m = on.firstOrNull()?.let { acModeOf(it) }
                     Cell("Clima", { nav.navigate(if (ac.size == 1) "ac/" + ac.first().id else "group/a") }, border = if (m != null) acColor(m) else Color(0xFF5A6266)) {
@@ -255,7 +260,7 @@ fun Home(nav: NavHostController) {
                         }
                     }
                 }
-                if (se.isNotEmpty()) add {
+                if (se.isNotEmpty()) gm["s"] = {
                     Cell("Sensori", { nav.navigate("group/s") }) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Image(imageVector = THERMO_IC, contentDescription = null, modifier = Modifier.size(14.dp),
@@ -265,6 +270,7 @@ fun Home(nav: NavHostController) {
                     }
                 }
             }
+            val groups = HomeList.sort(ctx, gm.keys.toList()).filter { it !in hide }.mapNotNull { gm[it] }
             if (groups.isNotEmpty()) run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { groups.forEach { it() } } }
             run {
                 Box(Modifier.padding(top = 4.dp).size(34.dp).clip(CircleShape).background(BG2).clickable { nav.navigate("settings") }, contentAlignment = Alignment.Center) {
@@ -455,6 +461,48 @@ fun SettingsScreen(nav: NavHostController) {
                     label = { Text("Aggiornamento app", maxLines = 1) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 2) })
             }
+            // relay in uso: in casa (verde), da fuori (giallo), non raggiungibile (rosso); tocco = riprova
+            run {
+                var st by remember { mutableStateOf(Api.inUse()) }
+                var fail by remember { mutableStateOf(false) }
+                var busy by remember { mutableStateOf(false) }
+                fun probe() {
+                    if (busy) return
+                    busy = true
+                    scope.launch {
+                        st = withContext(Dispatchers.IO) { Api.reprobe(ctx) }
+                        fail = withContext(Dispatchers.IO) { Api.list(ctx) == null }
+                        busy = false
+                    }
+                }
+                LaunchedEffect(Unit) { probe() }
+                val home = st != null && st == Api.LOCAL
+                val col = when { busy || st == null -> GREY; fail -> Color(0xFFFF4D3D); home -> GREEN; else -> YELLOW }
+                Chip(onClick = { probe() }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    icon = { Box(Modifier.size(10.dp).clip(CircleShape).background(col)) },
+                    label = { Text(when { busy -> "Relay: prova…"; fail -> "Relay: non raggiungibile"; home -> "Relay: in casa"; else -> "Relay: da fuori" }, maxLines = 1) },
+                    secondaryLabel = { Text((st ?: "").removePrefix("https://").removePrefix("http://") + " · tocca per riprovare", color = GREY, maxLines = 2) })
+            }
+            // ultimi dati e ultima notifica push
+            run {
+                val p = Api.prefs(ctx)
+                fun hm(t: Long) = if (t == 0L) "—" else java.text.SimpleDateFormat(
+                    if (System.currentTimeMillis() - t < 20 * 3600_000L) "HH:mm" else "d/M HH:mm", java.util.Locale.ITALY).format(java.util.Date(t))
+                Chip(onClick = { }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    label = { Text("Connessione") },
+                    secondaryLabel = { Text("dati ${hm(p.getLong("data_t", 0))} · push ${hm(p.getLong("push_t", 0))}", color = GREY, maxLines = 1) })
+            }
+            run {
+                Chip(onClick = { nav.navigate("homelist") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    label = { Text("Elementi dell'elenco", maxLines = 1) }, secondaryLabel = { Text("quali mostrare e in che ordine", color = GREY, maxLines = 2) })
+            }
+            run {
+                var vib by remember { mutableStateOf(Haptic.on(ctx)) }
+                ToggleChip(checked = vib, onCheckedChange = { vib = it; Api.prefs(ctx).edit().putBoolean("vib", it).apply(); if (it) Haptic.result(ctx, null) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Vibrazione") },
+                    secondaryLabel = { Text("a comando riuscito / fallito", color = GREY, maxLines = 2) },
+                    toggleControl = { Switch(checked = vib) })
+            }
             // tre riquadri Casa, ognuno con i suoi elementi
             for (n in 1..3) run {
                 Chip(onClick = { nav.navigate("tilepick/$n") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
@@ -530,6 +578,7 @@ fun GateScreen(key: String) {
                 busy = true; msg = "invio…"
                 scope.launch {
                     val e = withContext(Dispatchers.IO) { Api.open(ctx, g) }
+                    Haptic.result(ctx, e)
                     msg = e ?: "inviato ✓"
                     busy = false
                     // stato del cancello: si rilegge mentre si muove
@@ -547,7 +596,7 @@ fun GateScreen(key: String) {
 // ── invio dei comandi con lo stato ("invio…" → "✓") ────────
 
 /** Comandi di una schermata: quanti in corso, ultimo tocco, messaggio. */
-class Cmds(private val scope: kotlinx.coroutines.CoroutineScope) {
+class Cmds(private val scope: kotlinx.coroutines.CoroutineScope, private val ctx: android.content.Context? = null) {
     var sending by mutableStateOf(0)
     var touched by mutableStateOf(0L)
     var msg by mutableStateOf<String?>(null)
@@ -579,6 +628,7 @@ class Cmds(private val scope: kotlinx.coroutines.CoroutineScope) {
                     }
                 }
                 touch()
+                ctx?.let { Haptic.result(it, e) }
                 msg = e ?: "✓"
                 if (e == null) { delay(2500); if (msg == "✓") msg = null }
             } finally { sending-- }
@@ -662,7 +712,7 @@ fun ThermoScreen(id: String) {
     val scope = rememberCoroutineScope()
     val devs by S.devs
     val d = devs?.firstOrNull { it.id == id } ?: return
-    val cmd = remember { Cmds(scope) }
+    val cmd = remember { Cmds(scope, ctx) }
     var tgt by remember { mutableStateOf<Double?>(null) }       // scelto qui, non ancora confermato
     var tgtT by remember { mutableStateOf(0L) }
     var devTgt by remember { mutableStateOf<Double?>(null) }    // letto dal termostato
@@ -959,7 +1009,7 @@ fun AcScreen(id: String, nav: NavHostController) {
     val scope = rememberCoroutineScope()
     val devs by S.devs
     val d = devs?.firstOrNull { it.id == id } ?: return
-    val cmd = remember { Cmds(scope) }
+    val cmd = remember { Cmds(scope, ctx) }
     var ac by remember { mutableStateOf<Ac?>(null) }
     var room by remember { mutableStateOf<Pair<Double?, Double?>?>(null) }
     var roomT by remember { mutableStateOf(0L) }
@@ -1171,3 +1221,57 @@ fun AcModeScreen(id: String, nav: NavHostController) {
 }
 
 
+
+/** Elementi della pagina principale: spunta = mostra, ▲▼ = sposta (accessi fra accessi, gruppi fra gruppi). */
+@Composable
+fun HomeListScreen() {
+    val ctx = LocalContext.current
+    val gates by S.gates
+    val devs by S.devs
+    val l = devs.orEmpty().filter { it.ok }
+    val names = LinkedHashMap<String, String>()
+    gates.forEach { names["g:" + it.key] = it.label }
+    if (l.any { it.type == "thermostat" }) names["t"] = "Termostato"
+    if (l.any { it.type == "ac" }) names["a"] = "Clima"
+    if (l.any { it.type == "thermostat" || it.type == "sensor" }) names["s"] = "Sensori"
+    val gk = names.keys.filter { it.startsWith("g:") }
+    val ok = names.keys.filter { !it.startsWith("g:") }
+    var ord by remember { mutableStateOf(HomeList.sort(ctx, gk) + HomeList.sort(ctx, ok)) }
+    var hide by remember { mutableStateOf(HomeList.hidden(ctx)) }
+    fun save() = HomeList.save(ctx, ord, hide)
+    fun move(k: String, d: Int) {
+        val grp = ord.filter { it.startsWith("g:") == k.startsWith("g:") }
+        val i = grp.indexOf(k); val j = i + d
+        if (j !in grp.indices) return
+        val ng = grp.toMutableList().also { it[i] = grp[j]; it[j] = k }
+        val gl = if (k.startsWith("g:")) ng else ord.filter { it.startsWith("g:") }
+        val ol = if (k.startsWith("g:")) ord.filter { !it.startsWith("g:") } else ng
+        ord = gl + ol; save()
+    }
+    Scaffold(timeText = { TimeText() }) {
+        CenterScroll(gap = 4) {
+            Text("Elementi dell'elenco", color = GREY, fontSize = 13.sp)
+            listOf("Accessi" to ord.filter { it.startsWith("g:") }, "Gruppi" to ord.filter { !it.startsWith("g:") }).forEach { (title, ks) ->
+                if (ks.isEmpty()) return@forEach
+                Text(title, color = GREY, fontSize = 11.sp)
+                ks.forEachIndexed { i, k ->
+                    val shown = k !in hide
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(BG2).height(36.dp).padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (shown) CYAN else Color.Transparent)
+                            .border(1.5.dp, if (shown) CYAN else Color(0xFF5A6266), RoundedCornerShape(4.dp))
+                            .clickable { hide = if (shown) hide + k else hide - k; save() }, contentAlignment = Alignment.Center) {
+                            if (shown) Text("✓", color = Color(0xFF111111), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(names[k] ?: k, Modifier.weight(1f).padding(start = 8.dp).clickable { hide = if (shown) hide + k else hide - k; save() },
+                            color = if (shown) Color.White else GREY, fontSize = 13.sp, maxLines = 1)
+                        Text("▲", Modifier.clickable(enabled = i > 0) { move(k, -1) }.padding(horizontal = 6.dp, vertical = 6.dp),
+                            color = if (i > 0) GREY else Color(0xFF3A4247), fontSize = 14.sp)
+                        Text("▼", Modifier.clickable(enabled = i < ks.size - 1) { move(k, 1) }.padding(horizontal = 6.dp, vertical = 6.dp),
+                            color = if (i < ks.size - 1) GREY else Color(0xFF3A4247), fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}

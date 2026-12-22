@@ -83,6 +83,10 @@ object Api {
         return apiBase!!
     }
     fun baseFailed() { if (apiBase == LOCAL) apiT = 0 }
+    /** Indirizzo in uso adesso (null = non ancora provato). */
+    fun inUse(): String? = apiBase
+    /** Riprova subito: in casa se raggiungibile, se no fuori. Fuori dal thread principale. */
+    fun reprobe(ctx: Context): String { apiT = 0; apiBase = null; return base(ctx) }
     private const val P = "casa"
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
@@ -162,7 +166,7 @@ object Api {
         val raw = get(ctx, "/_list") ?: return null
         if (!raw.trimStart().startsWith("[")) return null
         // ultima lista: per i riquadri e per aprire subito l'app
-        prefs(ctx).edit().putString("list", raw).putLong("list_t", System.currentTimeMillis()).apply()
+        prefs(ctx).edit().putString("list", raw).putLong("list_t", System.currentTimeMillis()).putLong("data_t", System.currentTimeMillis()).apply()
         return parseList(raw)
     }
 
