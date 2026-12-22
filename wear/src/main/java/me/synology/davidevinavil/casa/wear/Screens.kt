@@ -567,10 +567,10 @@ class Cmds(private val scope: kotlinx.coroutines.CoroutineScope) {
             try {
                 var e = withContext(Dispatchers.IO) { block() }
                 if (e == null && verify != null) {
-                    delay(1200)
+                    delay(800)
                     if (verify() == false) {
                         e = withContext(Dispatchers.IO) { block() }
-                        if (e == null) { delay(1500); if (verify() == false) e = "non preso dal dispositivo" }
+                        if (e == null && verify() == false) e = "non preso dal dispositivo"
                     }
                 }
                 touch()
@@ -610,6 +610,7 @@ fun ThermoScreen(id: String) {
     val d = devs?.firstOrNull { it.id == id } ?: return
     val cmd = remember { Cmds(scope) }
     var tgt by remember { mutableStateOf<Double?>(null) }       // scelto qui, non ancora confermato
+    var tgtT by remember { mutableStateOf(0L) }
     var devTgt by remember { mutableStateOf<Double?>(null) }    // letto dal termostato
     var cur by remember { mutableStateOf<Double?>(null) }
     var th by remember { mutableStateOf(Thermo(d.tm, d.ch, d.tmr)) }
@@ -619,7 +620,13 @@ fun ThermoScreen(id: String) {
     Poll(4000) {
         if (cmd.quiet(6000)) return@Poll
         val c = withContext(Dispatchers.IO) { try { Api.thermoClimate(ctx, id) } catch (e: Exception) { null } }
-        if (c != null && !cmd.quiet(6000)) { devTgt = c.first ?: devTgt; cur = c.second ?: cur; tgt = null }
+        if (c != null && !cmd.quiet(6000)) {
+            devTgt = c.first ?: devTgt; cur = c.second ?: cur
+            // il valore scelto resta finche' il termostato non lo conferma (al massimo 25 s):
+            // prima tornava per un momento il valore vecchio se il termostato era lento
+            val t0 = tgt
+            if (t0 == null || (c.first != null && kotlin.math.abs(c.first!! - t0) < 0.05) || System.currentTimeMillis() - tgtT > 25000) tgt = null
+        }
         if (System.currentTimeMillis() - listT > 15000 && !cmd.quiet(6000)) {
             listT = System.currentTimeMillis()
             S.load(ctx, withGates = false)
@@ -633,9 +640,17 @@ fun ThermoScreen(id: String) {
     fun change(n: Int, st: Double) {
         val v = ((((shown ?: 20.0) + n * st) * 100).roundToInt() / 100.0).coerceIn(5.0, 30.0)
         tgt = v
+        tgtT = System.currentTimeMillis()
         cmd.send("t", 400, verify = {
-            val c = withContext(Dispatchers.IO) { try { Api.thermoClimate(ctx, id) } catch (e: Exception) { null } }
-            c?.first?.let { devTgt = it; kotlin.math.abs(it - v) < 0.05 }
+            // il termostato puo' metterci qualche secondo: si guarda fino a ~8 s prima di rimandare
+            var ok: Boolean? = null
+            for (w in listOf(0L, 1500L, 2500L, 3000L)) {
+                delay(w)
+                val c = withContext(Dispatchers.IO) { try { Api.thermoClimate(ctx, id) } catch (e: Exception) { null } }
+                ok = c?.first?.let { kotlin.math.abs(it - v) < 0.05 }
+                if (ok == true) { devTgt = c?.first; break }
+            }
+            ok
         }) { Api.thermoTarget(ctx, id, v) }
     }
     fun sw(name: String, on: Boolean, apply: (Thermo) -> Thermo) {
