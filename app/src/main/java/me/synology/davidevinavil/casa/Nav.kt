@@ -381,7 +381,10 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     // Altro → Barra: come si mostrano le pagine, scelto a mano
     if (barSheet) {
         val bs = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(onDismissRequest = { barSheet = false }, sheetState = bs, containerColor = pal.bg) {
+        ModalBottomSheet(onDismissRequest = { barSheet = false }, sheetState = bs, containerColor = pal.bg,
+            properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+            // indietro: si torna al menu da cui si e' arrivati (Personalizza), non si chiude tutto
+            androidx.activity.compose.BackHandler { barSheet = false; moreSub = "pers"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
                 Text("Barra delle pagine", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
                 BAR_MODES.forEach { (k, t) ->
@@ -398,7 +401,10 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
         var pub by remember { mutableStateOf(store.relayPub) }
         var res by remember { mutableStateOf<Pair<Boolean?, Boolean?>>(null to null) }
         var testing by remember { mutableStateOf(false) }
-        ModalBottomSheet(onDismissRequest = { addrSheet = false }, sheetState = asState, containerColor = pal.bg) {
+        ModalBottomSheet(onDismissRequest = { addrSheet = false }, sheetState = asState, containerColor = pal.bg,
+            properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+            // indietro: si torna al menu da cui si e' arrivati (Avanzate), non si chiude tutto
+            androidx.activity.compose.BackHandler { addrSheet = false; moreSub = "adv"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
                 Text("Indirizzi del relay", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
                 @Composable fun field(label: String, v: String, ok: Boolean?, note: String, set: (String) -> Unit) {
@@ -442,7 +448,10 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     if (lockSheet && act != null) {
         val ls = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val cur = AppLock.mode(act)
-        ModalBottomSheet(onDismissRequest = { lockSheet = false }, sheetState = ls, containerColor = pal.bg) {
+        ModalBottomSheet(onDismissRequest = { lockSheet = false }, sheetState = ls, containerColor = pal.bg,
+            properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+            // indietro: si torna al menu da cui si e' arrivati (Personalizza), non si chiude tutto
+            androidx.activity.compose.BackHandler { lockSheet = false; moreSub = "pers"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
                 Text("Blocco app", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
                 AppLock.MODES.forEach { (k, t) ->
@@ -461,7 +470,10 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     if (themeSheet) {
         val ts = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val cur = store.theme
-        ModalBottomSheet(onDismissRequest = { themeSheet = false }, sheetState = ts, containerColor = pal.bg) {
+        ModalBottomSheet(onDismissRequest = { themeSheet = false }, sheetState = ts, containerColor = pal.bg,
+            properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+            // indietro: si torna al menu da cui si e' arrivati (Personalizza), non si chiude tutto
+            androidx.activity.compose.BackHandler { themeSheet = false; moreSub = "pers"; sheet = Cat.MORE }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
                 Text("Tema", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
                 THEMES.forEach { (k, t) ->
