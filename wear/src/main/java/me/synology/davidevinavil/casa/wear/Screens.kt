@@ -617,6 +617,8 @@ fun ThermoScreen(id: String) {
     var cur by remember { mutableStateOf<Double?>(null) }
     var th by remember { mutableStateOf(Thermo(d.tm, d.ch, d.tmr)) }
     var listT by remember { mutableStateOf(0L) }
+    var dn by remember { mutableStateOf<Pair<Double?, Double?>>(null to null) }   // temperature di giorno e notte
+    var dnT by remember { mutableStateOf(0L) }
     // come il clima: obiettivo e temperatura direttamente dal termostato (una
     // lettura); caldaia, Giorno/Notte e programma dalla lista ogni 15 s
     Poll(4000) {
@@ -628,6 +630,11 @@ fun ThermoScreen(id: String) {
             // prima tornava per un momento il valore vecchio se il termostato era lento
             val t0 = tgt
             if (t0 == null || (c.first != null && kotlin.math.abs(c.first!! - t0) < 0.05) || System.currentTimeMillis() - tgtT > 25000) tgt = null
+        }
+        // temperature di giorno e notte: all'apertura e ogni minuto
+        if (System.currentTimeMillis() - dnT > 60000 && !cmd.quiet(6000)) {
+            dnT = System.currentTimeMillis()
+            dn = withContext(Dispatchers.IO) { try { Api.thermoDayNight(ctx, id) } catch (e: Exception) { null } } ?: dn
         }
         if (System.currentTimeMillis() - listT > 15000 && !cmd.quiet(6000)) {
             listT = System.currentTimeMillis()
@@ -697,15 +704,24 @@ fun ThermoScreen(id: String) {
                     Text(if (m == null) "Comandi" else if (m == "✓") "✓ inviato" else m, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE },
                         fontSize = (13 * k).sp, modifier = Modifier.at(0.5f, 0.185f).widthIn(max = (150 * k).dp))
-                    // Giorno / Notte: un solo selettore
-                    Row(Modifier.at(0.5f, 0.339f).width((160 * k).dp).height((40 * k).dp).clip(RoundedCornerShape(50)).background(BG2).padding((3 * k).dp)) {
-                        listOf(true to "☀ Giorno", false to "☾ Notte").forEach { (day, t) ->
-                            val on = th.day == day
-                            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (on) CYAN else Color.Transparent)
-                                .clickable { if (!on) sw("Target mode", day) { it.copy(day = day) } }, contentAlignment = Alignment.Center) {
-                                Text(t, color = if (on) Color(0xFF111111) else Color.White, fontSize = (14 * k).sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal)
-                            }
-                        }
+                    // Giorno / Notte / Manuale: un pulsante solo. Manuale = obiettivo diverso
+                    // da quello della fascia (cambiato a mano). Tocco: Giorno <-> Notte, da Manuale a Giorno
+                    val (dT, nT) = dn
+                    val band = when {
+                        th.day == true && (dT == null || (shown != null && kotlin.math.abs(shown - dT) < 0.05)) -> "day"
+                        th.day == false && (nT == null || (shown != null && kotlin.math.abs(shown - nT) < 0.05)) -> "night"
+                        th.day == null -> "day"
+                        else -> "man"
+                    }
+                    val (lab, lc) = when (band) { "day" -> "☀ Giorno" to YELLOW; "night" -> "☾ Notte" to BLUE; else -> "✋ Manuale" to ORANGE }
+                    Box(Modifier.at(0.5f, 0.339f).width((160 * k).dp).height((40 * k).dp).clip(RoundedCornerShape(50)).background(BG2)
+                        .clickable {
+                            val toDay = band != "day"
+                            // obiettivo atteso subito (cosi' non compare "Manuale" mentre il termostato cambia)
+                            (if (toDay) dT else nT)?.let { tgt = it; tgtT = System.currentTimeMillis() }
+                            sw("Target mode", toDay) { it.copy(day = toDay) }
+                        }, contentAlignment = Alignment.Center) {
+                        Text(lab, color = lc, fontSize = (15 * k).sp, fontWeight = FontWeight.Medium)
                     }
                     SwitchRow("Riscaldamento", th.ch ?: false, k, Modifier.at(0.5f, 0.556f)) { v -> sw("Boiler Central Heating enabled", v) { it.copy(ch = v) } }
                     SwitchRow("Scheduler", th.timer ?: false, k, Modifier.at(0.5f, 0.774f)) { v -> sw("Timer enable", v) { it.copy(timer = v) } }

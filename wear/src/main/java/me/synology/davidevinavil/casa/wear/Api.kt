@@ -218,6 +218,15 @@ object Api {
         Pair(n("target_temperature"), n("current_temperature"))
     } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
 
+    /** Temperature di giorno e di notte del termostato (per Giorno / Notte / Manuale). */
+    fun thermoDayNight(ctx: Context, dev: String): Pair<Double?, Double?> {
+        fun n(name: String) = try {
+            val j = JSONObject(get(ctx, "/number/" + enc(name), dev) ?: "")
+            (if (j.has("value")) j.optString("value") else j.optString("state")).trim().split(" ")[0].toDoubleOrNull()
+        } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
+        return Pair(n("Day temperature"), n("Night temperature"))
+    }
+
     fun ac(ctx: Context, dev: String): Ac? = try {
         val j = JSONObject(get(ctx, "/data", dev) ?: "")
         fun n(k: String) = if (j.has(k) && !j.isNull(k)) j.optDouble(k).takeIf { !it.isNaN() } else null
