@@ -646,6 +646,14 @@ fun ThermoScreen(id: String) {
         }
     }
     val shown = tgt ?: devTgt ?: d.tgt
+    // cambio dal telefono o dal termostato (avviso -> lista nuova): si rileggono subito obiettivo e temperature di giorno/notte
+    LaunchedEffect(d.tgt, d.tm) {
+        if (cmd.quiet(6000)) return@LaunchedEffect
+        withContext(Dispatchers.IO) { try { Api.thermoClimate(ctx, id) } catch (e: Exception) { null } }?.let { c -> if (!cmd.quiet(6000)) { devTgt = c.first ?: devTgt; cur = c.second ?: cur } }
+        dn = withContext(Dispatchers.IO) { try { Api.thermoDayNight(ctx, id) } catch (e: Exception) { null } } ?: dn
+        dnT = System.currentTimeMillis()
+        d.tm?.let { v -> th = th.copy(day = v) }
+    }
     fun change(n: Int, st: Double) {
         val v = ((((shown ?: 20.0) + n * st) * 100).roundToInt() / 100.0).coerceIn(5.0, 30.0)
         tgt = v
@@ -704,24 +712,51 @@ fun ThermoScreen(id: String) {
                     Text(if (m == null) "Comandi" else if (m == "✓") "✓ inviato" else m, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE },
                         fontSize = (13 * k).sp, modifier = Modifier.at(0.5f, 0.185f).widthIn(max = (150 * k).dp))
-                    // Giorno / Notte / Manuale: un pulsante solo. Manuale = obiettivo diverso
-                    // da quello della fascia (cambiato a mano). Tocco: Giorno <-> Notte, da Manuale a Giorno
+                    // Giorno / Notte / Manuale: un pulsante solo, deciso solo dall'obiettivo
+                    // (uguale a quello di giorno o di notte, altrimenti Manuale). Sotto: cosa fa il tocco.
                     val (dT, nT) = dn
+                    fun near(a: Double?, b: Double?) = a != null && b != null && kotlin.math.abs(a - b) < 0.05
                     val band = when {
-                        th.day == true && (dT == null || (shown != null && kotlin.math.abs(shown - dT) < 0.05)) -> "day"
-                        th.day == false && (nT == null || (shown != null && kotlin.math.abs(shown - nT) < 0.05)) -> "night"
-                        th.day == null -> "day"
+                        near(shown, dT) && near(shown, nT) -> if (th.day == false) "night" else "day"
+                        near(shown, dT) -> "day"
+                        near(shown, nT) -> "night"
+                        dT == null && nT == null -> if (th.day == false) "night" else "day"
                         else -> "man"
                     }
-                    val (lab, lc) = when (band) { "day" -> "☀ Giorno" to YELLOW; "night" -> "☾ Notte" to BLUE; else -> "✋ Manuale" to ORANGE }
-                    Box(Modifier.at(0.5f, 0.339f).width((160 * k).dp).height((40 * k).dp).clip(RoundedCornerShape(50)).background(BG2)
+                    val fasciaDay = th.day != false                 // fascia in cui si torna da Manuale
+                    val (lab, lc) = when (band) {
+                        "day" -> "☀ Giorno " + f1(dT ?: shown) + "°" to YELLOW
+                        "night" -> "☾ Notte " + f1(nT ?: shown) + "°" to BLUE
+                        else -> "✋ Manuale " + f1(shown) + "°" to ORANGE
+                    }
+                    val hint = when (band) {
+                        "day" -> "tocca: ☾ Notte" + (nT?.let { " " + f1(it) + "°" } ?: "")
+                        "night" -> "tocca: ☀ Giorno" + (dT?.let { " " + f1(it) + "°" } ?: "")
+                        else -> "tocca: torna a " + (if (fasciaDay) "☀ Giorno" + (dT?.let { " " + f1(it) + "°" } ?: "") else "☾ Notte" + (nT?.let { " " + f1(it) + "°" } ?: ""))
+                    }
+                    Box(Modifier.at(0.5f, 0.345f).width((180 * k).dp).height((50 * k).dp).clip(RoundedCornerShape(50)).background(BG2)
+                        .let { if (band == "man") it.border((1.5f * k).dp, ORANGE, RoundedCornerShape(50)) else it }
                         .clickable {
-                            val toDay = band != "day"
-                            // obiettivo atteso subito (cosi' non compare "Manuale" mentre il termostato cambia)
-                            (if (toDay) dT else nT)?.let { tgt = it; tgtT = System.currentTimeMillis() }
-                            sw("Target mode", toDay) { it.copy(day = toDay) }
+                            when (band) {
+                                "man" -> {
+                                    // torna alla temperatura della fascia in cui si e'
+                                    val v = if (fasciaDay) dT else nT
+                                    if (v != null) {
+                                        tgt = v; tgtT = System.currentTimeMillis()
+                                        cmd.send("t", 0) { Api.thermoTarget(ctx, id, v) }
+                                    } else sw("Target mode", fasciaDay) { it.copy(day = fasciaDay) }
+                                }
+                                else -> {
+                                    val toDay = band == "night"
+                                    (if (toDay) dT else nT)?.let { tgt = it; tgtT = System.currentTimeMillis() }
+                                    sw("Target mode", toDay) { it.copy(day = toDay) }
+                                }
+                            }
                         }, contentAlignment = Alignment.Center) {
-                        Text(lab, color = lc, fontSize = (15 * k).sp, fontWeight = FontWeight.Medium)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(lab, color = lc, fontSize = (15 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(hint, color = GREY, fontSize = (10 * k).sp, maxLines = 1)
+                        }
                     }
                     SwitchRow("Riscaldamento", th.ch ?: false, k, Modifier.at(0.5f, 0.556f)) { v -> sw("Boiler Central Heating enabled", v) { it.copy(ch = v) } }
                     SwitchRow("Scheduler", th.timer ?: false, k, Modifier.at(0.5f, 0.774f)) { v -> sw("Timer enable", v) { it.copy(timer = v) } }
