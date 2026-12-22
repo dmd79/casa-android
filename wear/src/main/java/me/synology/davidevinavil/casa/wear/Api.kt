@@ -32,6 +32,8 @@ data class Thermo(val day: Boolean?, val ch: Boolean?, val timer: Boolean?)
 data class Ac(
     val mode: String, val target: Double?, val current: Double?, val fan: String,
     val vs: String, val hs: String, val hasH: Boolean,
+    /** timer di spegnimento: attivo, minuti rimasti, durata impostata (min) */
+    val timer: Boolean = false, val left: Int = 0, val dur: Int = 60,
 )
 
 /**
@@ -170,8 +172,32 @@ object Api {
         val j = JSONObject(get(ctx, "/data", dev) ?: "")
         fun n(k: String) = if (j.has(k) && !j.isNull(k)) j.optDouble(k).takeIf { !it.isNaN() } else null
         Ac(j.optString("mode", "off"), n("target"), n("current"), j.optString("fan", "auto"),
-            j.optString("vswing", "Center"), j.optString("hswing", "Center"), j.optBoolean("has_hswing", true))
+            j.optString("vswing", "Center"), j.optString("hswing", "Center"), j.optBoolean("has_hswing", true),
+            j.optBoolean("timer"), j.optInt("timer_left"), j.optInt("timer_dur", 60))
     } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
+
+    /**
+     * Temperatura e umidita' della stanza del condizionatore dal sensore scelto
+     * nell'app del telefono (arriva con l'accesso): "<id>:own" = ext-sensor o
+     * sensore del termostato (dalla lista), "<id>:u<impronta>" = sensore letto
+     * dal termostato (/_sensdata). null = nessuna scelta: quello dello split.
+     */
+    fun acRoom(ctx: Context, acId: String, devs: List<Dev>?): Pair<Double?, Double?>? {
+        val key = try { JSONObject(prefs(ctx).getString("acs", null) ?: "{}").optString(acId) } catch (e: Exception) { "" }
+        if (key.isBlank()) return null
+        val dev = key.substringBefore(":")
+        val sub = key.substringAfter(":", "")
+        if (sub == "own") devs?.firstOrNull { it.id == dev }?.let { return Pair(it.cur, it.hum) }
+        val j = try { JSONObject(get(ctx, "/_sensdata?d=" + enc(dev)) ?: return null) } catch (e: Unauthorized) { throw e } catch (e: Exception) { return null }
+        fun num(o: JSONObject?, k: String) = o?.optString(k)?.toDoubleOrNull()
+        if (sub == "own") return j.optJSONObject("own").let { Pair(num(it, "t"), num(it, "h")) }
+        val ss = j.optJSONArray("sensors") ?: return null
+        for (i in 0 until ss.length()) {
+            val o = ss.optJSONObject(i) ?: continue
+            if ("u" + o.optString("u") == sub) return Pair(num(o, "t"), num(o, "h"))
+        }
+        return null
+    }
 
     // ── comandi ──────────────────────────────────────────────
 
@@ -183,6 +209,11 @@ object Api {
 
     fun thermoSwitch(ctx: Context, dev: String, name: String, on: Boolean) =
         post(ctx, "/switch/" + enc(name) + if (on) "/turn_on" else "/turn_off", dev)
+
+    fun acTimer(ctx: Context, dev: String, on: Boolean) =
+        post(ctx, "/switch/" + enc("Timer spegnimento") + if (on) "/turn_on" else "/turn_off", dev)
+    fun acTimerDur(ctx: Context, dev: String, min: Int) =
+        post(ctx, "/number/" + enc("Timer spegnimento (min)") + "/set?value=$min", dev)
 
     private val CLIMATE = "/climate/" + enc("Haier hOn Climate") + "/set"
     fun acSet(ctx: Context, dev: String, q: String) = post(ctx, "$CLIMATE?$q", dev)

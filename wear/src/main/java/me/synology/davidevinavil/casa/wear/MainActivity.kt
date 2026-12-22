@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
                     composable("gate/{k}") { GateScreen(it.arguments?.getString("k") ?: "") }
                     composable("thermo/{id}") { ThermoScreen(it.arguments?.getString("id") ?: "") }
                     composable("ac/{id}") { AcScreen(it.arguments?.getString("id") ?: "", nav) }
+                    composable("actimer/{id}") { AcTimerScreen(it.arguments?.getString("id") ?: "", nav) }
                     composable("acmode/{id}") { AcModeScreen(it.arguments?.getString("id") ?: "", nav) }
                 }
             }

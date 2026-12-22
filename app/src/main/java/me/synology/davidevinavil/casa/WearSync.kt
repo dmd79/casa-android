@@ -24,6 +24,9 @@ object WearSync {
             val r = PutDataMapRequest.create(PATH).apply {
                 dataMap.putString("ck", ck)
                 dataMap.putString("who", Relay.account ?: "")
+                // sensore scelto per la temperatura di ogni condizionatore {"<id>":"<chiave>"}
+                val acs = try { org.json.JSONObject(((ctx.applicationContext as CasaApp).acSrc.choice.value) as Map<*, *>).toString() } catch (e: Exception) { "{}" }
+                dataMap.putString("acs", acs)
                 // forzato: valore nuovo, cosi' l'orologio lo riceve anche se uguale
                 if (force) dataMap.putLong("t", System.currentTimeMillis())
             }.asPutDataRequest().setUrgent()

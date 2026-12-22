@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -483,6 +484,16 @@ fun Toggle(t: String, on: Boolean, set: (Boolean) -> Unit) {
 
 // ── climatizzatore ─────────────────────────────────────────
 
+/** Colore del modo del clima (arco, obiettivo, ⏻). */
+fun acColor(m: String): Color = when (m) {
+    "cool" -> CYAN; "heat" -> ORANGE; "dry" -> BLUE; "auto" -> GREEN; "fan" -> Color(0xFFD7DDE0); else -> Color(0xFF5A6266)
+}
+
+/** Durate del timer di spegnimento (minuti) e come si scrivono. */
+val TIMER_OPTS = listOf(30, 60, 120, 180, 240, 360, 480)
+fun durLabel(m: Int) = when { m < 60 -> "$m min"; m % 60 == 0 -> if (m == 60) "1 ora" else "${m / 60} ore"; else -> "${m / 60} h ${m % 60}" }
+fun leftLabel(m: Int) = if (m >= 60) "${m / 60}:" + "%02d".format(m % 60) else "$m min"
+
 @Composable
 fun AcScreen(id: String, nav: NavHostController) {
     val ctx = LocalContext.current
@@ -491,6 +502,8 @@ fun AcScreen(id: String, nav: NavHostController) {
     val d = devs?.firstOrNull { it.id == id } ?: return
     val cmd = remember { Cmds(scope) }
     var ac by remember { mutableStateOf<Ac?>(null) }
+    var room by remember { mutableStateOf<Pair<Double?, Double?>?>(null) }
+    var roomT by remember { mutableStateOf(0L) }
     val p = Api.prefs(ctx)
     Poll(5000) {
         if (cmd.quiet(4000)) return@Poll
@@ -498,6 +511,11 @@ fun AcScreen(id: String, nav: NavHostController) {
         if (a != null && !cmd.quiet(4000)) {
             ac = a
             if (a.mode != "off") p.edit().putString("acl_$id", a.mode).apply()   // per riaccendere
+        }
+        // temperatura e umidita' dal sensore scelto nell'app (ogni 30 s)
+        if (System.currentTimeMillis() - roomT > 30000) {
+            roomT = System.currentTimeMillis()
+            room = withContext(Dispatchers.IO) { try { Api.acRoom(ctx, id, S.devs.value) } catch (e: Exception) { null } }
         }
     }
     val a = ac
@@ -507,7 +525,7 @@ fun AcScreen(id: String, nav: NavHostController) {
         ac = c.copy(target = v)
         cmd.send("t", 500) { Api.acSet(ctx, id, "target_temperature=" + "%.1f".format(java.util.Locale.ROOT, v)) }
     }
-    // alette e ventola: ogni tocco passa alla posizione dopo; parte solo l'ultima scelta
+    // alette e ventola: ogni tocco passa al valore dopo; parte solo l'ultima scelta
     fun vane(vert: Boolean) {
         val c = a ?: return
         val l = if (vert) VANE_V else VANE_H
@@ -523,39 +541,116 @@ fun AcScreen(id: String, nav: NavHostController) {
         ac = c.copy(fan = nx)
         cmd.send("f", 700) { Api.acSet(ctx, id, "fan_mode=" + nx.uppercase()) }
     }
-    val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
+    // timer: un tocco parte con la durata impostata, un altro lo ferma
+    fun timer() {
+        val c = a ?: return
+        if (!c.timer && c.mode == "off") { cmd.msg = "accendi prima il clima"; return }
+        val on = !c.timer
+        ac = c.copy(timer = on, left = if (on) c.dur else 0)
+        cmd.send("tm", 0) { Api.acTimer(ctx, id, on) }
+    }
+    val pager = rememberPagerState(pageCount = { 2 })
+    val fr0 = remember { FocusRequester() }
+    val fr1 = remember { FocusRequester() }
+    LaunchedEffect(pager.currentPage) { try { (if (pager.currentPage == 0) fr0 else fr1).requestFocus() } catch (e: Exception) { } }
     val off = a == null || a.mode == "off"
-    Scaffold(timeText = { TimeText() }) {
-        Box(Modifier.fillMaxSize().crown(fr) { temp(it) }, contentAlignment = Alignment.Center) {
-            if (a == null) { Text(if (!d.online) "non in linea" else "…", color = GREY); return@Box }
-            Column(Modifier.fillMaxSize().padding(top = 30.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceEvenly) {
-                Text(d.name + " · stanza " + d1(a.current) + "°", color = GREY, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 34.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(acModeLabel(a.mode) + "  ›", if (off) GREY else CYAN) { nav.navigate("acmode/$id") }
-                    Pill("༄ " + (AC_FANS.firstOrNull { it.first == a.fan }?.second ?: a.fan)) { fan() }
+    val last = p.getString("acl_$id", null) ?: "cool"
+    val col = if (off) Color(0xFF5A6266) else acColor(a!!.mode)
+    val k = LocalConfiguration.current.screenWidthDp / 248f
+    Scaffold(timeText = { if (pager.currentPage == 0) TimeText() }) {
+        VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+            if (a == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (!d.online) "non in linea" else "…", color = GREY) }; return@VerticalPager }
+            val m = cmd.msg
+            val title = when {
+                m == "✓" -> "✓ inviato"
+                m != null -> m
+                a.timer && a.left > 0 -> d.name + " · spegne tra " + leftLabel(a.left)
+                else -> d.name
+            }
+            val tcol = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE }
+            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { temp(it) }) {
+                Horseshoe((((a.target ?: 16.0) - 16.0) / 14.0).toFloat(), col)
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tcol, fontSize = (13 * k).sp,
+                    modifier = Modifier.at(0.5f, 0.185f).widthIn(max = (160 * k).dp))
+                // temperatura e umidita': sensore scelto nell'app, altrimenti lo split
+                val rt = room?.first
+                Row(Modifier.at(0.5f, 0.40f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
+                    Text((if (rt != null) d2(rt) else d1(a.current)) + "°", fontSize = (43 * k).sp, fontWeight = FontWeight.Medium)
+                    (room?.second ?: d.hum)?.let { Text(d2(it) + "%", color = CYAN, fontSize = (16 * k).sp, modifier = Modifier.padding(bottom = (8 * k).dp)) }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                    RoundKey("−", size = 44) { temp(-1) }
-                    Text(d1(a.target) + "°", fontSize = 44.sp, fontWeight = FontWeight.Medium, color = if (off) GREY else Color.White,
-                        textAlign = TextAlign.Center)
-                    RoundKey("+", size = 44) { temp(1) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Vane("↕", VANE_V.firstOrNull { it.first == a.vs }?.second ?: a.vs) { vane(true) }
-                    Button(onClick = {
-                        val m = if (off) (p.getString("acl_$id", null) ?: "cool") else "off"
-                        ac = a.copy(mode = m)
-                        cmd.send("p", 0) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(m)) }
-                    }, modifier = Modifier.size(44.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (off) BG2 else CYAN)) {
-                        PowerIcon(if (off) Color.White else Color(0xFF111111))
+                Box(Modifier.at(0.228f, 0.62f)) { RoundKey("−", size = (48 * k).toInt()) { temp(-1) } }
+                Text(d1(a.target) + "°", color = if (off) GREY else col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
+                Box(Modifier.at(0.772f, 0.62f)) { RoundKey("+", size = (48 * k).toInt()) { temp(1) } }
+                // modo e accensione: stessa forma, nel colore del modo (scuri da spento)
+                Row(Modifier.at(0.5f, 0.83f), horizontalArrangement = Arrangement.spacedBy((6 * k).dp)) {
+                    Box(Modifier.width((90 * k).dp).height((36 * k).dp).clip(RoundedCornerShape(50)).background(BG2)
+                        .clickable { nav.navigate("acmode/$id") }, contentAlignment = Alignment.Center) {
+                        Text(acModeLabel(if (off) last else a.mode) + " ›", color = if (off) GREY else col, fontSize = (13 * k).sp, maxLines = 1)
                     }
-                    if (a.hasH) Vane("↔", VANE_H.firstOrNull { it.first == a.hs }?.second ?: a.hs) { vane(false) }
-                    else Spacer(Modifier.width(76.dp))
+                    Box(Modifier.size((36 * k).dp).clip(CircleShape).background(if (off) BG2 else col).clickable {
+                        val nm = if (off) last else "off"
+                        ac = a.copy(mode = nm, timer = if (nm == "off") false else a.timer)
+                        cmd.send("p", 0) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(nm)) }
+                    }, contentAlignment = Alignment.Center) { PowerIcon(if (off) Color.White else Color(0xFF111111)) }
                 }
-                StatusLine(cmd)
+            } else Box(Modifier.fillMaxSize().crown(fr1) { }) {
+                Text(if (m == null) "Aria e timer" else title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tcol, fontSize = (13 * k).sp,
+                    modifier = Modifier.at(0.5f, 0.15f).widthIn(max = (150 * k).dp))
+                // righe piu' strette in alto e in basso: seguono il bordo del quadrante
+                val rows = buildList<@Composable (Modifier, Float) -> Unit> {
+                    add { md, w -> ValueRow("↕ Alette", VANE_V.firstOrNull { it.first == a.vs }?.second ?: a.vs, CYAN, w, k, md) { vane(true) } }
+                    if (a.hasH) add { md, w -> ValueRow("↔ Alette", VANE_H.firstOrNull { it.first == a.hs }?.second ?: a.hs, CYAN, w, k, md) { vane(false) } }
+                    add { md, w -> ValueRow("༄ Ventola", AC_FANS.firstOrNull { it.first == a.fan }?.second ?: a.fan, CYAN, w, k, md) { fan() } }
+                    add { md, w ->
+                        ValueRow("⏲ " + durLabel(a.dur), if (a.timer) leftLabel(a.left) else "off", if (a.timer) Color(0xFF111111) else GREY, w, k, md,
+                            bg = if (a.timer) ORANGE else BG2, fg = if (a.timer) Color(0xFF111111) else Color.White,
+                            onLong = { nav.navigate("actimer/$id") }) { timer() }
+                    }
+                }
+                val ys = if (rows.size == 4) listOf(0.27f, 0.45f, 0.63f, 0.81f) else listOf(0.32f, 0.52f, 0.72f)
+                val ws = if (rows.size == 4) listOf(170f, 186f, 186f, 150f) else listOf(180f, 186f, 168f)
+                rows.forEachIndexed { i, r -> r(Modifier.at(0.5f, ys[i]), ws[i]) }
+            }
+        }
+    }
+}
+
+/** Riga con nome a sinistra e valore a destra; tocco (e pressione lunga). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun ValueRow(t: String, v: String, vc: Color, w: Float, k: Float, m: Modifier, bg: Color = BG2, fg: Color = Color.White,
+             onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(m.width((w * k).dp).height((40 * k).dp).clip(RoundedCornerShape(50)).background(bg)
+        .combinedClickable(onLongClick = onLong, onClick = onClick)
+        .padding(horizontal = (18 * k).dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t, color = fg, fontSize = (14 * k).sp, maxLines = 1, modifier = Modifier.weight(1f), fontWeight = if (bg != BG2) FontWeight.Medium else FontWeight.Normal)
+        Text(v, color = vc, fontSize = (14 * k).sp, maxLines = 1, fontWeight = if (bg != BG2) FontWeight.Medium else FontWeight.Normal)
+    }
+}
+
+/** Pressione lunga sul timer: durate; scelta = impostata e parte. */
+@Composable
+fun AcTimerScreen(id: String, nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var a by remember { mutableStateOf<Ac?>(null) }
+    LaunchedEffect(Unit) { a = withContext(Dispatchers.IO) { try { Api.ac(ctx, id) } catch (e: Exception) { null } } }
+    Scaffold(timeText = { TimeText() }) {
+        ScalingLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp)) {
+            item { ListHeader { Text("Timer") } }
+            items(TIMER_OPTS) { mn ->
+                val on = a?.dur == mn
+                Chip(onClick = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            Api.acTimerDur(ctx, id, mn)
+                            // parte solo col clima acceso (lo blocca il firmware)
+                            if (a?.mode != null && a?.mode != "off") Api.acTimer(ctx, id, true)
+                        }
+                        nav.popBackStack()
+                    }
+                }, modifier = Modifier.fillMaxWidth(), label = { Text(durLabel(mn) + if (on) "  ✓" else "") },
+                    colors = ChipDefaults.chipColors(backgroundColor = if (on) ORANGE else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
             }
         }
     }
@@ -577,13 +672,6 @@ fun PowerIcon(c: Color) {
         drawArc(c, startAngle = -60f, sweepAngle = 300f, useCenter = false,
             topLeft = Offset(w * 0.1f, w * 0.14f), size = Size(w * 0.8f, w * 0.8f), style = st)
         drawLine(c, Offset(w / 2, w * 0.02f), Offset(w / 2, w * 0.5f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-fun Vane(ic: String, t: String, onClick: () -> Unit) {
-    Box(Modifier.width(76.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(BG2).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text("$ic $t", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 

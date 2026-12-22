@@ -15,8 +15,8 @@ class AuthListener : WearableListenerService() {
     override fun onDataChanged(ev: DataEventBuffer) {
         ev.forEach { e ->
             val item = e.dataItem
-            if (item.uri.path == AuthSync.PATH) AuthSync.save(applicationContext, DataMapItem.fromDataItem(item).dataMap.getString("ck"),
-                DataMapItem.fromDataItem(item).dataMap.getString("who"))
+            if (item.uri.path == AuthSync.PATH) DataMapItem.fromDataItem(item).dataMap.let { m ->
+                AuthSync.save(applicationContext, m.getString("ck"), m.getString("who"), m.getString("acs")) }
         }
     }
 }
@@ -24,9 +24,10 @@ class AuthListener : WearableListenerService() {
 object AuthSync {
     const val PATH = "/casa/auth"
 
-    fun save(ctx: Context, ck: String?, who: String?) {
+    fun save(ctx: Context, ck: String?, who: String?, acs: String? = null) {
         if (ck.isNullOrBlank()) return
         val p = Api.prefs(ctx)
+        if (acs != null) p.edit().putString("acs", acs).apply()
         val changed = p.getString("ck", "") != ck
         p.edit().putString("ck", ck).putString("who", who ?: "").apply()
         if (changed) GateTile.refresh(ctx)
@@ -37,7 +38,7 @@ object AuthSync {
         try {
             val items = Wearable.getDataClient(ctx).dataItems.await()
             try {
-                items.forEach { if (it.uri.path == PATH) DataMapItem.fromDataItem(it).dataMap.let { m -> save(ctx, m.getString("ck"), m.getString("who")) } }
+                items.forEach { if (it.uri.path == PATH) DataMapItem.fromDataItem(it).dataMap.let { m -> save(ctx, m.getString("ck"), m.getString("who"), m.getString("acs")) } }
             } finally { items.release() }
         } catch (e: Exception) { }
         return Api.hasLogin(ctx)
