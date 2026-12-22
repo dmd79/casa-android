@@ -409,7 +409,7 @@ fun SensScreen(id: String) {
 }
 
 /**
- * Contenuto centrato nel quadrante (in verticale) e scorrevole con dito e
+ * Contenuto in cima al quadrante, centrato in orizzontale, e scorrevole con dito e
  * corona se non ci sta. ScalingLazyColumn metteva al centro il secondo
  * elemento: la schermata si apriva spostata in basso.
  */
@@ -421,10 +421,11 @@ fun CenterScroll(gap: Int = 5, content: @Composable androidx.compose.foundation.
     LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val h = maxHeight
+        // elementi in cima, subito sotto l'ora (non centrati in verticale)
         Column(Modifier.fillMaxWidth().crown(fr) { scope.launch { sc.animateScrollBy(it * 60f) } }.verticalScroll(sc)
-            .heightIn(min = h).padding(vertical = 28.dp, horizontal = 10.dp),
+            .heightIn(min = h).padding(top = 30.dp, bottom = 36.dp, start = 10.dp, end = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(gap.dp, Alignment.CenterVertically), content = content)
+            verticalArrangement = Arrangement.spacedBy(gap.dp, Alignment.Top), content = content)
     }
 }
 
@@ -475,10 +476,9 @@ fun TilePickScreen() {
     val all = homeItems(gates, devs)
     var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all).map { it.key }) }
     Scaffold(timeText = { TimeText() }) {
-        ScalingLazyColumn(Modifier.fillMaxSize(), state = rememberScalingLazyListState(initialCenterItemIndex = 0), autoCentering = null,
-            contentPadding = PaddingValues(top = 30.dp, bottom = 30.dp, start = 8.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            item { Text("Riquadro Casa · ${sel.size}/6", color = GREY, fontSize = 13.sp) }
-            items(all) { h ->
+        CenterScroll {
+            Text("Riquadro Casa · ${sel.size}/6", color = GREY, fontSize = 13.sp)
+            all.forEach { h ->
                 val n = sel.indexOf(h.key) + 1
                 val on = n > 0
                 Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(BG2)
