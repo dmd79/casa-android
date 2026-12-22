@@ -279,7 +279,7 @@ class WidgetSetup : ComponentActivity() {
                                 }
                             }
                             "CamWidget" -> try {
-                                val c = (java.net.URL(Relay.BASE + "/frigate/api/config").openConnection() as java.net.HttpURLConnection).apply {
+                                val c = (java.net.URL(Relay.api() + "/frigate/api/config").openConnection() as java.net.HttpURLConnection).apply {
                                     connectTimeout = 4000; readTimeout = 8000; if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
                                 }
                                 val j = if (c.responseCode == 200) org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }) else null

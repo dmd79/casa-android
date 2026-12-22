@@ -46,7 +46,8 @@ data class RelayDev(
  * il cookie si legge prima, sul thread principale, con [cookie].
  */
 object Relay {
-    val BASE: String = BuildConfig.BASE_URL
+    /** Indirizzo pubblico (pagine, accesso, passkey): dalle impostazioni, all'avvio (CasaApp). */
+    @Volatile var BASE: String = BuildConfig.BASE_URL
 
     /** Frigate collegato al relay (header X-Frigate di /_list); null = non ancora saputo. */
     @Volatile var frigate: Boolean? = null
@@ -57,8 +58,58 @@ object Relay {
 
     fun cookie(): String? = try { CookieManager.getInstance().getCookie(BASE) } catch (e: Exception) { null }
 
+    /**
+     * Indirizzo per le richieste dell'app (non per le pagine): in casa il relay
+     * su Home Assistant (LOCAL), cosi' funziona anche senza internet; se non
+     * risponde, quello pubblico. Si riprova ogni 20 s (in casa) o 60 s (fuori).
+     * Le pagine (WebView) restano sull'indirizzo pubblico: accesso e passkey
+     * sono legati a quel nome.
+     */
+    /** Indirizzo in casa (vuoto = solo il pubblico): dalle impostazioni. */
+    @Volatile var LOCAL = "http://192.168.188.5:8443"
+    @Volatile private var apiBase: String? = null
+    @Volatile private var apiT = 0L
+
+    /** Da chiamare fuori dal thread principale (al massimo una prova breve). */
+    fun setAddr(pub: String, loc: String) {
+        BASE = pub.ifBlank { BuildConfig.BASE_URL }
+        LOCAL = loc
+        apiBase = null; apiT = 0
+    }
+
+    /** Prova di un indirizzo (impostazioni): risponde come un relay? */
+    fun probe(base: String): Boolean = try {
+        val c = URL("$base/_version").openConnection() as HttpURLConnection
+        c.connectTimeout = 2500; c.readTimeout = 3000
+        c.setRequestProperty("Connection", "close")
+        val r = c.responseCode == 200 && c.inputStream.bufferedReader().use { it.readText() }.trim().matches(Regex("^\\d{4}-\\d\\d-\\d\\d.*"))
+        c.disconnect(); r
+    } catch (e: Exception) { false }
+
+    /** Indirizzo in uso adesso per le richieste dell'app (null = non ancora scelto). */
+    fun inUse(): String? = apiBase
+
+    fun api(): String {
+        if (LOCAL.isBlank()) return BASE
+        val now = System.currentTimeMillis()
+        apiBase?.let { if (now - apiT < (if (it == LOCAL) 20_000 else 60_000)) return it }
+        val ok = try {
+            val c = URL("$LOCAL/_version").openConnection() as HttpURLConnection
+            c.connectTimeout = 700; c.readTimeout = 1200
+            c.setRequestProperty("Connection", "close")
+            val r = c.responseCode == 200 && c.inputStream.bufferedReader().use { it.readText() }.trim().matches(Regex("^\\d{4}-\\d\\d-\\d\\d.*"))
+            c.disconnect(); r
+        } catch (e: Exception) { false }
+        apiBase = if (ok) LOCAL else BASE
+        apiT = now
+        return apiBase!!
+    }
+
+    /** Richiesta in casa non riuscita: alla prossima si riprova (e magari si passa al pubblico). */
+    fun apiFailed() { if (apiBase == LOCAL) apiT = 0 }
+
     private fun conn(path: String, cookie: String?, method: String = "GET"): HttpURLConnection {
-        val c = URL(BASE + path).openConnection() as HttpURLConnection
+        val c = URL(api() + path).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 3000     // in casa e in rete mobile risponde molto prima: oltre, e' giu' davvero
         c.readTimeout = 8000

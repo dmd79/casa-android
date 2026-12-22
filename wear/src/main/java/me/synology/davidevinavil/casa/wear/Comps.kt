@@ -116,10 +116,10 @@ object Comp {
         for (c in all) try { ComplicationDataSourceUpdateRequester.create(ctx, ComponentName(ctx, c)).requestUpdateAll() } catch (e: Exception) { }
     }
 
-    /** Valori piu' vecchi di un minuto: si rileggono (anche gli Accessi) e si ridisegna. */
+    /** Valori di piu' di 45 s: si rileggono (anche gli Accessi) e si ridisegna. */
     fun freshen(ctx: Context) {
         val p = Api.prefs(ctx)
-        if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("comp_t", 0) < 60000) return
+        if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("comp_t", 0) < 45000) return
         p.edit().putLong("comp_t", System.currentTimeMillis()).apply()
         GateTile.bg.launch {
             S.load(ctx, withGates = true)

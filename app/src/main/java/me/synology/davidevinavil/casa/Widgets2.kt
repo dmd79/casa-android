@@ -35,7 +35,7 @@ private object Dev {
     fun post(id: String, path: String): String? = try {
         // tolto il dispositivo aperto per ultimo nell'app (bt_a): il relay userebbe quello
         val ck = ((Relay.cookie() ?: "").split(";").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("bt_a=") } + "bt_a=$id").joinToString("; ")
-        val c = (URL(Relay.BASE + path).openConnection() as HttpURLConnection).apply {
+        val c = (URL(Relay.api() + path).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; connectTimeout = 4000; readTimeout = 8000
             setRequestProperty("Cookie", ck); setRequestProperty("Connection", "close")
             doOutput = true; setFixedLengthStreamingMode(0)
@@ -249,7 +249,7 @@ class CamWidget : AppWidgetProvider() {
             ids.forEach { id ->
                 val cam = W1.get(ctx, id, "cam") ?: return@forEach
                 val bmp = try {
-                    val c = (URL(Relay.BASE + "/frigate/api/" + Dev.enc(cam) + "/latest.jpg?height=270").openConnection() as HttpURLConnection).apply {
+                    val c = (URL(Relay.api() + "/frigate/api/" + Dev.enc(cam) + "/latest.jpg?height=270").openConnection() as HttpURLConnection).apply {
                         connectTimeout = 4000; readTimeout = 10000
                         if (!ck.isNullOrBlank()) setRequestProperty("Cookie", ck)
                     }

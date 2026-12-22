@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In casa il relay su Home Assistant risponde in http (indirizzo scelto
+     nelle impostazioni dell'app del telefono): collegamenti non cifrati permessi. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -114,6 +114,14 @@ class Store(ctx: Context) {
 
     /** Cancelli e garage Bluetooth abbinati (indirizzo, nome, pulsanti). */
     /** Sensore scelto per la temperatura di ogni condizionatore: {"<id>":"<chiave>"} (AcTemp.kt). */
+    /** Indirizzi del relay (Altro → Indirizzi del relay): in casa (provato per primo) e pubblico. */
+    var relayLoc: String
+        get() = p.getString("relayLoc", "http://192.168.188.5:8443") ?: ""
+        set(v) = p.edit().putString("relayLoc", v.trim().trimEnd('/')).apply()
+    var relayPub: String
+        get() = p.getString("relayPub", BuildConfig.BASE_URL)?.ifBlank { BuildConfig.BASE_URL } ?: BuildConfig.BASE_URL
+        set(v) = p.edit().putString("relayPub", v.trim().trimEnd('/')).apply()
+
     var acSrcJson: String
         get() = p.getString("acSrc", "{}") ?: "{}"
         set(v) = p.edit().putString("acSrc", v).apply()

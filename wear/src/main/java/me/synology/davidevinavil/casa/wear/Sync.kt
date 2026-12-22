@@ -16,7 +16,7 @@ class AuthListener : WearableListenerService() {
         ev.forEach { e ->
             val item = e.dataItem
             if (item.uri.path == AuthSync.PATH) DataMapItem.fromDataItem(item).dataMap.let { m ->
-                AuthSync.save(applicationContext, m.getString("ck"), m.getString("who"), m.getString("acs")) }
+                AuthSync.save(applicationContext, m.getString("ck"), m.getString("who"), m.getString("acs"), m.getString("pub"), m.getString("loc")) }
         }
     }
 }
@@ -24,9 +24,11 @@ class AuthListener : WearableListenerService() {
 object AuthSync {
     const val PATH = "/casa/auth"
 
-    fun save(ctx: Context, ck: String?, who: String?, acs: String? = null) {
+    fun save(ctx: Context, ck: String?, who: String?, acs: String? = null, pub: String? = null, loc: String? = null) {
         if (ck.isNullOrBlank()) return
         val p = Api.prefs(ctx)
+        // indirizzi del relay scelti sul telefono
+        if ((pub != null && pub != p.getString("pub", null)) || (loc != null && loc != p.getString("loc", null))) Api.setAddr(ctx, pub, loc)
         if (acs != null) p.edit().putString("acs", acs).apply()
         val changed = p.getString("ck", "") != ck
         p.edit().putString("ck", ck).putString("who", who ?: "").apply()
@@ -38,7 +40,7 @@ object AuthSync {
         try {
             val items = Wearable.getDataClient(ctx).dataItems.await()
             try {
-                items.forEach { if (it.uri.path == PATH) DataMapItem.fromDataItem(it).dataMap.let { m -> save(ctx, m.getString("ck"), m.getString("who"), m.getString("acs")) } }
+                items.forEach { if (it.uri.path == PATH) DataMapItem.fromDataItem(it).dataMap.let { m -> save(ctx, m.getString("ck"), m.getString("who"), m.getString("acs"), m.getString("pub"), m.getString("loc")) } }
             } finally { items.release() }
         } catch (e: Exception) { }
         return Api.hasLogin(ctx)

@@ -41,7 +41,48 @@ data class Ac(
  * Data Layer, vedi AuthListener). Da chiamare fuori dal thread principale.
  */
 object Api {
-    val BASE: String = BuildConfig.BASE_URL
+    /** Indirizzi del relay: arrivano dal telefono (Altro → Indirizzi del relay). */
+    @Volatile var BASE: String = BuildConfig.BASE_URL
+    /** In casa il relay su Home Assistant (anche senza internet); se non risponde, il pubblico. Vuoto = solo il pubblico. */
+    @Volatile var LOCAL = "http://192.168.188.5:8443"
+    @Volatile private var addrLoaded = false
+
+    fun setAddr(ctx: Context, pub: String?, loc: String?) {
+        val p = prefs(ctx).edit()
+        if (pub != null) p.putString("pub", pub)
+        if (loc != null) p.putString("loc", loc)
+        p.apply()
+        addrLoaded = false
+        apiBase = null; apiT = 0
+    }
+
+    private fun loadAddr(ctx: Context) {
+        if (addrLoaded) return
+        val p = prefs(ctx)
+        BASE = p.getString("pub", null)?.ifBlank { null } ?: BuildConfig.BASE_URL
+        LOCAL = p.getString("loc", null) ?: "http://192.168.188.5:8443"
+        addrLoaded = true
+    }
+    @Volatile private var apiBase: String? = null
+    @Volatile private var apiT = 0L
+
+    /** Indirizzo da usare: si riprova ogni 20 s (in casa) o 60 s (fuori). Fuori dal thread principale. */
+    fun base(ctx: Context): String {
+        loadAddr(ctx)
+        if (LOCAL.isBlank()) return BASE
+        val now = System.currentTimeMillis()
+        apiBase?.let { if (now - apiT < (if (it == LOCAL) 20_000 else 60_000)) return it }
+        val ok = try {
+            val c = URL("$LOCAL/_version").openConnection() as HttpURLConnection
+            c.connectTimeout = 900; c.readTimeout = 1500
+            val r = c.responseCode == 200 && c.inputStream.bufferedReader().use { it.readText() }.trim().matches(Regex("^\\d{4}-\\d\\d-\\d\\d.*"))
+            r
+        } catch (e: Exception) { false }
+        apiBase = if (ok) LOCAL else BASE
+        apiT = now
+        return apiBase!!
+    }
+    fun baseFailed() { if (apiBase == LOCAL) apiT = 0 }
     private const val P = "casa"
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
@@ -57,7 +98,7 @@ object Api {
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     private fun conn(ctx: Context, path: String, dev: String?, method: String): HttpURLConnection {
-        val c = URL(BASE + path).openConnection() as HttpURLConnection
+        val c = URL(base(ctx) + path).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 6000      // dall'orologio passa spesso dal Bluetooth del telefono
         c.readTimeout = 10000
@@ -113,7 +154,7 @@ object Api {
                 else null
             }
         }
-    } catch (e: Exception) { "relay non raggiungibile" }
+    } catch (e: Exception) { baseFailed(); "relay non raggiungibile" }
 
     // ── letture ──────────────────────────────────────────────
 

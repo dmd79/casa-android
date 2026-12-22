@@ -27,6 +27,9 @@ object WearSync {
                 // sensore scelto per la temperatura di ogni condizionatore {"<id>":"<chiave>"}
                 val acs = try { org.json.JSONObject(((ctx.applicationContext as CasaApp).acSrc.choice.value) as Map<*, *>).toString() } catch (e: Exception) { "{}" }
                 dataMap.putString("acs", acs)
+                // indirizzi del relay (in casa e pubblico): l'orologio usa gli stessi
+                dataMap.putString("loc", Relay.LOCAL)
+                dataMap.putString("pub", Relay.BASE)
                 // forzato: valore nuovo, cosi' l'orologio lo riceve anche se uguale
                 if (force) dataMap.putLong("t", System.currentTimeMillis())
             }.asPutDataRequest().setUrgent()

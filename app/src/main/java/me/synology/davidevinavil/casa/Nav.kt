@@ -327,6 +327,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     var barSheet by remember { mutableStateOf(false) }
     var themeSheet by remember { mutableStateOf(false) }
     var lockSheet by remember { mutableStateOf(false) }
+    var addrSheet by remember { mutableStateOf(false) }
     val diagOn by Diag.on.collectAsState()
     val cfg = LocalConfiguration.current
     val land = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -385,6 +386,53 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
                     SheetRow(Item(t.first, t.second, if (k == "rail") Icons.dash else NavIcons.more, null, selected = barMode == k,
                         onClick = { barMode = k; store.barMode = k; barSheet = false }))
                 }
+            }
+        }
+    }
+    // Altro → Indirizzi del relay: in casa (prima scelta) e pubblico
+    if (addrSheet) {
+        val asState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var loc by remember { mutableStateOf(store.relayLoc) }
+        var pub by remember { mutableStateOf(store.relayPub) }
+        var res by remember { mutableStateOf<Pair<Boolean?, Boolean?>>(null to null) }
+        var testing by remember { mutableStateOf(false) }
+        ModalBottomSheet(onDismissRequest = { addrSheet = false }, sheetState = asState, containerColor = pal.bg) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+                Text("Indirizzi del relay", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                @Composable fun field(label: String, v: String, ok: Boolean?, note: String, set: (String) -> Unit) {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(pal.card).padding(12.dp)) {
+                        Text(label, color = pal.muted, fontSize = 12.sp)
+                        androidx.compose.material3.OutlinedTextField(value = v, onValueChange = { set(it); res = null to null }, singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = pal.text, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                        Text(when (ok) { true -> "● raggiungibile"; false -> "● non risponde"; null -> note }, color = when (ok) { true -> pal.ok; false -> pal.bad; null -> pal.muted },
+                            fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+                field("In casa (prima scelta)", loc, res.first, if (Relay.inUse() == Relay.LOCAL && loc == Relay.LOCAL) "usato adesso" else "vuoto = solo l'indirizzo pubblico") { loc = it }
+                field("Da fuori (se quello di casa non risponde)", pub, res.second, "le pagine dei dispositivi e l'accesso usano sempre questo") { pub = it }
+                Btn("Salva") {
+                    val p0 = store.relayPub
+                    store.relayLoc = loc; store.relayPub = pub
+                    Relay.setAddr(store.relayPub, store.relayLoc)
+                    act?.let { WearSync.push(it, force = true) }
+                    addrSheet = false
+                    // indirizzo pubblico cambiato: pagine e accesso ripartono da quello nuovo
+                    if (store.relayPub != p0) {
+                        act?.let { android.widget.Toast.makeText(it, "Indirizzo cambiato: rientra con il tuo account", android.widget.Toast.LENGTH_LONG).show(); it.recreate() }
+                    }
+                }
+                Btn(if (testing) "Prova…" else "Prova i due indirizzi", secondary = true, modifier = Modifier.padding(top = 8.dp)) {
+                    if (testing) return@Btn
+                    testing = true
+                    scope.launch {
+                        val l = loc.trim().trimEnd('/'); val pb = pub.trim().trimEnd('/')
+                        res = withContext(Dispatchers.IO) { (if (l.isBlank()) null else Relay.probe(l)) to Relay.probe(pb) }
+                        testing = false
+                    }
+                }
+                Text("Valgono anche per l'orologio e per i widget", color = pal.muted, fontSize = 11.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
@@ -449,6 +497,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             add(Item("Tema", THEMES.first { it.first == store.theme }.second.first.lowercase(), Icons.theme, null, onClick = pick { themeSheet = true }))
             add(Item("Diagnosi tocchi", if (diagOn) "accesa: striscia in alto" else "spenta", Icons.touch, null,
                 onClick = pick { val v = !diagOn; store.diag = v; Diag.set(v) }))
+            add(Item("Indirizzi del relay", if (Relay.LOCAL.isBlank()) "solo pubblico" else "in casa e da fuori", Icons.dots, null, onClick = pick { addrSheet = true }))
             // Blocco app (AppLock.kt): impronta/PIN all'apertura, facoltativo
             act?.let { a -> add(Item("Blocco app", AppLock.label(a), Icons.lock, null, onClick = pick { lockSheet = true })) }
             // in fondo (vicino al pollice): aggiornamento dell'app dal relay (Updater.kt). Il menu

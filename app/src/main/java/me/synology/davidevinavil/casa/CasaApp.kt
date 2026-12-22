@@ -30,6 +30,7 @@ class CasaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         store = Store(this)
+        Relay.setAddr(store.relayPub, store.relayLoc)   // indirizzi del relay dalle impostazioni
         ble = Ble(this, store)
         gates = GateBle(this, store)
         sensors = SensorBle(this, store)

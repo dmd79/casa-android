@@ -103,7 +103,7 @@ object Upd {
     }
 
     private fun conn(path: String): HttpURLConnection =
-        (URL(Relay.BASE + path).openConnection() as HttpURLConnection).apply {
+        (URL(Relay.api() + path).openConnection() as HttpURLConnection).apply {
             connectTimeout = 5000
             // il relay 2.6.0, al controllo, scarica prima da GitHub la versione nuova
             readTimeout = 50000
