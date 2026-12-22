@@ -272,6 +272,8 @@ class AcTile : TileService() {
                         border = if (off) TK.DIM else null))
                     .build()).build())
         }
+        // spazio delle righe mancanti: il titolo resta in alto come nella prima pagina
+        if (pages > 1) repeat(3 - l.size) { c.addContent(TK.vs(50f)) }
         return c.build()
     }
 
@@ -294,7 +296,7 @@ class SensTile : TileService() {
         if (req.currentState.lastClickableId == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("st_pg", page).apply() }
         val l = all.drop(page * 3).take(3)
         TK.freshen(ctx)
-        histSoon(ctx, l)
+        histSoon(ctx, all)
         return TK.fut(TK.tile(layout(ctx, l, pages, page), ver = ver(ctx, l)))
     }
 
@@ -371,6 +373,8 @@ class SensTile : TileService() {
                 .setModifiers(TK.bg(TK.BG, 22f, TK.open(ctx, "sens/" + d.id, "o:" + d.id)))
                 .addContent(row.build()).build())
         }
+        // spazio delle righe mancanti: il titolo resta in alto come nella prima pagina
+        if (pages > 1) repeat(3 - l.size) { c.addContent(TK.vs(50f)) }
         return c.build()
     }
 

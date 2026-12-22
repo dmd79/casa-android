@@ -71,11 +71,24 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 val nav = rememberSwipeDismissableNavController()
                 androidx.compose.runtime.LaunchedEffect(Unit) {
-                    if (open != null && b == null) try { nav.navigate(open) } catch (e: Exception) { }
                     // fuori dall'elenco l'elenco non rilegge: valori freschi per la pagina aperta
                     if (open != null) S.load(applicationContext, withGates = open.startsWith("gate/"))
                 }
-                SwipeDismissableNavHost(navController = nav, startDestination = "home") {
+                // aperta da un riquadro o da una complicazione: la pagina e' la prima della pila,
+                // cosi' lo scorrimento indietro chiude l'app e torna subito al riquadro
+                SwipeDismissableNavHost(navController = nav, startDestination = if (open != null) "open" else "home") {
+                    composable("open") {
+                        val r = open ?: ""
+                        val a = r.substringAfter("/")
+                        when (r.substringBefore("/")) {
+                            "gate" -> GateScreen(a)
+                            "thermo" -> ThermoScreen(a)
+                            "ac" -> AcScreen(a, nav)
+                            "sens" -> SensScreen(a)
+                            "group" -> GroupScreen(a, nav)
+                            else -> Home(nav)
+                        }
+                    }
                     composable("home") { Home(nav) }
                     composable("gate/{k}") { GateScreen(it.arguments?.getString("k") ?: "") }
                     composable("thermo/{id}") { ThermoScreen(it.arguments?.getString("id") ?: "") }
