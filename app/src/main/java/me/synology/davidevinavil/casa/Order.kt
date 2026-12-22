@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,6 +130,21 @@ const val ORG_HINT = "Tieni premuto un riquadro e trascinalo su un altro: prende
  */
 @Composable
 fun OrgButton(org: Organizer) {
+    OrgButtonImpl(org)
+}
+
+/** Pulsante piccolo con un'icona, stesso aspetto di Modifica. */
+@Composable
+fun SmallIconButton(icon: List<IconPart>, color: Color, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(17.dp)
+    Box(Modifier.clip(sh).background(if (pal.light) Color(0xFFF7F6F2) else Color(0xFF1B2024)).border(1.dp, pal.border, sh)
+        .clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+        SvgIcon(icon, color, 17.dp, stroke = 2f)
+    }
+}
+
+@Composable
+private fun OrgButtonImpl(org: Organizer) {
     val on = org.editing
     // durante la modifica: invertito (chiaro sullo scuro, scuro sul chiaro)
     val bg = if (on) pal.text else if (pal.light) Color(0xFFF7F6F2) else Color(0xFF1B2024)
@@ -150,10 +167,12 @@ fun OrgButton(org: Organizer) {
  * almeno due riquadri); durante la modifica, sotto, come si fa.
  */
 @Composable
-fun OrgTitle(text: String, org: Organizer, show: Boolean) {
+fun OrgTitle(text: String, org: Organizer, show: Boolean, extra: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Title(text, Modifier.weight(1f))
+            // pulsante piccolo di fianco a Modifica (es. Bluetooth)
+            if (extra != null && !org.editing) { extra(); Spacer(Modifier.width(8.dp)) }
             if (show || org.editing) OrgButton(org)
         }
         if (org.editing) Note(ORG_HINT)

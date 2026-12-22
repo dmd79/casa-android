@@ -3,6 +3,7 @@ package me.synology.davidevinavil.casa
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -130,6 +132,8 @@ fun AccessScreen(app: CasaApp, setWho: (String) -> Unit, onHistory: () -> Unit, 
     }
 
     fun fire(x: Acc) {
+        // il nome e' quello dell'account (lo imposta l'app); si chiede solo se manca del tutto
+        if (store.who.isNotBlank() && store.who != who) who = store.who
         if (who.isBlank()) { after = x; askWho = true; return }
         val ch = channel(x)
         if (ch == null) { scope.launch { snack.showSnackbar("${x.azione.replaceFirstChar { it.uppercase() }}: non raggiungibile") }; return }
@@ -154,7 +158,7 @@ fun AccessScreen(app: CasaApp, setWho: (String) -> Unit, onHistory: () -> Unit, 
 
     Box(Modifier.fillMaxSize().background(pal.bg)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp)) {
-            OrgTitle("Accessi", org, accs.size > 1)
+            OrgTitle("Accessi", org, accs.size > 1, extra = { SmallIconButton(Icons.bt, CH_BT, onClick = onBt) })
             // titolo e Modifica fermi in alto, sotto si scorre
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (loaded && !relayOk && accs.isNotEmpty()) {
@@ -163,16 +167,6 @@ fun AccessScreen(app: CasaApp, setWho: (String) -> Unit, onHistory: () -> Unit, 
                         color = y, fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp))
                             .background(y.copy(alpha = .12f)).border(BW, y, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp))
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp)).background(pal.card)
-                        .border(BW, pal.border, RoundedCornerShape(12.dp)).clickable { askWho = true }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("APRI COME", color = pal.muted, fontSize = 12.sp, letterSpacing = 1.sp)
-                    Text(who.ifBlank { "scegli" }, color = if (who.isBlank()) pal.warn else pal.accent,
-                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 // cancelli con l'accesso scaduto: restano qui, un tocco porta all'accesso
                 relay.filter { !it.auth }.forEach { g ->
@@ -200,9 +194,11 @@ fun AccessScreen(app: CasaApp, setWho: (String) -> Unit, onHistory: () -> Unit, 
                     SvgIcon(ICO_BT, CH_BT, 13.dp, stroke = 2f)
                     Text(" via Bluetooth", color = pal.muted, fontSize = 12.sp)
                 }
-                Spacer(Modifier.height(8.dp))
-                RowCard("Storico delle aperture", onClick = onHistory)
-                LinkCard("Gate Bluetooth", "elenco, aggiungi, dimentica", onClick = onBt)
+                // storico delle aperture, sempre visibile sotto (solo a chi l'amministratore lo concede)
+                if (!org.editing && relay.any { it.hist }) {
+                    Spacer(Modifier.height(10.dp))
+                    GateHistory(relay.filter { it.hist })
+                }
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -217,6 +213,58 @@ fun AccessScreen(app: CasaApp, setWho: (String) -> Unit, onHistory: () -> Unit, 
             who = n
             setWho(n)
             after?.let { after = null; fire(it) }
+        }
+    }
+}
+
+/** Storico delle aperture: filtri per pulsante, giorni, dal piu' recente. */
+@Composable
+private fun GateHistory(gs: List<RelayGate>) {
+    var filt by remember { mutableStateOf<String?>(null) }
+    val btns = gs.flatMap { g -> g.azioni.map { a -> g.id + ":" + a to a } }
+    val ev = gs.flatMap { g -> g.eventi.map { g.id to it } }
+        .filter { (id, e) -> filt == null || filt == id + ":" + e.azione }
+        .sortedByDescending { it.second.t }.take(150)
+    Text("APERTURE", color = pal.muted, fontSize = 13.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(R_CARD)).background(pal.card).border(BW, pal.border, RoundedCornerShape(R_CARD))
+        .padding(horizontal = 14.dp, vertical = 12.dp)) {
+        if (btns.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (listOf<Pair<String?, String>>(null to "Tutti") + btns).forEach { (k, l) ->
+                val on = filt == k
+                Text(l.replaceFirstChar { it.uppercase() }, color = if (on) pal.bg else pal.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) pal.text else Color.Transparent)
+                        .border(BW, if (on) pal.text else pal.border, RoundedCornerShape(16.dp)).clickable { filt = k }
+                        .padding(horizontal = 11.dp, vertical = 5.dp))
+            }
+        }
+        if (ev.isEmpty()) Text("Nessuna apertura", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
+        var day: String? = null
+        val now = java.util.Calendar.getInstance()
+        fun dayOf(t: Long): String {
+            if (t <= 0) return "ORA NON NOTA"
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = t * 1000 }
+            val d0 = now.get(java.util.Calendar.YEAR) * 400 + now.get(java.util.Calendar.DAY_OF_YEAR)
+            val d1 = c.get(java.util.Calendar.YEAR) * 400 + c.get(java.util.Calendar.DAY_OF_YEAR)
+            return when (d0 - d1) { 0 -> "OGGI"; 1 -> "IERI"; else -> java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ITALY).format(c.time).uppercase() }
+        }
+        ev.forEach { (_, e) ->
+            val d = dayOf(e.t)
+            if (d != day) { day = d; Text(d, color = pal.muted, fontSize = 11.sp, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)) }
+            val (ic, bg) = when (e.c) { 1 -> "🌐" to Color(0x1F00C6FF); 2 -> "☁️" to Color(0x24A78BFA); 3 -> "🔘" to Color(0x24E7C12C); 4 -> "🏠" to Color(0x2439D19C); else -> "•" to Color(0xFF222B2F) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(bg), contentAlignment = Alignment.Center) { Text(ic, fontSize = 16.sp) }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(e.azione.replaceFirstChar { it.uppercase() } + (if (e.u.isNotBlank()) " · " + e.u else ""), color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (e.bypass) Text("BY-PASS", color = Color(0xFFFF7A3D), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x33FF7A3D)).padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                    Text(when (e.c) { 1 -> "web"; 2 -> "relay"; 3 -> "pulsante locale"; 4 -> "Home Assistant"; else -> "?" }, color = pal.muted, fontSize = 13.sp)
+                }
+                Text(if (e.t > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(java.util.Date(e.t * 1000)) else "--:--",
+                    color = pal.text, fontSize = 15.sp, letterSpacing = 1.sp)
+            }
         }
     }
 }

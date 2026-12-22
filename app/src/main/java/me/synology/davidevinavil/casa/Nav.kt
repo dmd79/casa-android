@@ -193,6 +193,8 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     val btLink by ble.link.collectAsState()
     var pending by remember { mutableStateOf<Cat?>(null) }   // tocco appena fatto, pagina in arrivo
     var sheet by remember { mutableStateOf<Cat?>(null) }
+    // Altro: sottomenu Personalizza ("pers") e Avanzate ("adv")
+    var moreSub by remember { mutableStateOf<String?>(null) }
 
     val pageCat = webCat(url, devs.firstOrNull { it.id == curDev })
     LaunchedEffect(url) { pending = null }
@@ -476,13 +478,23 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     val open = sheet ?: return
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val upd by Upd.st.collectAsState()
-    fun pick(f: () -> Unit) = { sheet = null; f() }
+    fun pick(f: () -> Unit) = { sheet = null; moreSub = null; f() }
     val items: List<Item> = when (open) {
         Cat.HEAT -> heat.map { d ->
             Item(d.name, devSub(d), Icons.flame, if (d.heat) modeColor("heat") else null,
                 selected = view == Pane.WEB && pageCat == Cat.HEAT && curDev == d.id, onClick = pick { openDev(d) })
         }
-        else -> buildList {
+        else -> if (moreSub == "pers") buildList {
+            add(Item("Pagina iniziale e ordine", "schede e loro ordine", Icons.gear, null, onClick = pick { go("/_custom", Cat.MORE) }))
+            add(Item("Barra", BAR_MODES.first { it.first == barMode }.second.first.lowercase(), Icons.dash, null, onClick = pick { barSheet = true }))
+            add(Item("Tema", THEMES.first { it.first == store.theme }.second.first.lowercase(), Icons.theme, null, onClick = pick { themeSheet = true }))
+            // Blocco app (AppLock.kt): impronta/PIN all'apertura, facoltativo
+            act?.let { a -> add(Item("Blocco app", AppLock.label(a), Icons.lock, null, onClick = pick { lockSheet = true })) }
+        } else if (moreSub == "adv") buildList {
+            add(Item("Indirizzi del relay", if (Relay.LOCAL.isBlank()) "solo pubblico" else "in casa e da fuori", Icons.dots, null, onClick = pick { addrSheet = true }))
+            add(Item("Diagnosi tocchi", if (diagOn) "accesa: striscia in alto" else "spenta", Icons.touch, null,
+                onClick = pick { val v = !diagOn; store.diag = v; Diag.set(v) }))
+        } else buildList {
             // le voci del relay nell'ordine di Personalizza, poi quelle dell'app
             val rel: List<Pair<String, Item>> = listOfNotNull(
                 if (others.isNotEmpty()) "other" to Item("Altri dispositivi", "${others.size}", Icons.dots, null, onClick = pick { go("/_cat?t=other", Cat.MORE) }) else null,
@@ -490,16 +502,8 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             rel.sortedBy { ord.indexOf(it.first) }.forEach { add(it.second) }
             add(Item("Nuovo dispositivo", "Wi-Fi, relay e Bluetooth dall'hotspot", Icons.plus, null, onClick = pick { setView(Pane.NEW) }))
             add(Item("Scorciatoie", "cancelli dalle impostazioni rapide e dal widget", Icons.gate, null, onClick = pick { setView(Pane.SCORC) }))
-            add(Item("Gate Bluetooth", "elenco, aggiungi, dimentica", Icons.bt, null, onClick = pick { openGate("list") }))
-            add(Item("Condizionatori Bluetooth", "elenco, aggiungi, dimentica", Icons.bt, null, onClick = pick { app.climaGo.value = Scr.DEVICES; setView(Pane.CLIMA) }))
-            add(Item("Barra", BAR_MODES.first { it.first == barMode }.second.first.lowercase(), Icons.dash, null, onClick = pick { barSheet = true }))
-            add(Item("Personalizza", "pagina iniziale e ordine", Icons.gear, null, onClick = pick { go("/_custom", Cat.MORE) }))
-            add(Item("Tema", THEMES.first { it.first == store.theme }.second.first.lowercase(), Icons.theme, null, onClick = pick { themeSheet = true }))
-            add(Item("Diagnosi tocchi", if (diagOn) "accesa: striscia in alto" else "spenta", Icons.touch, null,
-                onClick = pick { val v = !diagOn; store.diag = v; Diag.set(v) }))
-            add(Item("Indirizzi del relay", if (Relay.LOCAL.isBlank()) "solo pubblico" else "in casa e da fuori", Icons.dots, null, onClick = pick { addrSheet = true }))
-            // Blocco app (AppLock.kt): impronta/PIN all'apertura, facoltativo
-            act?.let { a -> add(Item("Blocco app", AppLock.label(a), Icons.lock, null, onClick = pick { lockSheet = true })) }
+            add(Item("Personalizza", "pagina iniziale, ordine, barra, tema, blocco app", Icons.gear, null, onClick = { moreSub = "pers" }))
+            add(Item("Avanzate", "indirizzi del relay, diagnosi tocchi", Icons.tune, null, onClick = { moreSub = "adv" }))
             // in fondo (vicino al pollice): aggiornamento dell'app dal relay (Updater.kt). Il menu
             // resta aperto per vedere l'esito; con una versione nuova aggiorna.
             val ctx = act
@@ -522,9 +526,12 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
                 }))
         }
     }
-    ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = state, containerColor = pal.bg) {
+    // indietro dal sottomenu: di nuovo Altro
+    androidx.activity.compose.BackHandler(enabled = moreSub != null) { moreSub = null }
+    ModalBottomSheet(onDismissRequest = { sheet = null; moreSub = null }, sheetState = state, containerColor = pal.bg) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
-            Text(open.label, color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+            Text(when (moreSub) { "pers" -> "‹ Personalizza"; "adv" -> "‹ Avanzate"; else -> open.label }, color = pal.muted, fontSize = 14.sp,
+                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).then(if (moreSub != null) Modifier.clickable { moreSub = null } else Modifier))
             items.forEach { SheetRow(it) }
         }
     }

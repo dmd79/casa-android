@@ -319,15 +319,6 @@ private fun GateCtl(gb: GateBle, store: Store, addr: String, setWho: (String) ->
             Btn("Accendi il Bluetooth", secondary = true) { enable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
             Spacer(Modifier.height(12.dp))
         }
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp)).background(pal.card)
-                .border(BW, pal.border, RoundedCornerShape(12.dp)).clickable { askWho = true }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("APRI COME", color = pal.muted, fontSize = 12.sp, letterSpacing = 1.sp)
-            Text(who.ifBlank { "scegli" }, color = if (who.isBlank()) G_YEL else G_BLUE, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
         if (azioni.isEmpty()) Note("Leggo i pulsanti dal dispositivo…", center = true)
         azioni.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

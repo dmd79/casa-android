@@ -121,7 +121,7 @@ fun ClimaScreen(app: CasaApp, openRelay: (RelayDev) -> Unit, openBt: (String) ->
     }
 
     Column(Modifier.fillMaxSize().background(pal.bg).padding(horizontal = 20.dp, vertical = 16.dp)) {
-        OrgTitle("Clima", org, list.size > 1)
+        OrgTitle("Clima", org, list.size > 1, extra = { SmallIconButton(Icons.bt, CH_BT, onClick = onList) })
         // titolo e Modifica fermi in alto, sotto si scorre
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             if (loaded && !relayOk && list.isNotEmpty()) {
@@ -162,7 +162,6 @@ fun ClimaScreen(app: CasaApp, openRelay: (RelayDev) -> Unit, openBt: (String) ->
                 }
             }
             Spacer(Modifier.height(8.dp))
-            LinkCard("Condizionatori Bluetooth", "elenco, aggiungi, dimentica", onClick = onList)
             if (!org.editing && devs.isNotEmpty()) Note("Tieni premuto un riquadro per scegliere la temperatura mostrata.", center = true)
             Spacer(Modifier.height(16.dp))
         }

@@ -15,7 +15,13 @@ data class GateBtn(val dev: String, val devName: String, val azione: String) {
 /** Cancello del relay con pulsanti e stato (/_gatedata). */
 data class RelayGate(val id: String, val name: String, val online: Boolean, val azioni: List<String>, val stati: Map<String, String>,
                      /** false: accesso scaduto, si rientra con la password */
-                     val auth: Boolean = true)
+                     val auth: Boolean = true,
+                     /** storico delle aperture visibile (l'amministratore lo concede agli altri utenti) */
+                     val hist: Boolean = false,
+                     val eventi: List<GateEv> = emptyList())
+
+/** Apertura nello storico: ora (secondi, 0 = non nota), canale (1 web, 2 relay, 3 pulsante locale, 4 Home Assistant), by-pass, chi, pulsante. */
+data class GateEv(val t: Long, val c: Int, val bypass: Boolean, val u: String, val azione: String)
 
 /** Dispositivo del relay, come lo riassume /_list. */
 data class RelayDev(
@@ -186,11 +192,19 @@ object Relay {
                 val g = try { JSONObject(text(conn("/_gatedata?d=$id", cookie)).second) } catch (e: Exception) { JSONObject() }
                 val az = g.optJSONObject("log")?.optJSONArray("azioni")
                 val st = g.optJSONObject("stati")
+                // storico: c'e' se il relay non dice hist=false (amministratore, relay vecchio)
+                val hist = g.optBoolean("hist", true) && az != null
+                val evs = if (!hist) emptyList() else g.optJSONObject("log")?.optJSONArray("eventi")?.let { ea ->
+                    (0 until ea.length()).mapNotNull { k -> ea.optJSONObject(k)?.let { x ->
+                        val a = az!!.optString(x.optInt("a", -1)).ifBlank { null } ?: return@let null
+                        GateEv(x.optLong("t"), x.optInt("c"), (x.optInt("f") and 1) != 0, x.optString("u").takeIf { it != "null" } ?: "", a)
+                    } }
+                } ?: emptyList()
                 out += RelayGate(id,
                     g.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: o.optString("name").ifBlank { id },
                     g.optBoolean("online", o.optBoolean("online")) && az != null,
                     if (az == null) emptyList() else (0 until az.length()).map { az.getString(it) },
-                    buildMap { st?.let { o -> o.keys().forEach { k -> put(k, o.optString(k)) } } })
+                    buildMap { st?.let { o -> o.keys().forEach { k -> put(k, o.optString(k)) } } }, hist = hist, eventi = evs)
             }
             out
         }
