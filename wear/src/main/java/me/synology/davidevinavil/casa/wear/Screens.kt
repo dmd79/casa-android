@@ -624,15 +624,16 @@ fun ValueArc(cur: Double?, tgt: Double?, lo: Double, hi: Double, bright: Color, 
             if (pc > pt && bright != dark && lo > 10.0) drawArc(bright, a0 + pt * sweep, (pc - pt) * sweep, false, tl, sz, style = st)
         }
         fun at(p: Float): Offset { val a = Math.toRadians((a0 + p * sweep).toDouble()); return Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()) }
+        // pallini disegnati con lo stesso arco (tratto cortissimo a punta tonda): stanno per forza sulla linea dell'arco
+        fun dot(p: Float, col: Color, d: Float) =
+            drawArc(col, a0 + p * sweep - 0.05f, 0.1f, false, tl, sz, style = Stroke(width = d, cap = StrokeCap.Round))
         if (tgt != null) {
-            // pallino dell'obiettivo: bianco, bordo nel colore dentro il cerchio, centrato sull'arco
-            val kr = w * 1.4f; val bw = w * 0.45f
-            drawCircle(Color.Black, kr + w * 0.3f, at(pt))
-            drawCircle(bright, kr, at(pt))
-            drawCircle(Color.White, kr - bw, at(pt))
+            val kd = w * 2.8f
+            dot(pt, Color.Black, kd + w * 0.6f)
+            dot(pt, bright, kd)
+            dot(pt, Color.White, kd - w * 0.9f)
         }
-        // pallino grigio della misura, sopra a tutto (resta visibile anche vicino all'obiettivo)
-        if (cur != null) drawCircle(Color(0xFFB3AFA8), w * 0.55f, at(arcPct(cur)))
+        if (cur != null) dot(arcPct(cur), Color(0xFFB3AFA8), w * 1.1f)
     }
 }
 
