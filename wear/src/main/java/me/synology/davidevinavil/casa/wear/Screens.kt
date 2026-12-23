@@ -218,32 +218,22 @@ fun Home(nav: NavHostController) {
                     colors = ChipDefaults.chipColors(backgroundColor = CYAN, contentColor = Color(0xFF111111), secondaryContentColor = Color(0xFF111111)))
             }
             if (devs == null && gates.isEmpty()) run { Text("…", color = GREY) }
-            // accessi: pulsanti (tocco = apre subito, pressione lunga = la sua pagina); ordine e visibilita' dalle impostazioni
             @Suppress("UNUSED_VARIABLE") val hv = HomeList.ver.value
             val hide = HomeList.hidden(ctx)
-            val gs = HomeList.sort(ctx, gates.map { "g:" + it.key }).filter { it !in hide }.mapNotNull { k -> gates.firstOrNull { "g:" + it.key == k } }
-            if (gs.isNotEmpty()) {
-                run { Text("Accessi", color = GREY, fontSize = 11.sp) }
-                gs.chunked(3).forEach { row ->
-                    run {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { g ->
-                                val m = gmsg[g.key]
-                                // aperto: disegno che si apre e diventa giallo; il cancellino (senza stato) si apre per qualche secondo dopo il comando
-                                val open = g.stato == "aperto" || (g.stato == null && m == "✓")
-                                Cell(m?.let { if (it == "✓") "✓ inviato" else it } ?: g.label, { openGate(g) }, onLong = { nav.navigate("gate/" + g.key) },
-                                    border = if (open) YELLOW else null,
-                                    labelColor = when { m == "✓" -> GREEN; m == "invio…" -> GREY; m != null -> ORANGE; open -> YELLOW; else -> GREY }) {
-                                    GateIcon(g.azione, open, if (open) YELLOW else CYAN, 30.dp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            val gs = gates.filter { "g:" + it.key !in hide }
             // un'icona per tipo: elenco (con uno solo, direttamente la sua pagina)
             val gm = LinkedHashMap<String, @Composable () -> Unit>()
             run {
+                // accessi: un gruppo come gli altri; la sua pagina ha i pulsanti (tocco = apre subito)
+                if (gs.isNotEmpty()) gm["g"] = {
+                    val anyOpen = gs.any { it.stato == "aperto" }
+                    Cell("Accessi", { nav.navigate("gates") }, border = if (anyOpen) YELLOW else null, labelColor = if (anyOpen) YELLOW else GREY) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            GateIcon(gs.firstOrNull { it.stato == "aperto" }?.azione ?: "cancello", anyOpen, if (anyOpen) YELLOW else CYAN, 18.dp)
+                            Text("${gs.size}", fontSize = 12.sp)
+                        }
+                    }
+                }
                 if (th.isNotEmpty()) gm["t"] = {
                     val d = th.first()
                     val (_, col) = thermoState(d)
@@ -284,12 +274,17 @@ fun Home(nav: NavHostController) {
                     }
                 }
             }
-            val groups = HomeList.sort(ctx, gm.keys.toList()).filter { it !in hide }.mapNotNull { gm[it] }
-            if (groups.isNotEmpty()) run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { groups.forEach { it() } } }
-            run {
-                Box(Modifier.padding(top = 4.dp).size(34.dp).clip(CircleShape).background(BG2).clickable { nav.navigate("settings") }, contentAlignment = Alignment.Center) {
-                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
+            // gruppi e ⚙ su righe da 2, 3, 2, 3… (forma tonda dello schermo)
+            val groups = HomeList.sort(ctx, gm.keys.toList()).filter { it !in hide }.mapNotNull { gm[it] } + listOf<@Composable () -> Unit>({
+                Cell("Impostazioni", { nav.navigate("settings") }) {
+                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
                 }
+            })
+            var i = 0; var r = 0
+            while (i < groups.size) {
+                val n = if (r++ % 2 == 0) 2 else 3
+                val row = groups.subList(i, minOf(i + n, groups.size)); i += n
+                run { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it() } } }
             }
         }
     }
@@ -1291,6 +1286,7 @@ fun HomeListScreen() {
     val l = devs.orEmpty().filter { it.ok }
     val names = LinkedHashMap<String, String>()
     gates.forEach { names["g:" + it.key] = it.label }
+    if (gates.isNotEmpty()) names["g"] = "Accessi (gruppo)"
     if (l.any { it.type == "thermostat" }) names["t"] = "Termostato"
     if (l.any { it.type == "ac" }) names["a"] = "Clima"
     if (l.any { it.type == "thermostat" || it.type == "sensor" }) names["s"] = "Sensori"
@@ -1346,5 +1342,54 @@ fun CamIcon(c: Color) {
         drawRoundRect(c, Offset(w * .06f, w * .28f), Size(w * .62f, w * .46f), androidx.compose.ui.geometry.CornerRadius(w * .1f), style = st)
         val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * .7f, w * .44f); lineTo(w * .94f, w * .3f); lineTo(w * .94f, w * .72f); lineTo(w * .7f, w * .58f) }
         drawPath(p, c, style = st)
+    }
+}
+
+/** Pagina Accessi: pulsanti tre per riga (tocco = apre subito, pressione lunga = la sua pagina). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun GatesScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val gates by S.gates
+    Poll(15000) { if (nav.currentDestination?.route == "gates" || nav.currentDestination?.route == "open") S.load(ctx) }
+    // esito del tocco su ciascun accesso ("invio…", "✓", errore)
+    val gmsg = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    fun openGate(g: Gate) {
+        if (gmsg[g.key] == "invio…") return
+        gmsg[g.key] = "invio…"
+        scope.launch {
+            val e = withContext(Dispatchers.IO) { Api.open(ctx, g) }
+            Haptic.result(ctx, e)
+            gmsg[g.key] = e ?: "✓"
+            for (t in listOf(2500L, 3000L, 4000L, 6000L)) { delay(t); if (gmsg[g.key] != "invio…") gmsg.remove(g.key); S.load(ctx) }
+        }
+    }
+    Scaffold(timeText = { TimeText() }) {
+        CenterScroll(gap = 4) {
+            run { Text("Accessi", color = GREY, fontSize = 13.sp) }
+            // accessi: pulsanti (tocco = apre subito, pressione lunga = la sua pagina); ordine e visibilita' dalle impostazioni
+            @Suppress("UNUSED_VARIABLE") val hv = HomeList.ver.value
+            val hide = HomeList.hidden(ctx)
+            val gs = HomeList.sort(ctx, gates.map { "g:" + it.key }).filter { it !in hide }.mapNotNull { k -> gates.firstOrNull { "g:" + it.key == k } }
+            if (gs.isNotEmpty()) {
+                gs.chunked(3).forEach { row ->
+                    run {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { g ->
+                                val m = gmsg[g.key]
+                                // aperto: disegno che si apre e diventa giallo; il cancellino (senza stato) si apre per qualche secondo dopo il comando
+                                val open = g.stato == "aperto" || (g.stato == null && m == "✓")
+                                Cell(m?.let { if (it == "✓") "✓ inviato" else it } ?: g.label, { openGate(g) }, onLong = { nav.navigate("gate/" + g.key) },
+                                    border = if (open) YELLOW else null,
+                                    labelColor = when { m == "✓" -> GREEN; m == "invio…" -> GREY; m != null -> ORANGE; open -> YELLOW; else -> GREY }) {
+                                    GateIcon(g.azione, open, if (open) YELLOW else CYAN, 30.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
