@@ -291,6 +291,50 @@ object Api {
 
     private val CLIMATE = "/climate/" + enc("Haier hOn Climate") + "/set"
     fun acSet(ctx: Context, dev: String, q: String) = post(ctx, "$CLIMATE?$q", dev)
+
+    // ── telecamere (Frigate attraverso il relay) ──
+
+    /** Telecamere: chiave e nome, nell'ordine di Frigate. Salvate per i riquadri. */
+    fun cams(ctx: Context): List<Pair<String, String>>? {
+        val raw = get(ctx, "/frigate/api/config") ?: return null
+        val c = try { JSONObject(raw).optJSONObject("cameras") } catch (e: Exception) { null } ?: return null
+        val l = c.keys().asSequence().filter { c.optJSONObject(it)?.optBoolean("enabled", true) != false }.map { k ->
+            k to (c.optJSONObject(k)?.optString("friendly_name")?.takeIf { it.isNotBlank() } ?: k.replace('_', ' ').replaceFirstChar { it.uppercase() })
+        }.toList()
+        prefs(ctx).edit().putString("cams", org.json.JSONArray(l.map { org.json.JSONArray(listOf(it.first, it.second)) }).toString()).apply()
+        return l
+    }
+
+    fun cachedCams(ctx: Context): List<Pair<String, String>> = try {
+        org.json.JSONArray(prefs(ctx).getString("cams", "[]")).let { a -> (0 until a.length()).map { a.getJSONArray(it).let { x -> x.getString(0) to x.getString(1) } } }
+    } catch (e: Exception) { emptyList() }
+
+    /** Telecamere con il motore (PTZ) per questo utente. */
+    fun ptzCams(ctx: Context): Set<String> = try {
+        val j = JSONObject(get(ctx, "/frigate/_casa/ptz") ?: "{}")
+        val f = j.optJSONObject("feat")
+        val a = j.optJSONArray("cams")
+        (0 until (a?.length() ?: 0)).map { a!!.getString(it) }.filter { f?.optJSONObject(it)?.optBoolean("ptz", true) != false }.toSet()
+    } catch (e: Exception) { emptySet() }
+
+    /** Ultima immagine piccola della telecamera, direttamente dal relay (senza il telefono). */
+    fun snap(ctx: Context, cam: String, h: Int): ByteArray? = try {
+        val c = conn(ctx, "/frigate/api/" + enc(cam) + "/latest.jpg?height=$h", null, "GET")
+        if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else { c.errorStream?.use { it.readBytes() }; null }
+    } catch (e: Exception) { null }
+
+    /** Movimento PTZ: a = "move" con d = up/down/left/right, oppure "stop". */
+    fun ptz(ctx: Context, cam: String, a: String, d: String? = null): String? = try {
+        val c = conn(ctx, "/frigate/_casa/ptz", null, "POST")
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        val body = JSONObject().put("c", cam).put("a", a).apply { if (d != null) put("d", d) }.toString().toByteArray()
+        c.setFixedLengthStreamingMode(body.size)
+        c.outputStream.use { it.write(body) }
+        val code = c.responseCode
+        val txt = try { (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
+        if (code !in 200..299) "non riuscito ($code)" else JSONObject(txt ?: "{}").let { if (it.optBoolean("ok")) null else it.optString("err").ifBlank { "non riuscito" } }
+    } catch (e: Exception) { "relay non raggiungibile" }
     fun acVane(ctx: Context, dev: String, vertical: Boolean, opt: String) =
         post(ctx, "/select/" + enc("Haier hOn Climate airflow " + if (vertical) "vertical" else "horizontal") + "/set?option=" + enc(opt), dev)
 }

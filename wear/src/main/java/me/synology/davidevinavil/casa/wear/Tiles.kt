@@ -114,7 +114,7 @@ object TK {
     }
 
     fun refreshAll(ctx: Context) {
-        for (c in listOf(ThermoTile::class.java, AcTile::class.java, SensTile::class.java, CasaTile::class.java, CasaTile2::class.java, CasaTile3::class.java))
+        for (c in listOf(ThermoTile::class.java, AcTile::class.java, SensTile::class.java, CasaTile::class.java, CasaTile2::class.java, CasaTile3::class.java, CamTile::class.java))
             try { TileService.getUpdater(ctx).requestUpdate(c) } catch (e: Exception) { }
     }
 
@@ -501,5 +501,66 @@ open class CasaTile : TileService() {
             Api.prefs(ctx).edit().putString(key(slot), org.json.JSONArray(keys.take(6)).toString()).apply()
             try { getUpdater(ctx).requestUpdate(when (slot) { 2 -> CasaTile2::class.java; 3 -> CasaTile3::class.java; else -> CasaTile::class.java }) } catch (e: Exception) { }
         }
+    }
+}
+
+// ── Telecamera: ultima immagine di una telecamera (tocco sul nome = la prossima, sull'immagine = dal vivo) ──
+class CamTile : TileService() {
+    private val IW = 180f; private val IH = 112f
+
+    private fun file(ctx: Context) = java.io.File(ctx.cacheDir, "camtile.jpg")
+
+    override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
+        val ctx = applicationContext
+        val p = Api.prefs(ctx)
+        val l = Api.cachedCams(ctx)
+        var i = p.getInt("ct_i", 0).let { if (l.isEmpty()) 0 else it.mod(l.size) }
+        if (req.currentState.lastClickableId == "n" && l.size > 1) {
+            i = (i + 1).mod(l.size); p.edit().putInt("ct_i", i).putLong("ct_t", 0).apply(); file(ctx).delete()
+        }
+        val cam = l.getOrNull(i)
+        // immagine nuova al massimo ogni minuto (letta in sottofondo, poi il riquadro si ridisegna)
+        if (cam != null && System.currentTimeMillis() - p.getLong("ct_t", 0) > 60_000) {
+            p.edit().putLong("ct_t", System.currentTimeMillis()).apply()
+            GateTile.bg.launch {
+                val b = Api.snap(ctx, cam.first, 240)
+                if (b != null) {
+                    file(ctx).writeBytes(b)
+                    p.edit().putString("ct_at", java.text.SimpleDateFormat("HH:mm", Locale.ITALY).format(java.util.Date())).apply()
+                    try { getUpdater(ctx).requestUpdate(CamTile::class.java) } catch (e: Exception) { }
+                }
+            }
+        } else if (cam == null) GateTile.bg.launch { if (Api.cams(ctx)?.isNotEmpty() == true) try { getUpdater(ctx).requestUpdate(CamTile::class.java) } catch (e: Exception) { } }
+        val f = file(ctx)
+        val ver = "c" + (if (f.exists()) f.lastModified() else 0).toString(36)
+        return TK.fut(TK.tile(layout(ctx, cam, f.exists(), l.size), fresh = 5 * 60 * 1000L, ver = ver))
+    }
+
+    private fun layout(ctx: Context, cam: Pair<String, String>?, has: Boolean, n: Int): L.LayoutElement {
+        if (!Api.hasLogin(ctx)) return TK.noLogin()
+        if (cam == null) return TK.txt("nessuna telecamera", 12f, TK.WHITE)
+        val c = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
+        c.addContent(L.Box.Builder().setModifiers(M.Modifiers.Builder().apply { if (n > 1) setClickable(TK.load("n")) }.build())
+            .addContent(TK.txt(cam.second, 13f, TK.GREYC)).build())
+        c.addContent(TK.vs(6f))
+        val box = L.Box.Builder().setWidth(dp(IW)).setHeight(dp(IH)).setModifiers(TK.bg(TK.BG, 18f, TK.open(ctx, "cam/" + cam.first, "o:cam")))
+        if (has) box.addContent(L.Image.Builder().setResourceId("cam_img").setWidth(dp(IW)).setHeight(dp(IH))
+            .setContentScaleMode(L.CONTENT_SCALE_MODE_CROP).build())
+        else box.addContent(TK.txt("…", 14f, TK.GREYC))
+        c.addContent(box.build())
+        c.addContent(TK.vs(6f))
+        c.addContent(TK.txt((Api.prefs(ctx).getString("ct_at", null)?.let { "$it · " } ?: "") + "tocca per il vivo", 11f, TK.GREYC))
+        return c.build()
+    }
+
+    override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> {
+        val ctx = applicationContext
+        val f = file(ctx)
+        val bmp = if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path) else null
+        val m = if (bmp != null) {
+            val out = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            mapOf("cam_img" to out.toByteArray())
+        } else emptyMap()
+        return TK.fut(TK.res(req.version, m, bmp?.width ?: 0, bmp?.height ?: 0))
     }
 }

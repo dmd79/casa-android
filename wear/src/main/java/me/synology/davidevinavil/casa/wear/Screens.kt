@@ -202,6 +202,8 @@ fun Home(nav: NavHostController) {
     val ac = l.filter { it.type == "ac" }
     // sensori: anche i termostati (temperatura e umidita' della stanza, con il loro grafico)
     val se = l.filter { it.type == "thermostat" || it.type == "sensor" }
+    val cams by Cams.list
+    LaunchedEffect(Unit) { Cams.load(ctx) }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll(gap = 4) {
             if (!login) {
@@ -269,6 +271,15 @@ fun Home(nav: NavHostController) {
                             Image(imageVector = THERMO_IC, contentDescription = null, modifier = Modifier.size(14.dp),
                                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(CYAN))
                             Text("${se.size}", fontSize = 12.sp)
+                        }
+                    }
+                }
+                // telecamere (Frigate): gruppo con le anteprime
+                if (cams.isNotEmpty()) gm["c"] = {
+                    Cell("Telecamere", { nav.navigate("cams") }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CamIcon(CYAN)
+                            Text("${cams.size}", fontSize = 12.sp)
                         }
                     }
                 }
@@ -1283,6 +1294,7 @@ fun HomeListScreen() {
     if (l.any { it.type == "thermostat" }) names["t"] = "Termostato"
     if (l.any { it.type == "ac" }) names["a"] = "Clima"
     if (l.any { it.type == "thermostat" || it.type == "sensor" }) names["s"] = "Sensori"
+    if (Cams.list.value.isNotEmpty()) names["c"] = "Telecamere"
     val gk = names.keys.filter { it.startsWith("g:") }
     val ok = names.keys.filter { !it.startsWith("g:") }
     var ord by remember { mutableStateOf(HomeList.sort(ctx, gk) + HomeList.sort(ctx, ok)) }
@@ -1322,5 +1334,17 @@ fun HomeListScreen() {
                 }
             }
         }
+    }
+}
+
+/** Telecamera stilizzata (gruppo Telecamere). */
+@Composable
+fun CamIcon(c: Color) {
+    Canvas(Modifier.size(14.dp)) {
+        val w = size.minDimension
+        val st = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        drawRoundRect(c, Offset(w * .06f, w * .28f), Size(w * .62f, w * .46f), androidx.compose.ui.geometry.CornerRadius(w * .1f), style = st)
+        val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * .7f, w * .44f); lineTo(w * .94f, w * .3f); lineTo(w * .94f, w * .72f); lineTo(w * .7f, w * .58f) }
+        drawPath(p, c, style = st)
     }
 }

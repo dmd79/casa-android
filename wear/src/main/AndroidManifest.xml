@@ -99,6 +99,14 @@
             </intent-filter>
             <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tp_sens" />
         </service>
+        <service android:name=".CamTile" android:exported="true" android:label="@string/tile_cam"
+            android:icon="@drawable/ti_cam"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tp_cam" />
+        </service>
         <!-- complicazioni del quadrante (Comps.kt) -->
         <activity android:name=".CompConfigActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault">
             <intent-filter>

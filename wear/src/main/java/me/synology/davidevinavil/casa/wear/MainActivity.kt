@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
                             "thermo" -> ThermoScreen(a)
                             "ac" -> AcScreen(a, nav)
                             "sens" -> SensScreen(a)
+                            "cam" -> CamLiveScreen(a)
                             "group" -> GroupScreen(a, nav)
                             else -> Home(nav)
                         }
@@ -94,6 +95,8 @@ class MainActivity : ComponentActivity() {
                     composable("thermo/{id}") { ThermoScreen(it.arguments?.getString("id") ?: "") }
                     composable("ac/{id}") { AcScreen(it.arguments?.getString("id") ?: "", nav) }
                     composable("homelist") { HomeListScreen() }
+                    composable("cams") { CamGroupScreen(nav) }
+                    composable("cam/{k}") { CamLiveScreen(it.arguments?.getString("k") ?: "") }
                     composable("settings") { SettingsScreen(nav) }
                     composable("sens/{id}") { SensScreen(it.arguments?.getString("id") ?: "") }
                     composable("group/{k}") { GroupScreen(it.arguments?.getString("k") ?: "", nav) }
