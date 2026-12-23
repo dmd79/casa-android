@@ -307,14 +307,16 @@ fun Home(nav: NavHostController) {
                         }
                     }
                 } } + (if (ac.size > 3) listOf(allCell("Clima", ac.size - 2, "group/a")) else emptyList())
-            val row3 = listOf("t", "s", "c").filter { it !in hide }.mapNotNull { gm[it] }
-            listOf(row1, row2, row3).filter { it.isNotEmpty() }.forEach { row ->
-                run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
-            }
-            run {
-                Box(Modifier.padding(top = 2.dp).size(30.dp).clip(CircleShape).background(BG2).clickable { nav.navigate("settings") }, contentAlignment = Alignment.Center) {
-                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
+            // ⚙: un pallino come gli altri (nella terza riga se c'e' posto, se no sotto: si scorre)
+            val gear: @Composable () -> Unit = {
+                Cell("Impostazioni", { nav.navigate("settings") }) {
+                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
                 }
+            }
+            val row3 = listOf("t", "s", "c").filter { it !in hide }.mapNotNull { gm[it] }
+            val rows = if (row3.size < 3) listOf(row1, row2, row3 + gear) else listOf(row1, row2, row3, listOf(gear))
+            rows.filter { it.isNotEmpty() }.forEach { row ->
+                run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
             }
         }
     }
