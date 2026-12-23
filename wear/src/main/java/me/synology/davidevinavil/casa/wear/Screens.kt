@@ -363,7 +363,8 @@ fun GroupScreen(k: String, nav: NavHostController) {
     val pend = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<String, Long>>() }
     fun power(d: Dev) {
         val m = pend[d.id]?.first ?: acModeOf(d)
-        val nm = if (m == "off") Api.prefs(ctx).getString("acl_" + d.id, null) ?: "cool" else "off"
+        // ultimo modo sconosciuto: si sceglie dall'elenco, mai un modo indovinato
+        val nm = if (m == "off") Api.prefs(ctx).getString("acl_" + d.id, null) ?: run { nav.navigate("acmode/" + d.id); return } else "off"
         pend[d.id] = nm to System.currentTimeMillis()
         scope.launch {
             val e = withContext(Dispatchers.IO) { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue(nm)) }
@@ -1180,7 +1181,9 @@ fun AcScreen(id: String, nav: NavHostController) {
     val fr1 = remember { FocusRequester() }
     LaunchedEffect(pager.currentPage) { try { (if (pager.currentPage == 0) fr0 else fr1).requestFocus() } catch (e: Exception) { } }
     val off = a == null || a.mode == "off"
-    val last = p.getString("acl_$id", null) ?: "cool"
+    // ultimo modo usato: se non si conosce non si accende mai "a caso", si sceglie dall'elenco dei modi
+    val lastKnown = p.getString("acl_$id", null)
+    val last = lastKnown ?: "cool"
     val col = if (off) Color(0xFF5A6266) else acColor(a!!.mode)
     val k = LocalConfiguration.current.screenWidthDp / 248f
     // niente ora in alto: arco aperto in basso, l'ora va li'
@@ -1217,7 +1220,8 @@ fun AcScreen(id: String, nav: NavHostController) {
                     val mc = if (off) GREY else col
                     Box(Modifier.width((48 * k).dp).height((34 * k).dp).clip(RoundedCornerShape((11 * k).dp)).background(BG2).border((2 * k).dp, mc, RoundedCornerShape((11 * k).dp))
                         .combinedClickable(onLongClick = { nav.navigate("acmode/$id") }) {
-                            if (off) {
+                            if (off && lastKnown == null) nav.navigate("acmode/$id")
+                            else if (off) {
                                 ac = a.copy(mode = last)
                                 cmd.send("p", 0) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(last)) }
                             }
@@ -1226,6 +1230,7 @@ fun AcScreen(id: String, nav: NavHostController) {
                             modifier = Modifier.size((20 * k).dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(mc))
                     }
                     Box(Modifier.width((48 * k).dp).height((34 * k).dp).clip(RoundedCornerShape((11 * k).dp)).background(if (off) BG2 else col).clickable {
+                        if (off && lastKnown == null) { nav.navigate("acmode/$id"); return@clickable }
                         val nm = if (off) last else "off"
                         ac = a.copy(mode = nm, timer = if (nm == "off") false else a.timer)
                         cmd.send("p", 0) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(nm)) }

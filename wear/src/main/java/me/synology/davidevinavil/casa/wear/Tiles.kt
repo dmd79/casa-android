@@ -261,9 +261,12 @@ class AcTile : TileService() {
             if (d != null) {
                 // ⏻: spento -> acceso nel modo scelto; acceso -> spento
                 val m = mode(p, d)
-                val nm = if (m == "off") p.getString("acl_" + d.id, null) ?: "cool" else "off"
-                p.edit().putString("at_m_" + d.id, nm).putLong("at_t_" + d.id, System.currentTimeMillis()).apply()
-                GateTile.bg.launch { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue(nm)); TK.after(ctx) }
+                // ultimo modo sconosciuto: niente comando (il pulsante in quel caso apre l'elenco dei modi)
+                val nm = if (m == "off") p.getString("acl_" + d.id, null) else "off"
+                if (nm != null) {
+                    p.edit().putString("at_m_" + d.id, nm).putLong("at_t_" + d.id, System.currentTimeMillis()).apply()
+                    GateTile.bg.launch { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue(nm)); TK.after(ctx) }
+                }
             }
         }
         TK.freshen(ctx)
@@ -297,7 +300,8 @@ class AcTile : TileService() {
                     .addContent(TK.hs(16f))
                     .addContent(L.Box.Builder().setWidth(dp(w - 16f - 40f - 8f)).setHorizontalAlignment(L.HORIZONTAL_ALIGN_START)
                         .setModifiers(M.Modifiers.Builder().setClickable(TK.open(ctx, "ac/" + d.id, "o:" + d.id)).build()).addContent(info).build())
-                    .addContent(TK.round(32f, if (off) TK.BG else col, TK.load("pw:" + d.id), TK.img("power", 16f, if (off) TK.WHITE else TK.DARK),
+                    .addContent(TK.round(32f, if (off) TK.BG else col,
+                        if (off && Api.prefs(ctx).getString("acl_" + d.id, null) == null) TK.open(ctx, "acmode/" + d.id, "m:" + d.id) else TK.load("pw:" + d.id), TK.img("power", 16f, if (off) TK.WHITE else TK.DARK),
                         border = if (off) TK.DIM else null))
                     .build()).build())
         }

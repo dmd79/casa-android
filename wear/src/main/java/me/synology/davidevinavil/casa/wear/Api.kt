@@ -182,7 +182,13 @@ object Api {
         if (!raw.trimStart().startsWith("[")) return null
         // ultima lista: per i riquadri e per aprire subito l'app
         prefs(ctx).edit().putString("list", raw).putLong("list_t", System.currentTimeMillis()).putLong("data_t", System.currentTimeMillis()).apply()
-        return parseList(raw)
+        val l = parseList(raw)
+        // ultimo modo di ogni clima acceso, letto dal clima stesso: per riaccenderlo come l'avevi lasciato
+        l.filter { it.type == "ac" && !it.mode.isNullOrBlank() }.forEach { d ->
+            val m = acModeOf(d)
+            if (m != "off") prefs(ctx).edit().putString("acl_" + d.id, m).apply()
+        }
+        return l
     }
 
     /** Ultima lista salvata (null se mai letta). */

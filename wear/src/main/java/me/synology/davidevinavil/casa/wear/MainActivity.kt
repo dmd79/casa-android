@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
                             "ac" -> AcScreen(a, nav)
                             "sens" -> SensScreen(a)
                             "cam" -> CamLiveScreen(a)
+                            "acmode" -> AcModeScreen(a, nav)
                             "gates" -> GatesScreen(nav)
                             "group" -> GroupScreen(a, nav)
                             else -> Home(nav)
