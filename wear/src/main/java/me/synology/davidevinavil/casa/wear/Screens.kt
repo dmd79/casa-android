@@ -341,6 +341,8 @@ fun Home(nav: NavHostController) {
                 // pulsante piu' piccolo, fuori dallo schermo all'apertura: si vede solo scorrendo (la freccina lo dice)
                 // stessa misura delle voci dentro le impostazioni (Chip a tutta larghezza)
                 PageBreak()
+                // intestazione come quella del menu Impostazioni
+                ListHeader { Text("Menu") }
                 Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth(),
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
                     icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
