@@ -128,6 +128,9 @@ class GateTile : TileService() {
                 val e = Api.open(ctx, g)
                 Haptic.result(ctx, e)
                 p.edit().putString("cm_$key", if (e == null) "✓" else "non riuscito").putLong("cm_t_$key", System.currentTimeMillis()).apply()
+                // stato atteso subito (chiuso -> aperto, aperto -> chiuso), finche' l'accesso non lo conferma
+                if (e == null && g.stato != null) p.edit().putString("opt_$key", if (g.stato == "aperto") "chiuso" else "aperto")
+                    .putLong("opt_t_$key", System.currentTimeMillis()).apply()
                 redraw(ctx)
                 follow(ctx)
                 delay(if (e == null) 2500 else 4000)
@@ -138,9 +141,18 @@ class GateTile : TileService() {
 
         private var follow: Job? = null
         /** Dopo un comando: stato riletto mentre il cancello si muove. */
+        /** Stato da mostrare: quello atteso dopo un comando (per 25 s, finche' l'accesso non lo conferma), se no quello letto. */
+        fun stato(ctx: Context, g: Gate): String? {
+            val p = Api.prefs(ctx)
+            val o = p.getString("opt_" + g.key, null) ?: return g.stato
+            if (System.currentTimeMillis() - p.getLong("opt_t_" + g.key, 0) > 25_000 || g.stato == o) { p.edit().remove("opt_" + g.key).apply(); return g.stato }
+            return o
+        }
+
+        /** Dopo un comando: si rilegge ogni secondo per 12 s, poi piu' di rado. */
         fun follow(ctx: Context) {
             follow?.cancel()
-            follow = bg.launch { for (t in listOf(3000L, 5000L, 7000L, 15000L, 30000L)) { delay(t); S.load(ctx) } }
+            follow = bg.launch { for (t in List(12) { 1000L } + listOf(2000L, 3000L, 5000L, 10000L, 30000L)) { delay(t); S.load(ctx) } }
         }
     }
 }

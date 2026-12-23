@@ -538,7 +538,7 @@ open class CasaTile : TileService() {
         fun gateImg(az: String, open: Boolean = false) = when (az.lowercase()) { "garage" -> "garage"; "cancellino" -> "cancellino"; else -> "cancello" } + if (open) "_o" else ""
 
         /** Aperto per i disegni: stato "aperto", o comando appena riuscito su un accesso senza stato (cancellino). */
-        fun gateOpen(ctx: Context, g: Gate?): Boolean = g != null && (g.stato == "aperto" || (g.stato == null && GateTile.cmd(ctx, g.key) == "✓"))
+        fun gateOpen(ctx: Context, g: Gate?): Boolean = g != null && (GateTile.stato(ctx, g) == "aperto" || (g.stato == null && GateTile.cmd(ctx, g.key) == "✓"))
 
         /** Elementi scelti nelle impostazioni (al massimo 6); senza scelta: i primi 6. */
         /** Preferenza di ogni riquadro: il primo "home_tile", gli altri "home_tile2", "home_tile3". */
