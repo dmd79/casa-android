@@ -274,16 +274,47 @@ fun Home(nav: NavHostController) {
                     }
                 }
             }
-            // due righe da tre: sopra Accessi, Telecamere e ⚙; sotto Termostato, Clima e Sensori
-            val gear: @Composable () -> Unit = {
-                Cell("Impostazioni", { nav.navigate("settings") }) {
-                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
+            // righe: 1) accessi (fino a 3, oltre: i primi 2 e "Tutti"), 2) clima (idem),
+            // 3) Termostato, Sensori, Telecamere; ⚙ piccolo in fondo (si scorre se serve)
+            val allCell: (String, Int, String) -> @Composable () -> Unit = { lab, n, route -> {
+                Cell(lab, { nav.navigate(route) }) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("+${n}", color = CYAN, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("tutti", color = GREY, fontSize = 8.sp)
+                    }
                 }
+            } }
+            val gOrd = HomeList.sort(ctx, gs.map { "g:" + it.key }).mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } }
+            val row1: List<@Composable () -> Unit> = if ("g" in hide) emptyList() else
+                (if (gOrd.size <= 3) gOrd else gOrd.take(2)).map { g -> @Composable {
+                    val m = gmsg[g.key]
+                    val open = g.stato == "aperto" || (g.stato == null && m == "✓")
+                    Cell(m?.let { if (it == "✓") "✓ inviato" else it } ?: g.label, { openGate(g) }, onLong = { nav.navigate("gate/" + g.key) },
+                        border = if (open) YELLOW else null,
+                        labelColor = when { m == "✓" -> GREEN; m == "invio…" -> GREY; m != null -> ORANGE; open -> YELLOW; else -> GREY }) {
+                        GateIcon(g.azione, open, if (open) YELLOW else CYAN, 28.dp)
+                    }
+                } } + (if (gOrd.size > 3) listOf(allCell("Accessi", gOrd.size - 2, "gates")) else emptyList())
+            val row2: List<@Composable () -> Unit> = if ("a" in hide) emptyList() else
+                (if (ac.size <= 3) ac else ac.take(2)).map { d -> @Composable {
+                    val m = acModeOf(d)
+                    val on = m != "off"
+                    Cell(d.name, { nav.navigate("ac/" + d.id) }, border = if (on) acColor(m) else null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(imageVector = modeIcon(if (on) m else Api.prefs(ctx).getString("acl_" + d.id, null) ?: "cool"), contentDescription = null, modifier = Modifier.size(13.dp),
+                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) acColor(m) else GREY))
+                            Text(f1(Rooms.v[d.id] ?: d.cur) + "°", fontSize = 11.sp, color = if (on) Color.White else Color(0xFFAAAAAA))
+                        }
+                    }
+                } } + (if (ac.size > 3) listOf(allCell("Clima", ac.size - 2, "group/a")) else emptyList())
+            val row3 = listOf("t", "s", "c").filter { it !in hide }.mapNotNull { gm[it] }
+            listOf(row1, row2, row3).filter { it.isNotEmpty() }.forEach { row ->
+                run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
             }
-            val top = listOf("g", "c").filter { it !in hide }.mapNotNull { gm[it] } + listOf(gear)
-            val bottom = listOf("t", "a", "s").filter { it !in hide }.mapNotNull { gm[it] }
-            listOf(top, bottom).filter { it.isNotEmpty() }.forEach { row ->
-                run { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it() } } }
+            run {
+                Box(Modifier.padding(top = 2.dp).size(30.dp).clip(CircleShape).background(BG2).clickable { nav.navigate("settings") }, contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
+                }
             }
         }
     }
@@ -303,6 +334,7 @@ fun GroupScreen(k: String, nav: NavHostController) {
     Poll(15000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
     val l = devs.orEmpty().filter { it.ok && when (k) { "t" -> it.type == "thermostat"; "a" -> it.type == "ac"; else -> it.type == "thermostat" || it.type == "sensor" } }
         .let { x -> if (k == "s") x.sortedBy { if (it.type == "thermostat") 0 else 1 } else x }
+        .let { x -> if (k == "s") x else x.take(9) }   // termostati e clima: al massimo 9
     val scope = rememberCoroutineScope()
     // clima: modo appena comandato con ⏻ (si mostra subito, finche' il clima non lo conferma)
     val pend = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<String, Long>>() }
@@ -1372,7 +1404,7 @@ fun GatesScreen(nav: NavHostController) {
             val hide = HomeList.hidden(ctx)
             val gs = HomeList.sort(ctx, gates.map { "g:" + it.key }).filter { it !in hide }.mapNotNull { k -> gates.firstOrNull { "g:" + it.key == k } }
             if (gs.isNotEmpty()) {
-                gs.chunked(3).forEach { row ->
+                gs.take(9).chunked(3).forEach { row ->
                     run {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { g ->

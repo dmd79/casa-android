@@ -52,11 +52,11 @@ class GateTile : TileService() {
         // stesso ordine dell'elenco dell'app (⚙ → Elementi dell'elenco)
         val all = S.parseGates(p.getString("gates", null)).let { gs ->
             HomeList.sort(ctx, gs.map { "g:" + it.key }).mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } } }
-        val pages = (all.size + 5) / 6
+        val pages = (all.size + 8) / 9
         var page = p.getInt("gt_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }
         if (System.currentTimeMillis() - p.getLong("gates_t", 0) > 20000 && Api.hasLogin(ctx)) bg.launch { S.load(ctx) }
-        return TK.fut(TK.tile(layout(ctx, all.drop(page * 6).take(6), pages, page), fresh = 10 * 60 * 1000L))
+        return TK.fut(TK.tile(layout(ctx, all.drop(page * 9).take(9), pages, page), fresh = 10 * 60 * 1000L))
     }
 
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> = TK.fut(TK.res())
@@ -68,6 +68,9 @@ class GateTile : TileService() {
         val c = LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         c.addContent(LayoutElementBuilders.Box.Builder().setModifiers(ModifiersBuilders.Modifiers.Builder().apply { if (pages > 1) setClickable(TK.load("n")) }.build())
             .addContent(TK.txt("Accessi" + if (pages > 1) "  ${page + 1}/$pages" else "", 13f, TK.GREYC)).build())
+        // fino a 6: pallini grandi; da 7 a 9 un po' piu' piccoli, per stare nello schermo rotondo
+        val big = l.size <= 6
+        val sz = if (big) 52f else 44f
         l.chunked(3).forEach { rowL ->
             c.addContent(TK.vs(6f))
             val r = LayoutElementBuilders.Row.Builder().setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
@@ -77,8 +80,8 @@ class GateTile : TileService() {
                 val m = cmd(ctx, g.key)
                 val lab = m ?: g.label
                 val labCol = when { m == "✓" -> TK.GREENC; m != null && m != "invio…" -> TK.ORANGEC; open -> TK.YELLOWC; !g.online -> TK.DIM; else -> TK.GREYC }
-                r.addContent(LayoutElementBuilders.Column.Builder().setWidth(dp(56f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                    .addContent(TK.round(52f, TK.BG, TK.load("go:" + g.key), TK.img(CasaTile.gateImg(g.azione, open), 28f, if (open) TK.YELLOWC else TK.CYANC),
+                r.addContent(LayoutElementBuilders.Column.Builder().setWidth(dp(sz + 4f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                    .addContent(TK.round(sz, TK.BG, TK.load("go:" + g.key), TK.img(CasaTile.gateImg(g.azione, open), if (big) 28f else 24f, if (open) TK.YELLOWC else TK.CYANC),
                         border = if (open) TK.YELLOWC else null))
                     .addContent(TK.vs(2f))
                     .addContent(LayoutElementBuilders.Text.Builder().setText(lab).setMaxLines(1).setOverflow(LayoutElementBuilders.TEXT_OVERFLOW_ELLIPSIZE_END)
