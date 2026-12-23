@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -102,7 +103,9 @@ object Upd {
                 c.inputStream.use { i -> f.outputStream().use { o ->
                     val b = ByteArray(64 * 1024)
                     while (true) {
-                        val n = i.read(b); if (n < 0) break
+                        // a file completo ci si ferma (senza aspettare che il relay chiuda la connessione)
+                        if (tot > 0 && got >= tot) break
+                        val n = i.read(b, 0, if (tot > 0) minOf(b.size.toLong(), tot - got).toInt() else b.size); if (n < 0) break
                         o.write(b, 0, n); got += n
                         msg.value = if (tot > 0) "scarico… ${got * 100 / tot}%" else "scarico…"
                     }
@@ -111,12 +114,14 @@ object Upd {
                 f
             } catch (e: Exception) { msg.value = "download non riuscito, riprova"; null }
         }
-        busy.value = false
-        if (f != null) install(act, f)
+        if (f == null) { busy.value = false; return }
+        msg.value = "controllo il file…"
+        install(act, f)
     }
 
-    private fun install(act: Activity, f: File) {
+    private suspend fun install(act: Activity, f: File) {
         if (!act.packageManager.canRequestPackageInstalls()) {
+            busy.value = false
             pending = f
             msg.value = "consenti a Casa di installare app, poi torna qui"
             try { act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName))) }
@@ -125,23 +130,38 @@ object Upd {
         }
         pending = null
         msg.value = "installo…"
-        try {
-            val pi = act.packageManager.packageInstaller
-            val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
-            pi.openSession(id).use { s ->
-                s.openWrite("CasaWear.apk", 0, f.length()).use { o -> f.inputStream().use { it.copyTo(o) }; s.fsync(o) }
-                listen(act.applicationContext)
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                s.commit(PendingIntent.getBroadcast(act, id, Intent(DONE).setPackage(act.packageName), flags).intentSender)
-            }
-        } catch (e: Exception) { msg.value = "installazione non riuscita" }
+        busy.value = true
+        val ok = withContext(Dispatchers.IO) {
+            try {
+                val pi = act.packageManager.packageInstaller
+                // installazioni rimaste a meta' (un tentativo precedente bloccato): via, se no la nuova resta in coda
+                pi.mySessions.forEach { try { pi.abandonSession(it.sessionId) } catch (e: Exception) { } }
+                val sp = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                    setAppPackageName(act.packageName)
+                    // aggiornando se stessa non serve la conferma (dopo il primo aggiornamento fatto da qui)
+                    if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                val id = pi.createSession(sp)
+                pi.openSession(id).use { s ->
+                    s.openWrite("CasaWear.apk", 0, f.length()).use { o -> f.inputStream().use { it.copyTo(o) }; s.fsync(o) }
+                    listen(act.applicationContext)
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                    s.commit(PendingIntent.getBroadcast(act, id, Intent(DONE).setPackage(act.packageName), flags).intentSender)
+                }
+                true
+            } catch (e: Exception) { false }
+        }
+        if (!ok) { msg.value = "installazione non riuscita, riprova"; busy.value = false; return }
+        // se il sistema non risponde entro un minuto si sblocca tutto e si puo' riprovare
+        kotlinx.coroutines.delay(60_000)
+        if (busy.value) { busy.value = false; msg.value = "nessuna risposta dall'installazione: tocca per riprovare" }
     }
 
     /** Ritorno nell'app dopo il permesso: si installa il file gia' scaricato. */
     fun resume(act: Activity) {
         val f = pending ?: return
         if (!act.packageManager.canRequestPackageInstalls()) return
-        if (f.exists()) install(act, f) else pending = null
+        if (f.exists()) kotlinx.coroutines.MainScope().launch { install(act, f) } else pending = null
     }
 
     private const val DONE = "me.synology.davidevinavil.casa.wear.UPD_DONE"
@@ -153,13 +173,14 @@ object Upd {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        msg.value = "conferma l'aggiornamento"
                         val x: Intent? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                             else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_INTENT)
                         x?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(it) }
                     }
-                    PackageInstaller.STATUS_SUCCESS -> {}
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> msg.value = "aggiornamento annullato"
-                    else -> msg.value = "installazione non riuscita" + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: "")
+                    PackageInstaller.STATUS_SUCCESS -> { busy.value = false; msg.value = "aggiornata ✓" }
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> { busy.value = false; msg.value = "aggiornamento annullato" }
+                    else -> { busy.value = false; msg.value = "installazione non riuscita" + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: "") }
                 }
             }
         }
