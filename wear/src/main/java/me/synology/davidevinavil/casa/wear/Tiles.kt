@@ -281,11 +281,14 @@ class AcTile : TileService() {
             if (d != null) {
                 // ⏻: spento -> acceso nel modo scelto; acceso -> spento
                 val m = mode(p, d)
-                // ultimo modo sconosciuto: niente comando (il pulsante in quel caso apre l'elenco dei modi)
-                val nm = if (m == "off") p.getString("acl_" + d.id, null) else "off"
-                if (nm != null) {
-                    p.edit().putString("at_m_" + d.id, nm).putLong("at_t_" + d.id, System.currentTimeMillis()).apply()
-                    GateTile.bg.launch { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue(nm)); TK.after(ctx) }
+                if (m == "off") GateTile.bg.launch {
+                    // accensione nell'ultimo modo chiesto al condizionatore adesso; sconosciuto: niente comando
+                    val nm = Api.acOn(ctx, d.id)
+                    if (nm != null) p.edit().putString("at_m_" + d.id, nm).putLong("at_t_" + d.id, System.currentTimeMillis()).apply()
+                    TK.after(ctx)
+                } else {
+                    p.edit().putString("at_m_" + d.id, "off").putLong("at_t_" + d.id, System.currentTimeMillis()).apply()
+                    GateTile.bg.launch { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue("off")); TK.after(ctx) }
                 }
             }
         }

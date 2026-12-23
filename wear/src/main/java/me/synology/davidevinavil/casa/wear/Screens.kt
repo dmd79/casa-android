@@ -371,10 +371,10 @@ fun GroupScreen(k: String, nav: NavHostController) {
     val pend = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<String, Long>>() }
     fun power(d: Dev) {
         val m = pend[d.id]?.first ?: acModeOf(d)
-        // ultimo modo sconosciuto: si sceglie dall'elenco, mai un modo indovinato
-        val nm = if (m == "off") Api.prefs(ctx).getString("acl_" + d.id, null) ?: run { nav.navigate("acmode/" + d.id); return } else "off"
-        pend[d.id] = nm to System.currentTimeMillis()
         scope.launch {
+            // accensione: l'ultimo modo lo dice il condizionatore (letto adesso); sconosciuto -> elenco dei modi
+            val nm = if (m == "off") withContext(Dispatchers.IO) { Api.acLast(ctx, d.id, Api.ac(ctx, d.id)) } ?: run { nav.navigate("acmode/" + d.id); return@launch } else "off"
+            pend[d.id] = nm to System.currentTimeMillis()
             val e = withContext(Dispatchers.IO) { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue(nm)) }
             Haptic.result(ctx, e)
             if (e != null) pend.remove(d.id)
@@ -1190,8 +1190,8 @@ fun AcScreen(id: String, nav: NavHostController) {
     LaunchedEffect(pager.currentPage) { try { (if (pager.currentPage == 0) fr0 else fr1).requestFocus() } catch (e: Exception) { } }
     val off = a == null || a.mode == "off"
     // ultimo modo usato: se non si conosce non si accende mai "a caso", si sceglie dall'elenco dei modi
-    val lastKnown = p.getString("acl_$id", null)
-    val last = lastKnown ?: "cool"
+    val lastKnown = Api.acLast(ctx, id, a)
+    val last = lastKnown ?: "cool"   // solo per l'icona: senza ultimo modo noto il tocco apre l'elenco
     val col = if (off) Color(0xFF5A6266) else acColor(a!!.mode)
     val k = LocalConfiguration.current.screenWidthDp / 248f
     // niente ora in alto: arco aperto in basso, l'ora va li'
@@ -1333,7 +1333,8 @@ fun AcModeScreen(id: String, nav: NavHostController) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var cur by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { cur = withContext(Dispatchers.IO) { try { Api.ac(ctx, id)?.mode } catch (e: Exception) { null } } }
+    // spento: si segna l'ultimo modo usato (dal condizionatore), cosi' si vede da dove si riparte
+    LaunchedEffect(Unit) { cur = withContext(Dispatchers.IO) { try { Api.ac(ctx, id)?.let { a -> if (a.mode == "off") Api.acLast(ctx, id, a) else a.mode } } catch (e: Exception) { null } } }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
             run { ListHeader { Text("Modo") } }

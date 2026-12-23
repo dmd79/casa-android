@@ -34,6 +34,8 @@ data class Ac(
     val vs: String, val hs: String, val hasH: Boolean,
     /** timer di spegnimento: attivo, minuti rimasti, durata impostata (min) */
     val timer: Boolean = false, val left: Int = 0, val dur: Int = 60,
+    /** ultimo modo usato, salvato dal condizionatore (haier.yaml con "last"); null = firmware vecchio */
+    val last: String? = null,
 )
 
 /**
@@ -257,7 +259,8 @@ object Api {
         fun n(k: String) = if (j.has(k) && !j.isNull(k)) j.optDouble(k).takeIf { !it.isNaN() } else null
         Ac(j.optString("mode", "off"), n("target"), n("current"), j.optString("fan", "auto"),
             j.optString("vswing", "Center"), j.optString("hswing", "Center"), j.optBoolean("has_hswing", true),
-            j.optBoolean("timer"), j.optInt("timer_left"), j.optInt("timer_dur", 60))
+            j.optBoolean("timer"), j.optInt("timer_left"), j.optInt("timer_dur", 60),
+            j.optString("last").takeIf { it.isNotBlank() && it != "off" })
     } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
 
     /**
@@ -312,6 +315,20 @@ object Api {
 
     private val CLIMATE = "/climate/" + enc("Haier hOn Climate") + "/set"
     fun acSet(ctx: Context, dev: String, q: String) = post(ctx, "$CLIMATE?$q", dev)
+
+    /** Ultimo modo: quello salvato dal condizionatore, se no quello ricordato qui; null = sconosciuto. */
+    fun acLast(ctx: Context, dev: String, a: Ac?): String? =
+        (a?.last ?: prefs(ctx).getString("acl_$dev", null))?.also { prefs(ctx).edit().putString("acl_$dev", it).apply() }
+
+    /**
+     * Accensione nell'ultimo modo, chiesto al condizionatore subito prima.
+     * Ritorna il modo usato, oppure null se non si sa (nessun comando: si sceglie dall'elenco).
+     */
+    fun acOn(ctx: Context, dev: String): String? {
+        val m = acLast(ctx, dev, ac(ctx, dev)) ?: return null
+        acSet(ctx, dev, "mode=" + (AC_SET[m] ?: return null))
+        return m
+    }
 
     // ── telecamere (Frigate attraverso il relay) ──
 
