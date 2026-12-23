@@ -72,6 +72,13 @@ private val ICO_CANCELLO = listOf(IconPart("M2.8 21V5.6M21.2 21V5.6M1.8 21h20.4"
 private val ICO_CANCELLINO = listOf(IconPart("M5.5 21V7.5M18.5 21V7.5M3.5 21h17"), IconPart(dot(5.5f, 6f, 1.3f)), IconPart(dot(18.5f, 6f, 1.3f)),
     IconPart("M7 20.5V11.2Q12 7 17 11.2v9.3z"), IconPart("M10.3 9.6v10.9M13.7 9.6v10.9"))
 
+/** Disegno fisso (widget): aperto in giallo, chiuso in azzurro. */
+fun gateRes(azione: String, open: Boolean): Int = when (azione.lowercase()) {
+    "garage" -> if (open) R.drawable.gi_garage_o else R.drawable.gi_garage
+    "cancellino" -> if (open) R.drawable.gi_cancellino_o else R.drawable.gi_cancellino
+    else -> if (open) R.drawable.gi_cancello_o else R.drawable.gi_cancello
+}
+
 fun gateIcon(azione: String): List<IconPart> = when (azione.lowercase()) {
     "garage" -> ICO_GARAGE; "cancellino" -> ICO_CANCELLINO; else -> ICO_CANCELLO
 }
@@ -439,7 +446,8 @@ fun GateButton(modifier: Modifier, a: String, stato: String?, mark: String?, ch:
             Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 16.dp, start = 6.dp, end = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GateIcon(a, stato == "aperto", col, 42.dp)      // animata come nella pagina del gate
+            // animata come nella pagina del gate; il cancellino (senza stato) si apre per qualche secondo dopo il comando
+            GateIcon(a, stato == "aperto" || (stato == null && mark == "done"), col, 42.dp)
             Text(a.uppercase(), color = col, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp, maxLines = 1)
             Text(if (sub != null && mark == null && !off) "$sub · $line" else line, color = G_DIM, fontSize = 11.sp, letterSpacing = 1.sp, maxLines = 1)
         }

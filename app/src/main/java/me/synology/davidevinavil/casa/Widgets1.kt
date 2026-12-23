@@ -156,6 +156,8 @@ class GateOneWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.w_sub, msg ?: st)
             v.setTextColor(R.id.w_sub, if (open && msg == null) 0xFFE7C12C.toInt() else 0xFF8A9599.toInt())
             v.setTextViewText(R.id.w_name, az.replaceFirstChar { it.uppercase() })
+            // disegno dell'accesso: aperto (giallo) o chiuso (azzurro)
+            v.setImageViewResource(R.id.w_ic, gateRes(az, open))
             v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getBroadcast(ctx, id,
                 Intent(ctx, GateOneWidget::class.java).setAction(ACTION).putExtra("w", id),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))

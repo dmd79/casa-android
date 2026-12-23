@@ -225,6 +225,8 @@ class GateWidget : AppWidgetProvider() {
                 val open = states["${s.dev}|${s.azione}"] == "aperto"
                 v.setTextViewText(id, marks[n]?.let { "$it ${s.label}" } ?: if (open) "● ${s.label}\naperto" else s.label)
                 v.setTextColor(id, if (open && marks[n] == null) 0xFFE7C12C.toInt() else 0xFF2FC0FF.toInt())
+                // disegno dell'accesso sopra il nome: aperto (giallo) o chiuso (azzurro)
+                v.setTextViewCompoundDrawables(id, 0, gateRes(s.azione, open), 0, 0)
                 val pi = PendingIntent.getBroadcast(ctx, w * 10 + n,
                     Intent(ctx, GateWidget::class.java).setAction(ACTION).putExtra("w", w).putExtra("n", n),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
