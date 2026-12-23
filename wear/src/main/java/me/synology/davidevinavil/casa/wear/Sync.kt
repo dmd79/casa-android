@@ -18,6 +18,8 @@ class AuthListener : WearableListenerService() {
         if (e.path != "/casa/ping") return
         val ctx = applicationContext
         Api.prefs(ctx).edit().putLong("push_t", System.currentTimeMillis()).apply()   // per le impostazioni
+        // le pagine aperte rileggono subito il loro dispositivo
+        android.os.Handler(android.os.Looper.getMainLooper()).post { S.tick.value++ }
         GateTile.bg.launch {
             S.load(ctx, withGates = true)
             Rooms.load(ctx, S.devs.value)

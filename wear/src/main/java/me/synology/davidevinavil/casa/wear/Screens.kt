@@ -120,7 +120,15 @@ val VANE_H = listOf("Max Left" to "Max sx", "Left" to "Sinistra", "Center" to "C
 @Composable
 fun Poll(ms: Long, block: suspend () -> Unit) {
     val fg by S.fg
-    LaunchedEffect(fg) { while (fg) { block(); delay(ms) } }
+    val tick by S.tick
+    // riparte subito a ogni notifica push (tick) e quando l'app torna in primo piano;
+    // un errore di una lettura non ferma piu' il giro (prima il giro si fermava e lo stato restava vecchio)
+    LaunchedEffect(fg, tick) {
+        while (fg) {
+            try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+            delay(ms)
+        }
+    }
 }
 
 /** Corona: un passo ogni ~scatto (con vibrazione). */
@@ -183,7 +191,7 @@ fun Home(nav: NavHostController) {
     val updMsg by Upd.msg
     val updAvail by Upd.avail
     // solo con la home davanti (resta sotto le altre schermate)
-    Poll(15000) { if (nav.currentDestination?.route == "home") { S.load(ctx); Rooms.load(ctx, S.devs.value) } }
+    Poll(8000) { if (nav.currentDestination?.route == "home") { S.load(ctx); Rooms.load(ctx, S.devs.value) } }
     // esito del tocco su ciascun accesso ("invio…", "✓", errore)
     val gmsg = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     fun openGate(g: Gate) {
@@ -352,7 +360,7 @@ val THERMO_IC = ImageVector.Builder(defaultWidth = 14.dp, defaultHeight = 14.dp,
 fun GroupScreen(k: String, nav: NavHostController) {
     val ctx = LocalContext.current
     val devs by S.devs
-    Poll(15000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
+    Poll(8000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
     val l = devs.orEmpty().filter { it.ok && when (k) { "t" -> it.type == "thermostat"; "a" -> it.type == "ac"; else -> it.type == "thermostat" || it.type == "sensor" } }
         .let { x -> if (k == "s") x.sortedBy { if (it.type == "thermostat") 0 else 1 } else x }
         // clima nell'ordine scelto, senza i nascosti
@@ -1416,7 +1424,7 @@ fun GatesScreen(nav: NavHostController) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val gates by S.gates
-    Poll(15000) { if (nav.currentDestination?.route == "gates" || nav.currentDestination?.route == "open") S.load(ctx) }
+    Poll(6000) { if (nav.currentDestination?.route == "gates" || nav.currentDestination?.route == "open") S.load(ctx) }
     // esito del tocco su ciascun accesso ("invio…", "✓", errore)
     val gmsg = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     fun openGate(g: Gate) {

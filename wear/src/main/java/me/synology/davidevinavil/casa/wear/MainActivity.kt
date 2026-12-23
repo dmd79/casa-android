@@ -27,6 +27,8 @@ object S {
     val login = mutableStateOf(true)
     /** app in primo piano: solo allora si rileggono i valori */
     val fg = mutableStateOf(false)
+    /** cresce a ogni notifica push: le pagine aperte rileggono subito */
+    val tick = mutableStateOf(0)
 
     /** Rilegge dispositivi e (se richiesto) Accessi e riquadro. */
     suspend fun load(ctx: Context, withGates: Boolean = true) = withContext(Dispatchers.IO) {
