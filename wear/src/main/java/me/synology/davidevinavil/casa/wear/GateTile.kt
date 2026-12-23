@@ -52,39 +52,41 @@ class GateTile : TileService() {
         // stesso ordine dell'elenco dell'app (⚙ → Elementi dell'elenco)
         val all = S.parseGates(p.getString("gates", null)).let { gs ->
             HomeList.sort(ctx, gs.map { "g:" + it.key }).mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } } }
-        val pages = (all.size + 2) / 3
+        val pages = (all.size + 5) / 6
         var page = p.getInt("gt_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }
         if (System.currentTimeMillis() - p.getLong("gates_t", 0) > 20000 && Api.hasLogin(ctx)) bg.launch { S.load(ctx) }
-        return TK.fut(TK.tile(layout(ctx, all.drop(page * 3).take(3), pages, page), fresh = 10 * 60 * 1000L))
+        return TK.fut(TK.tile(layout(ctx, all.drop(page * 6).take(6), pages, page), fresh = 10 * 60 * 1000L))
     }
 
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> = TK.fut(TK.res())
 
-    /** Righe come Clima e Sensori: disegno dell'accesso (aperto giallo, chiuso azzurro), nome, stato o esito del comando. */
+    /** Pallini come nel riquadro Casa (fino a 6 per pagina): disegno aperto giallo / chiuso azzurro, sotto il nome o l'esito. */
     private fun layout(ctx: Context, l: List<Gate>, pages: Int, page: Int): LayoutElementBuilders.LayoutElement {
         if (!Api.hasLogin(ctx)) return TK.txt("Apri Casa sul telefono", 12f, TK.WHITE)
         if (l.isEmpty()) return TK.txt("nessun accesso", 12f, TK.WHITE)
         val c = LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         c.addContent(LayoutElementBuilders.Box.Builder().setModifiers(ModifiersBuilders.Modifiers.Builder().apply { if (pages > 1) setClickable(TK.load("n")) }.build())
             .addContent(TK.txt("Accessi" + if (pages > 1) "  ${page + 1}/$pages" else "", 13f, TK.GREYC)).build())
-        l.forEach { g ->
+        l.chunked(3).forEach { rowL ->
             c.addContent(TK.vs(6f))
-            val open = CasaTile.gateOpen(ctx, g)
-            val col = if (open) TK.YELLOWC else TK.CYANC
-            val m = cmd(ctx, g.key)
-            val sub = m ?: if (!g.online) "non in linea" else g.stato ?: "impulso"
-            val subCol = when { m == "✓" -> TK.GREENC; m != null && m != "invio…" -> TK.ORANGEC; open -> TK.YELLOWC; else -> TK.GREYC }
-            val info = LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
-                .addContent(TK.txt(g.label, 14f, TK.WHITE)).addContent(TK.txt(sub, 11f, subCol)).build()
-            val row = LayoutElementBuilders.Row.Builder().setWidth(expand()).setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                .addContent(TK.hs(16f)).addContent(TK.img(CasaTile.gateImg(g.azione, open), 24f, col)).addContent(TK.hs(10f)).addContent(info)
-            c.addContent(LayoutElementBuilders.Box.Builder().setWidth(dp(172f)).setHeight(dp(44f))
-                .setModifiers(TK.bg(TK.BG, 22f, TK.load("go:" + g.key)))
-                .addContent(row.build()).build())
+            val r = LayoutElementBuilders.Row.Builder().setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
+            rowL.forEachIndexed { i, g ->
+                if (i > 0) r.addContent(TK.hs(4f))
+                val open = CasaTile.gateOpen(ctx, g)
+                val m = cmd(ctx, g.key)
+                val lab = m ?: g.label
+                val labCol = when { m == "✓" -> TK.GREENC; m != null && m != "invio…" -> TK.ORANGEC; open -> TK.YELLOWC; !g.online -> TK.DIM; else -> TK.GREYC }
+                r.addContent(LayoutElementBuilders.Column.Builder().setWidth(dp(56f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                    .addContent(TK.round(52f, TK.BG, TK.load("go:" + g.key), TK.img(CasaTile.gateImg(g.azione, open), 28f, if (open) TK.YELLOWC else TK.CYANC),
+                        border = if (open) TK.YELLOWC else null))
+                    .addContent(TK.vs(2f))
+                    .addContent(LayoutElementBuilders.Text.Builder().setText(lab).setMaxLines(1).setOverflow(LayoutElementBuilders.TEXT_OVERFLOW_ELLIPSIZE_END)
+                        .setFontStyle(LayoutElementBuilders.FontStyle.Builder().setSize(psp(9f)).setColor(argb(labCol)).build()).build())
+                    .build())
+            }
+            c.addContent(r.build())
         }
-        // spazio delle righe mancanti: il titolo resta in alto come nella prima pagina
-        if (pages > 1) repeat(3 - l.size) { c.addContent(TK.vs(50f)) }
         return c.build()
     }
 
