@@ -205,7 +205,8 @@ fun Home(nav: NavHostController) {
     val cams by Cams.list
     LaunchedEffect(Unit) { Cams.load(ctx) }
     Scaffold(timeText = { TimeText() }) {
-        CenterScroll(gap = 4) {
+        // in fondo spazio in piu': scorrendo, Impostazioni arriva intera al centro dello schermo
+        CenterScroll(gap = 4, bottom = 70, more = true) {
             if (!login) {
                 run { Text("Apri Casa sul telefono per entrare", textAlign = TextAlign.Center, color = GREY, fontSize = 13.sp) }
                 run { Chip(onClick = { scope.launch { AuthSync.ask(ctx); delay(2500); S.load(ctx) } }, label = { Text("Riprova") }, colors = chipCol) }
@@ -326,9 +327,12 @@ fun Home(nav: NavHostController) {
                 }
             }
             run {
-                Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), colors = ChipDefaults.chipColors(backgroundColor = BG2),
-                    icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
-                    label = { Text("Impostazioni") })
+                // pulsante piu' piccolo: dentro il cerchio anche in basso
+                Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(18.dp)).background(BG2).clickable { nav.navigate("settings") }
+                    .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.ic_settings), null, Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
+                    Text("Impostazioni", Modifier.padding(start = 8.dp), fontSize = 13.sp)
+                }
             }
         }
     }
@@ -503,7 +507,7 @@ fun SensScreen(id: String) {
  * elemento: la schermata si apriva spostata in basso.
  */
 @Composable
-fun CenterScroll(gap: Int = 5, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val sc = rememberScrollState()
     val scope = rememberCoroutineScope()
     val fr = remember { FocusRequester() }
@@ -512,9 +516,16 @@ fun CenterScroll(gap: Int = 5, content: @Composable androidx.compose.foundation.
         val h = maxHeight
         // elementi in cima, subito sotto l'ora (non centrati in verticale)
         Column(Modifier.fillMaxWidth().crown(fr) { scope.launch { sc.animateScrollBy(it * 60f) } }.verticalScroll(sc)
-            .heightIn(min = h).padding(top = 30.dp, bottom = 36.dp, start = 10.dp, end = 10.dp),
+            .heightIn(min = h).padding(top = 30.dp, bottom = bottom.dp, start = 10.dp, end = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(gap.dp, Alignment.Top), content = content)
+        // freccina in basso: sotto c'e' altro (sparisce quando si e' scesi)
+        if (more && sc.value < sc.maxValue - 4) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = 22.dp, height = 12.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(size.width * .15f, size.height * .25f); lineTo(size.width * .5f, size.height * .8f); lineTo(size.width * .85f, size.height * .25f) }
+                drawPath(p, GREY, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+        }
     }
 }
 

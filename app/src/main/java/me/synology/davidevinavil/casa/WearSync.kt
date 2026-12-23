@@ -94,17 +94,18 @@ object CamStream {
     }
 
     private fun frame(cam: String): ByteArray? {
-        val c = (java.net.URL(Relay.api() + "/frigate/api/" + java.net.URLEncoder.encode(cam, "UTF-8").replace("+", "%20") + "/latest.jpg?height=480").openConnection() as java.net.HttpURLConnection).apply {
+        val c = (java.net.URL(Relay.api() + "/frigate/api/" + java.net.URLEncoder.encode(cam, "UTF-8").replace("+", "%20") + "/latest.jpg?height=720").openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 4000; readTimeout = 6000; useCaches = false
             ck?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
         }
         val raw = if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else { c.errorStream?.use { it.readBytes() }; null }
         raw ?: return null
         val src = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
-        val w = 300; val h = (src.height * w / src.width.toFloat()).toInt().coerceAtLeast(1)
+        // larga come lo schermo dell'orologio (Pixel Watch 3 45 mm: 456 pixel)
+        val w = 456; val h = (src.height * w / src.width.toFloat()).toInt().coerceAtLeast(1)
         val small = android.graphics.Bitmap.createScaledBitmap(src, w, h, true)
         val out = java.io.ByteArrayOutputStream()
-        small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out)
+        small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
         if (small !== src) small.recycle(); src.recycle()
         return out.toByteArray()
     }

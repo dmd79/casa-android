@@ -145,7 +145,7 @@ fun CamLiveScreen(start: String) {
                 // telefono collegato: un "ci sono" ogni 3 s; se le immagini non arrivano, si legge dal relay
                 if (node != null && k++ % 6 == 0) try { mc.sendMessage(node, "/casa/cam/keep", ByteArray(0)).await() } catch (e: Exception) { }
                 if (System.currentTimeMillis() - last > 3000) {
-                    withContext(Dispatchers.IO) { Api.snap(ctx, cam, 240) }?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.let { got(it) } }
+                    withContext(Dispatchers.IO) { Api.snap(ctx, cam, 360) }?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.let { got(it) } }
                     delay(400)
                 } else delay(500)
             }
