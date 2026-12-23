@@ -18,9 +18,12 @@ class AuthListener : WearableListenerService() {
         if (e.path != "/casa/ping") return
         val ctx = applicationContext
         Api.prefs(ctx).edit().putLong("push_t", System.currentTimeMillis()).apply()   // per le impostazioni
+        // (relay 2.7.5) lo stato nuovo e' dentro l'avviso: si mostra subito, senza richiederlo al relay
+        val applied = try { Live.apply(ctx, String(e.data)) } catch (x: Exception) { false }
         // le pagine aperte rileggono subito il loro dispositivo
         android.os.Handler(android.os.Looper.getMainLooper()).post { S.tick.value++ }
         GateTile.bg.launch {
+            if (applied) { Comp.refresh(ctx); TK.refreshAll(ctx); GateTile.refresh(ctx); return@launch }
             S.load(ctx, withGates = true)
             Rooms.load(ctx, S.devs.value)
             Comp.refresh(ctx)
@@ -69,4 +72,40 @@ object AuthSync {
         nodes.forEach { Wearable.getMessageClient(ctx).sendMessage(it.id, "/casa/need", null).await() }
         nodes.isNotEmpty()
     } catch (e: Exception) { false }
+}
+
+/** Stato arrivato con la notifica push: aggiorna subito elenco e accessi in memoria (riquadri compresi). */
+object Live {
+    fun apply(ctx: android.content.Context, raw: String): Boolean {
+        if (raw.isBlank()) return false
+        val o = org.json.JSONObject(raw)
+        val d = o.optString("d").ifBlank { return false }
+        val sumRaw = o.optString("s").ifBlank { return false }
+        val s = org.json.JSONObject(sumRaw)
+        val p = Api.prefs(ctx)
+        // elenco: il riassunto di quel dispositivo sostituisce il vecchio
+        val list = org.json.JSONArray(p.getString("list", "[]"))
+        var found = false
+        for (i in 0 until list.length()) {
+            val x = list.optJSONObject(i) ?: continue
+            if (x.optString("id") == d) { x.put("sum", s); x.put("online", true); found = true }
+        }
+        if (!found) return false
+        val raw2 = list.toString()
+        p.edit().putString("list", raw2).apply()
+        val devs = Api.parseList(raw2)
+        // accessi: stati per pulsante
+        val gRaw = o.optString("g")
+        val gates = if (gRaw.isNotBlank()) {
+            val st = org.json.JSONObject(gRaw)
+            val old = S.parseGates(p.getString("gates", null))
+            val nl = old.map { g -> if (g.dev == d && st.has(g.azione)) g.copy(stato = st.optString(g.azione), online = true) else g }
+            GateTile.store(ctx, nl); nl
+        } else null
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            S.devs.value = devs
+            if (gates != null) S.gates.value = gates
+        }
+        return true
+    }
 }
