@@ -327,8 +327,8 @@ fun Home(nav: NavHostController) {
                 }
             }
             run {
-                // pulsante piu' piccolo: dentro il cerchio anche in basso
-                Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(18.dp)).background(BG2).clickable { nav.navigate("settings") }
+                // pulsante piu' piccolo, fuori dallo schermo all'apertura: si vede solo scorrendo (la freccina lo dice)
+                Row(Modifier.padding(top = (52 * k).dp).clip(RoundedCornerShape(18.dp)).background(BG2).clickable { nav.navigate("settings") }
                     .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.ic_settings), null, Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
                     Text("Impostazioni", Modifier.padding(start = 8.dp), fontSize = 13.sp)
