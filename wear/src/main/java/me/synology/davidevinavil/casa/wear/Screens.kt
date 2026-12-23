@@ -510,7 +510,7 @@ fun SettingsScreen(nav: NavHostController) {
             // tre riquadri Casa, ognuno con i suoi elementi
             for (n in 1..3) run {
                 Chip(onClick = { nav.navigate("tilepick/$n") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
-                    label = { Text(if (n == 1) "Riquadro Casa" else "Riquadro Casa $n") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
+                    label = { Text("Riquadro Casa $n") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
             }
             run {
                 val v = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" }
@@ -530,7 +530,7 @@ fun TilePickScreen(slot: Int = 1) {
     var sel by remember { mutableStateOf(CasaTile.chosen(ctx, all, slot).map { it.key }) }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
-            Text((if (slot == 1) "Riquadro Casa" else "Riquadro Casa $slot") + " · ${sel.size}/6", color = GREY, fontSize = 13.sp)
+            Text("Riquadro Casa $slot · ${sel.size}/6", color = GREY, fontSize = 13.sp)
             all.forEach { h ->
                 val n = sel.indexOf(h.key) + 1
                 val on = n > 0

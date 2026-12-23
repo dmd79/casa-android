@@ -46,6 +46,8 @@ class GateTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
+        // tocco su un pulsante: il comando parte da qui, senza aprire altre pagine
+        req.currentState.lastClickableId.takeIf { it.startsWith("go:") }?.let { fire(ctx, it.substring(3)) }
         if (System.currentTimeMillis() - p.getLong("gates_t", 0) > 20000 && Api.hasLogin(ctx)) bg.launch { S.load(ctx) }
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion("1")
@@ -87,14 +89,13 @@ class GateTile : TileService() {
 
     private fun key(ctx: Context, g: Gate): LayoutElementBuilders.LayoutElement {
         val open = g.stato == "aperto"
-        val launch = ActionBuilders.LaunchAction.Builder().setAndroidActivity(
-            ActionBuilders.AndroidActivity.Builder().setPackageName(ctx.packageName).setClassName(TapActivity::class.java.name)
-                .addKeyToExtraMapping("k", ActionBuilders.AndroidStringExtra.Builder().setValue(g.key).build()).build()).build()
+        // il tocco ridisegna il riquadro con id "go:<accesso>": il comando parte in onTileRequest
+        val launch = ActionBuilders.LoadAction.Builder().build()
         val mods = ModifiersBuilders.Modifiers.Builder()
             .setBackground(ModifiersBuilders.Background.Builder()
                 .setColor(argb(if (open) 0xFFFFC93C.toInt() else 0xFF1C2226.toInt()))
                 .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(24f)).build()).build())
-            .setClickable(ModifiersBuilders.Clickable.Builder().setId(g.key).setOnClick(launch).build())
+            .setClickable(ModifiersBuilders.Clickable.Builder().setId("go:" + g.key).setOnClick(launch).build())
             .build()
         val fg = if (open) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
         val sub = if (open) 0xFF111111.toInt() else if (!g.online) 0xFF6B7479.toInt() else 0xFF8A9599.toInt()
@@ -102,7 +103,7 @@ class GateTile : TileService() {
             .addContent(LayoutElementBuilders.Column.Builder()
                 .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
                 .addContent(txt(g.label, 14f, fg))
-                .addContent(txt(if (!g.online) "non in linea" else g.stato ?: "", 10f, sub))
+                .addContent(txt(cmd(ctx, g.key) ?: if (!g.online) "non in linea" else g.stato ?: "", 10f, sub))
                 .build())
             .build()
     }
@@ -119,6 +120,33 @@ class GateTile : TileService() {
             val changed = p.getString("gates", null) != j
             p.edit().putString("gates", j).putLong("gates_t", System.currentTimeMillis()).apply()
             if (changed) { refresh(ctx); Comp.refresh(ctx); TK.refreshAll(ctx) }
+        }
+
+        /** Esito dell'ultimo comando dato da un riquadro ("invio…", "✓", "non riuscito"), per pochi secondi. */
+        fun cmd(ctx: Context, key: String): String? {
+            val p = Api.prefs(ctx)
+            return p.getString("cm_$key", null)?.takeIf { System.currentTimeMillis() - p.getLong("cm_t_$key", 0) < 30_000 }
+        }
+
+        private fun redraw(ctx: Context) { refresh(ctx); TK.refreshAll(ctx) }
+
+        /** Comando da un riquadro (Accessi o Casa): parte subito, l'esito si vede nel riquadro stesso. */
+        fun fire(ctx: Context, key: String) {
+            val p = Api.prefs(ctx)
+            val now = System.currentTimeMillis()
+            if (now - p.getLong("cm_t_$key", 0) < 1500) return   // stesso tocco arrivato due volte
+            val g = S.parseGates(p.getString("gates", null)).firstOrNull { it.key == key } ?: return
+            p.edit().putString("cm_$key", "invio…").putLong("cm_t_$key", now).apply()
+            bg.launch {
+                val e = Api.open(ctx, g)
+                Haptic.result(ctx, e)
+                p.edit().putString("cm_$key", if (e == null) "✓" else "non riuscito").putLong("cm_t_$key", System.currentTimeMillis()).apply()
+                redraw(ctx)
+                follow(ctx)
+                delay(if (e == null) 2500 else 4000)
+                p.edit().remove("cm_$key").apply()
+                redraw(ctx)
+            }
         }
 
         private var follow: Job? = null

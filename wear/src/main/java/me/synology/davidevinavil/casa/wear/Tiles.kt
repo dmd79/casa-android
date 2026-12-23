@@ -401,6 +401,8 @@ open class CasaTile : TileService() {
 
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
+        // tocco su un accesso: il comando parte subito da qui
+        req.currentState.lastClickableId.takeIf { it.startsWith("go:") }?.let { GateTile.fire(ctx, it.substring(3)) }
         TK.freshen(ctx)
         return TK.fut(TK.tile(layout(ctx)))
     }
@@ -413,7 +415,7 @@ open class CasaTile : TileService() {
         val l = chosen(ctx, homeItems(gates, devs), slot)
         if (l.isEmpty()) return TK.txt("⚙ → Riquadro Casa $slot", 12f, TK.WHITE)
         val c = L.Column.Builder().setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
-        c.addContent(TK.txt(if (slot == 1) "Casa" else "Casa $slot", 13f, TK.GREYC))
+        c.addContent(TK.txt("Casa $slot", 13f, TK.GREYC))
         l.chunked(3).forEach { row ->
             c.addContent(TK.vs(6f))
             val r = L.Row.Builder().setVerticalAlignment(L.VERTICAL_ALIGN_TOP)
@@ -423,7 +425,7 @@ open class CasaTile : TileService() {
                 r.addContent(L.Column.Builder().setWidth(dp(56f)).setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
                     .addContent(icon(ctx, h, gates, devs))
                     .addContent(TK.vs(2f))
-                    .addContent(L.Text.Builder().setText(h.label).setMaxLines(1).setOverflow(L.TEXT_OVERFLOW_ELLIPSIZE_END)
+                    .addContent(L.Text.Builder().setText((if (h.key.startsWith("g:")) GateTile.cmd(ctx, h.key.substring(2)) else null) ?: h.label).setMaxLines(1).setOverflow(L.TEXT_OVERFLOW_ELLIPSIZE_END)
                         .setFontStyle(L.FontStyle.Builder().setSize(sp(9f)).setColor(argb(TK.GREYC)).build()).build())
                     .build())
             }
@@ -444,7 +446,8 @@ open class CasaTile : TileService() {
             'g' -> {
                 val g = gates.firstOrNull { it.key == id }
                 val open = g?.stato == "aperto"
-                TK.round(52f, if (open) 0xFFFFC93C.toInt() else TK.BG, click, TK.img(gateImg(g?.azione ?: ""), 28f, if (open) TK.DARK else TK.WHITE))
+                // tocco = comando subito, nel riquadro (sotto il cerchio "invio…" e poi l'esito)
+                TK.round(52f, if (open) 0xFFFFC93C.toInt() else TK.BG, TK.load("go:$id"), TK.img(gateImg(g?.azione ?: ""), 28f, if (open) TK.DARK else TK.WHITE))
             }
             't' -> {
                 // fiamma colorata se la caldaia e' accesa, grigia se spenta
