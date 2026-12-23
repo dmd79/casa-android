@@ -274,16 +274,15 @@ fun Home(nav: NavHostController) {
                     }
                 }
             }
-            // gruppi e ⚙ su righe da 2, 3, 2, 3… (forma tonda dello schermo)
-            val groups = HomeList.sort(ctx, gm.keys.toList()).filter { it !in hide }.mapNotNull { gm[it] } + listOf<@Composable () -> Unit>({
+            // due righe da tre: sopra Accessi, Telecamere e ⚙; sotto Termostato, Clima e Sensori
+            val gear: @Composable () -> Unit = {
                 Cell("Impostazioni", { nav.navigate("settings") }) {
                     Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
                 }
-            })
-            var i = 0; var r = 0
-            while (i < groups.size) {
-                val n = if (r++ % 2 == 0) 2 else 3
-                val row = groups.subList(i, minOf(i + n, groups.size)); i += n
+            }
+            val top = listOf("g", "c").filter { it !in hide }.mapNotNull { gm[it] } + listOf(gear)
+            val bottom = listOf("t", "a", "s").filter { it !in hide }.mapNotNull { gm[it] }
+            listOf(top, bottom).filter { it.isNotEmpty() }.forEach { row ->
                 run { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it() } } }
             }
         }
