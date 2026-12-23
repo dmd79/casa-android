@@ -94,7 +94,7 @@ object CamStream {
     }
 
     private fun frame(cam: String): ByteArray? {
-        val c = (java.net.URL(Relay.api() + "/frigate/api/" + Dev.enc(cam) + "/latest.jpg?height=480").openConnection() as java.net.HttpURLConnection).apply {
+        val c = (java.net.URL(Relay.api() + "/frigate/api/" + java.net.URLEncoder.encode(cam, "UTF-8").replace("+", "%20") + "/latest.jpg?height=480").openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 4000; readTimeout = 6000; useCaches = false
             ck?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
         }
