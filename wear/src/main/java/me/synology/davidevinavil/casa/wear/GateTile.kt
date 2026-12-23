@@ -43,6 +43,8 @@ import kotlinx.coroutines.withContext
  * Valori dall'ultima lettura salvata; se vecchia si rilegge e si ridisegna.
  */
 class GateTile : TileService() {
+    override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
+
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
@@ -56,7 +58,7 @@ class GateTile : TileService() {
         var page = p.getInt("gt_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }
         if (System.currentTimeMillis() - p.getLong("gates_t", 0) > 20000 && Api.hasLogin(ctx)) bg.launch { S.load(ctx) }
-        return TK.fut(TK.tile(layout(ctx, all.drop(page * 9).take(9), pages, page), fresh = 10 * 60 * 1000L))
+        return TK.fut(TK.tile(layout(ctx, all.drop(page * 9).take(9), pages, page), fresh = 60 * 1000L))
     }
 
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> = TK.fut(TK.res())

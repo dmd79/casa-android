@@ -93,7 +93,7 @@ object TK {
     fun img(res: String, size: Float, tint: Int? = null) = L.Image.Builder().setResourceId(res).setWidth(dp(size)).setHeight(dp(size))
         .apply { if (tint != null) setColorFilter(L.ColorFilter.Builder().setTint(argb(tint)).build()) }.build()
 
-    fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L, ver: String = "5"): TileBuilders.Tile = TileBuilders.Tile.Builder()
+    fun tile(content: L.LayoutElement, fresh: Long = 60 * 1000L, ver: String = "5"): TileBuilders.Tile = TileBuilders.Tile.Builder()
         .setResourcesVersion(ver).setFreshnessIntervalMillis(fresh)
         .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(
             L.Box.Builder().setWidth(expand()).setHeight(expand()).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
@@ -122,6 +122,22 @@ object TK {
     fun f0(v: Double?) = if (v == null) "—" else "%.0f".format(Locale.ITALY, v)
 
     /** Lista da rileggere: in sottofondo, poi si ridisegnano tutti i riquadri. */
+    /**
+     * Riquadro appena mostrato (scorrendo fino a lui): rilettura subito e
+     * ridisegno, senza aspettare l'intervallo. Prima mostrava i dati in
+     * memoria e si aggiornava solo piu' tardi.
+     */
+    fun enter(ctx: Context, cls: Class<out TileService>) {
+        val p = Api.prefs(ctx)
+        if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("enter_t", 0) < 3000) return
+        p.edit().putLong("enter_t", System.currentTimeMillis()).apply()
+        GateTile.bg.launch {
+            S.load(ctx, withGates = true)
+            p.edit().putLong("list_t", System.currentTimeMillis()).apply()
+            try { TileService.getUpdater(ctx).requestUpdate(cls) } catch (e: Exception) { }
+        }
+    }
+
     fun freshen(ctx: Context) {
         val p = Api.prefs(ctx)
         if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("list_t", 0) < 30000) return
@@ -159,6 +175,8 @@ object TK {
 // ── Termostato ────────────────────────────────────────────
 
 class ThermoTile : TileService() {
+    override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
+
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
@@ -246,6 +264,8 @@ class ThermoTile : TileService() {
 // ── Clima ─────────────────────────────────────────────────
 
 class AcTile : TileService() {
+    override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
+
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
@@ -316,6 +336,8 @@ class AcTile : TileService() {
 // ── Sensori ───────────────────────────────────────────────
 
 class SensTile : TileService() {
+    override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
+
     // grafico piccolo: 64x28 dp, disegnato come immagine (i riquadri non hanno un canvas)
     private val GW = 64f; private val GH = 28f
 
@@ -429,6 +451,8 @@ class CasaTile2 : CasaTile() { override val slot = 2 }
 class CasaTile3 : CasaTile() { override val slot = 3 }
 
 open class CasaTile : TileService() {
+    override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
+
     open val slot = 1
 
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
@@ -536,6 +560,8 @@ open class CasaTile : TileService() {
 
 // ── Telecamera: ultima immagine di una telecamera (tocco sul nome = la prossima, sull'immagine = dal vivo) ──
 class CamTile : TileService() {
+    override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
+
     private val IW = 180f; private val IH = 112f
 
     private fun file(ctx: Context) = java.io.File(ctx.cacheDir, "camtile.jpg")
