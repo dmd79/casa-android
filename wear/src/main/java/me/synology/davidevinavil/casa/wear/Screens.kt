@@ -285,7 +285,7 @@ fun Home(nav: NavHostController) {
                 }
             } }
             val gOrd = HomeList.sort(ctx, gs.map { "g:" + it.key }).mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } }
-            val row1: List<@Composable () -> Unit> = if ("g" in hide) emptyList() else
+            val row1: List<@Composable () -> Unit> =
                 (if (gOrd.size <= 3) gOrd else gOrd.take(2)).map { g -> @Composable {
                     val m = gmsg[g.key]
                     val open = g.stato == "aperto" || (g.stato == null && m == "✓")
@@ -295,8 +295,10 @@ fun Home(nav: NavHostController) {
                         GateIcon(g.azione, open, if (open) YELLOW else CYAN, 28.dp)
                     }
                 } } + (if (gOrd.size > 3) listOf(allCell("Accessi", gOrd.size - 2, "gates")) else emptyList())
-            val row2: List<@Composable () -> Unit> = if ("a" in hide) emptyList() else
-                (if (ac.size <= 3) ac else ac.take(2)).map { d -> @Composable {
+            // clima nell'ordine scelto, senza i nascosti
+            val acs = HomeList.sort(ctx, ac.map { "a:" + it.id }).filter { it !in hide }.mapNotNull { k -> ac.firstOrNull { "a:" + it.id == k } }
+            val row2: List<@Composable () -> Unit> =
+                (if (acs.size <= 3) acs else acs.take(2)).map { d -> @Composable {
                     val m = acModeOf(d)
                     val on = m != "off"
                     Cell(d.name, { nav.navigate("ac/" + d.id) }, border = if (on) acColor(m) else null) {
@@ -306,7 +308,7 @@ fun Home(nav: NavHostController) {
                             Text(f1(Rooms.v[d.id] ?: d.cur) + "°", fontSize = 11.sp, color = if (on) Color.White else Color(0xFFAAAAAA))
                         }
                     }
-                } } + (if (ac.size > 3) listOf(allCell("Clima", ac.size - 2, "group/a")) else emptyList())
+                } } + (if (acs.size > 3) listOf(allCell("Clima", acs.size - 2, "group/a")) else emptyList())
             // ⚙: un pallino come gli altri (nella terza riga se c'e' posto, se no sotto: si scorre)
             val gear: @Composable () -> Unit = {
                 Cell("Impostazioni", { nav.navigate("settings") }) {
@@ -315,13 +317,18 @@ fun Home(nav: NavHostController) {
             }
             // tutto in una pagina, senza scorrere: 3 / 4 / 3 (la riga in mezzo e' la piu' larga dello schermo)
             //  1) accessi   2) clima + termostato   3) sensori, telecamere, impostazioni
-            val row2b = row2 + listOf("t").filter { it !in hide }.mapNotNull { gm[it] }
-            val row3 = listOf("s", "c").filter { it !in hide }.mapNotNull { gm[it] } + gear
+            // terza fila: Termostato, Sensori, Telecamere nell'ordine scelto; poi, scorrendo, Impostazioni
+            val row3 = HomeList.sort(ctx, listOf("t", "s", "c")).filter { it !in hide }.mapNotNull { gm[it] }
             val k = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 248f
-            androidx.compose.runtime.CompositionLocalProvider(LocalCell provides (42 * k).dp) {
-                listOf(row1, row2b, row3).filter { it.isNotEmpty() }.forEach { row ->
-                    run { Row(horizontalArrangement = Arrangement.spacedBy((if (row.size > 3) 2 else 6).dp)) { row.forEach { it() } } }
+            androidx.compose.runtime.CompositionLocalProvider(LocalCell provides (44 * k).dp) {
+                listOf(row1, row2, row3).filter { it.isNotEmpty() }.forEach { row ->
+                    run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
                 }
+            }
+            run {
+                Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), colors = ChipDefaults.chipColors(backgroundColor = BG2),
+                    icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
+                    label = { Text("Impostazioni") })
             }
         }
     }
@@ -344,6 +351,8 @@ fun GroupScreen(k: String, nav: NavHostController) {
     Poll(15000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
     val l = devs.orEmpty().filter { it.ok && when (k) { "t" -> it.type == "thermostat"; "a" -> it.type == "ac"; else -> it.type == "thermostat" || it.type == "sensor" } }
         .let { x -> if (k == "s") x.sortedBy { if (it.type == "thermostat") 0 else 1 } else x }
+        // clima nell'ordine scelto, senza i nascosti
+        .let { x -> if (k == "a") HomeList.sort(ctx, x.map { "a:" + it.id }).filter { it !in HomeList.hidden(ctx) }.mapNotNull { kk -> x.firstOrNull { "a:" + it.id == kk } } else x }
         .let { x -> if (k == "s") x else x.take(9) }   // termostati e clima: al massimo 9
     val scope = rememberCoroutineScope()
     // clima: modo appena comandato con ⏻ (si mostra subito, finche' il clima non lo conferma)
@@ -1326,31 +1335,28 @@ fun HomeListScreen() {
     val gates by S.gates
     val devs by S.devs
     val l = devs.orEmpty().filter { it.ok }
+    // tre sezioni, come le tre file della pagina principale: accessi ("g:"), clima ("a:"), altri ("t", "s", "c")
     val names = LinkedHashMap<String, String>()
     gates.forEach { names["g:" + it.key] = it.label }
-    if (gates.isNotEmpty()) names["g"] = "Accessi (gruppo)"
-    if (l.any { it.type == "thermostat" }) names["t"] = "Termostato"
-    if (l.any { it.type == "ac" }) names["a"] = "Clima"
+    l.filter { it.type == "ac" }.forEach { names["a:" + it.id] = it.name }
+    if (l.any { it.type == "thermostat" }) names["t"] = if (l.count { it.type == "thermostat" } == 1) "Termostato" else "Termostati"
     if (l.any { it.type == "thermostat" || it.type == "sensor" }) names["s"] = "Sensori"
     if (Cams.list.value.isNotEmpty()) names["c"] = "Telecamere"
-    val gk = names.keys.filter { it.startsWith("g:") }
-    val ok = names.keys.filter { !it.startsWith("g:") }
-    var ord by remember { mutableStateOf(HomeList.sort(ctx, gk) + HomeList.sort(ctx, ok)) }
+    fun sec(k: String) = if (k.length > 2 && k[1] == ':') k.substring(0, 1) else "x"
+    var ord by remember { mutableStateOf(listOf("g", "a", "x").flatMap { sc -> HomeList.sort(ctx, names.keys.filter { sec(it) == sc }) }) }
     var hide by remember { mutableStateOf(HomeList.hidden(ctx)) }
     fun save() = HomeList.save(ctx, ord, hide)
     fun move(k: String, d: Int) {
-        val grp = ord.filter { it.startsWith("g:") == k.startsWith("g:") }
+        val grp = ord.filter { sec(it) == sec(k) }
         val i = grp.indexOf(k); val j = i + d
         if (j !in grp.indices) return
         val ng = grp.toMutableList().also { it[i] = grp[j]; it[j] = k }
-        val gl = if (k.startsWith("g:")) ng else ord.filter { it.startsWith("g:") }
-        val ol = if (k.startsWith("g:")) ord.filter { !it.startsWith("g:") } else ng
-        ord = gl + ol; save()
+        ord = listOf("g", "a", "x").flatMap { sc -> if (sc == sec(k)) ng else ord.filter { sec(it) == sc } }; save()
     }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll(gap = 4) {
             Text("Elementi dell'elenco", color = GREY, fontSize = 13.sp)
-            listOf("Accessi" to ord.filter { it.startsWith("g:") }, "Gruppi" to ord.filter { !it.startsWith("g:") }).forEach { (title, ks) ->
+            listOf("Accessi" to ord.filter { sec(it) == "g" }, "Clima" to ord.filter { sec(it) == "a" }, "Altro" to ord.filter { sec(it) == "x" }).forEach { (title, ks) ->
                 if (ks.isEmpty()) return@forEach
                 Text(title, color = GREY, fontSize = 11.sp)
                 ks.forEachIndexed { i, k ->

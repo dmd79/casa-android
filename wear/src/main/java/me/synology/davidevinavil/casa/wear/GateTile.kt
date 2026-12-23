@@ -51,7 +51,7 @@ class GateTile : TileService() {
         if (id.startsWith("go:")) fire(ctx, id.substring(3))
         // stesso ordine dell'elenco dell'app (⚙ → Elementi dell'elenco)
         val all = S.parseGates(p.getString("gates", null)).let { gs ->
-            HomeList.sort(ctx, gs.map { "g:" + it.key }).mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } } }
+            HomeList.sort(ctx, gs.map { "g:" + it.key }).filter { it !in HomeList.hidden(ctx) }.mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } } }
         val pages = (all.size + 8) / 9
         var page = p.getInt("gt_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }

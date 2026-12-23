@@ -225,7 +225,9 @@ class AcTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
-        val all = Api.cachedList(ctx)?.filter { it.type == "ac" && it.ok }.orEmpty()
+        // ordine e visibilita' come nell'app (⚙ → Elementi dell'elenco)
+        val all = Api.cachedList(ctx)?.filter { it.type == "ac" && it.ok }.orEmpty().let { x ->
+            HomeList.sort(ctx, x.map { "a:" + it.id }).filter { it !in HomeList.hidden(ctx) }.mapNotNull { kk -> x.firstOrNull { "a:" + it.id == kk } } }
         val pages = (all.size + 2) / 3
         var page = p.getInt("at_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         val click = req.currentState.lastClickableId
