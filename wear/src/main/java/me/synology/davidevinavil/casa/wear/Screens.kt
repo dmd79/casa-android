@@ -901,7 +901,7 @@ fun ThermoScreen(id: String) {
     // niente ora in alto: l'arco e' aperto in basso come sul termostato, l'ora va li'
     Scaffold {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { }   // corona senza effetto: girata per sbaglio non cambia la temperatura, contentAlignment = Alignment.Center) {
+            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { /* corona senza effetto: girata per sbaglio non cambia la temperatura */ }, contentAlignment = Alignment.Center) {
                 ThermoArc(cur ?: d.cur, shown)
                 // posizioni in proporzione al quadrante (anteprima: 248 dp, 45 mm):
                 // − e + dentro il bordo dell'arco anche nella parte bassa, stretta
@@ -1195,7 +1195,7 @@ fun AcScreen(id: String, nav: NavHostController) {
                 else -> d.name
             }
             val tcol = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE }
-            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { }   // corona senza effetto: girata per sbaglio non cambia la temperatura) {
+            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { /* corona senza effetto: girata per sbaglio non cambia la temperatura */ }) {
                 // arco come il termostato (16-30), colore del modo; misura = sensore scelto nell'app
                 ValueArc(room?.first ?: a.current, a.target, 16.0, 30.0,
                     if (off) Color(0xFF5A6266) else col, if (off) Color(0xFF3A4247) else androidx.compose.ui.graphics.lerp(col, Color.Black, 0.45f))
