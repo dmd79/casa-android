@@ -214,7 +214,7 @@ fun Home(nav: NavHostController) {
     LaunchedEffect(Unit) { Cams.load(ctx) }
     Scaffold(timeText = { TimeText() }) {
         // in fondo spazio in piu': scorrendo, Impostazioni arriva intera al centro dello schermo
-        CenterScroll(gap = 4, bottom = 70, more = true) {
+        CenterScroll(gap = 4, bottom = 90, more = true) {
             if (!login) {
                 run { Text("Apri Casa sul telefono per entrare", textAlign = TextAlign.Center, color = GREY, fontSize = 13.sp) }
                 run { Chip(onClick = { scope.launch { AuthSync.ask(ctx); delay(2500); S.load(ctx) } }, label = { Text("Riprova") }, colors = chipCol) }
@@ -336,11 +336,11 @@ fun Home(nav: NavHostController) {
             }
             run {
                 // pulsante piu' piccolo, fuori dallo schermo all'apertura: si vede solo scorrendo (la freccina lo dice)
-                Row(Modifier.padding(top = (52 * k).dp).clip(RoundedCornerShape(18.dp)).background(BG2).clickable { nav.navigate("settings") }
-                    .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.ic_settings), null, Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
-                    Text("Impostazioni", Modifier.padding(start = 8.dp), fontSize = 13.sp)
-                }
+                // stessa misura delle voci dentro le impostazioni (Chip a tutta larghezza)
+                Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth().padding(top = (52 * k).dp),
+                    colors = ChipDefaults.chipColors(backgroundColor = BG2),
+                    icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
+                    label = { Text("Impostazioni") })
             }
         }
     }
