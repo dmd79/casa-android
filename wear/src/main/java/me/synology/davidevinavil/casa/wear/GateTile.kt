@@ -46,7 +46,7 @@ class GateTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
-        val id = req.currentState.lastClickableId
+        val id = TK.clicked(ctx, req)   // solo un tocco nuovo (l'ultimo id toccato si ripete negli aggiornamenti)
         // tocco su un pulsante: il comando parte da qui, senza aprire altre pagine
         if (id.startsWith("go:")) fire(ctx, id.substring(3))
         // stesso ordine dell'elenco dell'app (⚙ → Elementi dell'elenco)

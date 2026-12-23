@@ -47,7 +47,31 @@ object TK {
     fun hs(w: Float) = L.Spacer.Builder().setWidth(dp(w)).setHeight(dp(1f)).build()
     fun vs(h: Float) = L.Spacer.Builder().setHeight(dp(h)).setWidth(dp(1f)).build()
 
-    fun load(id: String) = M.Clickable.Builder().setId(id).setOnClick(ActionBuilders.LoadAction.Builder().build()).build()
+    /**
+     * Tocco che ridisegna il riquadro. L'id porta un contrassegno unico
+     * ("pw:x@k3j9"): l'orologio ripete l'ultimo id toccato anche nelle
+     * richieste successive (aggiornamenti, ritorno sul riquadro), e senza
+     * contrassegno un comando ripartirebbe da solo. Vedi [clicked].
+     */
+    fun load(id: String) = M.Clickable.Builder().setId(id + "@" + stamp()).setOnClick(ActionBuilders.LoadAction.Builder().build()).build()
+
+    private var seq = 0
+    @Synchronized private fun stamp() = System.currentTimeMillis().toString(36) + (seq++ % 1000).toString(36)
+
+    /**
+     * Tocco da eseguire in questa richiesta: l'id toccato senza contrassegno,
+     * solo la prima volta che arriva; "" se non c'e' tocco o e' gia' stato fatto.
+     */
+    @Synchronized fun clicked(ctx: Context, req: androidx.wear.tiles.RequestBuilders.TileRequest): String {
+        val raw = req.currentState.lastClickableId
+        val at = raw.lastIndexOf('@')
+        if (raw.isEmpty() || at < 0) return ""      // senza contrassegno: mai eseguito
+        val p = Api.prefs(ctx)
+        val done = p.getString("clk_done", "")!!.split(',').filter { it.isNotEmpty() }
+        if (raw in done) return ""
+        p.edit().putString("clk_done", (done.takeLast(60) + raw).joinToString(",")).commit()
+        return raw.substring(0, at)
+    }
 
     /** Apre l'app sulla pagina [route] ("thermo/<id>", "ac/<id>", "" = elenco). */
     fun open(ctx: Context, route: String, id: String) = M.Clickable.Builder().setId(id).setOnClick(
@@ -140,7 +164,7 @@ class ThermoTile : TileService() {
         val p = Api.prefs(ctx)
         val all = Api.cachedList(ctx)?.filter { it.type == "thermostat" && it.ok }.orEmpty()
         var idx = p.getInt("tt_idx", 0).let { if (all.isEmpty()) 0 else it.mod(all.size) }
-        val click = req.currentState.lastClickableId
+        val click = TK.clicked(ctx, req)
         if (click == "n" && all.size > 1) { idx = (idx + 1).mod(all.size); p.edit().putInt("tt_idx", idx).apply() }
         val d = all.getOrNull(idx)
         if (d != null && (click == "m" || click == "p")) {
@@ -230,7 +254,7 @@ class AcTile : TileService() {
             HomeList.sort(ctx, x.map { "a:" + it.id }).filter { it !in HomeList.hidden(ctx) }.mapNotNull { kk -> x.firstOrNull { "a:" + it.id == kk } } }
         val pages = (all.size + 2) / 3
         var page = p.getInt("at_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
-        val click = req.currentState.lastClickableId
+        val click = TK.clicked(ctx, req)
         if (click == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("at_pg", page).apply() }
         if (click.startsWith("pw:")) {
             val d = all.firstOrNull { it.id == click.removePrefix("pw:") }
@@ -298,7 +322,7 @@ class SensTile : TileService() {
         val all = Api.cachedList(ctx)?.filter { (it.type == "thermostat" || it.type == "sensor") && it.ok }.orEmpty().sortedBy { if (it.type == "thermostat") 0 else 1 }
         val pages = (all.size + 2) / 3
         var page = p.getInt("st_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
-        if (req.currentState.lastClickableId == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("st_pg", page).apply() }
+        if (TK.clicked(ctx, req) == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("st_pg", page).apply() }
         val l = all.drop(page * 3).take(3)
         TK.freshen(ctx)
         histSoon(ctx, all)
@@ -406,7 +430,7 @@ open class CasaTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         // tocco su un accesso: il comando parte subito da qui
-        req.currentState.lastClickableId.takeIf { it.startsWith("go:") }?.let { GateTile.fire(ctx, it.substring(3)) }
+        TK.clicked(ctx, req).takeIf { it.startsWith("go:") }?.let { GateTile.fire(ctx, it.substring(3)) }
         TK.freshen(ctx)
         return TK.fut(TK.tile(layout(ctx)))
     }
@@ -517,7 +541,7 @@ class CamTile : TileService() {
         val p = Api.prefs(ctx)
         val l = Api.cachedCams(ctx)
         var i = p.getInt("ct_i", 0).let { if (l.isEmpty()) 0 else it.mod(l.size) }
-        if (req.currentState.lastClickableId == "n" && l.size > 1) {
+        if (TK.clicked(ctx, req) == "n" && l.size > 1) {
             i = (i + 1).mod(l.size); p.edit().putInt("ct_i", i).putLong("ct_t", 0).apply(); file(ctx).delete()
         }
         val cam = l.getOrNull(i)
