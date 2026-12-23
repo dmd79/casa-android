@@ -28,7 +28,7 @@
         </activity>
 
         <!-- tocco su un pulsante del riquadro Accessi -->
-        <activity android:name=".TapActivity" android:exported="true" android:taskAffinity=".tap"
+        <activity android:name=".TapActivity" android:exported="false" android:taskAffinity=".tap"
             android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.DeviceDefault" />
 

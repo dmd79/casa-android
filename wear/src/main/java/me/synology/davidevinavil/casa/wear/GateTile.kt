@@ -163,6 +163,8 @@ class TapActivity : ComponentActivity() {
             }
         }
         if (b != null) return   // ricreata (rotazione...): il comando e' gia' partito
+        // riaperta dall'elenco delle app recenti: nessun comando
+        if (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) { finish(); return }
         val ctx = applicationContext
         GateTile.bg.launch {
             val e = Api.open(ctx, g)

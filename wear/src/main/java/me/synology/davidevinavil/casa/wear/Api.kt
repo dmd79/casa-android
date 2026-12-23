@@ -137,8 +137,16 @@ object Api {
      * riusato era gia' chiuso si riprova una volta (i comandi sono tutti
      * "imposta a": mandarli due volte non cambia niente).
      */
+    /**
+     * Comando. Si riprova una volta solo se il relay non e' stato raggiunto
+     * (collegamento non riuscito): se il comando e' partito ma la risposta non
+     * arriva non si rimanda, perche' potrebbe essere gia' stato eseguito
+     * (un cancello aperto due volte si richiude).
+     */
     fun post(ctx: Context, path: String, dev: String? = null): String? =
-        post1(ctx, path, dev).let { if (it == "relay non raggiungibile") post1(ctx, path, dev) else it }
+        post1(ctx, path, dev).let { if (it == NOCONN) post1(ctx, path, dev) else it }?.let { if (it == NOCONN) "relay non raggiungibile" else it }
+
+    private const val NOCONN = "\u0000noconn"
 
     private fun post1(ctx: Context, path: String, dev: String?): String? = try {
         val c = conn(ctx, path, dev, "POST")
@@ -158,7 +166,14 @@ object Api {
                 else null
             }
         }
-    } catch (e: Exception) { baseFailed(); "relay non raggiungibile" }
+    } catch (e: java.net.SocketTimeoutException) {
+        baseFailed()
+        // collegamento mai riuscito: si puo' riprovare; partito ma senza risposta: non si rimanda
+        if (e.message?.contains("connect", ignoreCase = true) == true) NOCONN else "nessuna risposta (controlla lo stato)"
+    } catch (e: Exception) {
+        baseFailed()
+        if (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.NoRouteToHostException) NOCONN else "relay non raggiungibile"
+    }
 
     // ── letture ──────────────────────────────────────────────
 
