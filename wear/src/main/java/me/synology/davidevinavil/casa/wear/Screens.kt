@@ -298,13 +298,28 @@ fun GroupScreen(k: String, nav: NavHostController) {
     Poll(15000) { if (nav.currentDestination?.route == "group/{k}") { S.load(ctx, withGates = false); if (k == "a") Rooms.load(ctx, S.devs.value) } }
     val l = devs.orEmpty().filter { it.ok && when (k) { "t" -> it.type == "thermostat"; "a" -> it.type == "ac"; else -> it.type == "thermostat" || it.type == "sensor" } }
         .let { x -> if (k == "s") x.sortedBy { if (it.type == "thermostat") 0 else 1 } else x }
+    val scope = rememberCoroutineScope()
+    // clima: modo appena comandato con ⏻ (si mostra subito, finche' il clima non lo conferma)
+    val pend = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<String, Long>>() }
+    fun power(d: Dev) {
+        val m = pend[d.id]?.first ?: acModeOf(d)
+        val nm = if (m == "off") Api.prefs(ctx).getString("acl_" + d.id, null) ?: "cool" else "off"
+        pend[d.id] = nm to System.currentTimeMillis()
+        scope.launch {
+            val e = withContext(Dispatchers.IO) { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue(nm)) }
+            Haptic.result(ctx, e)
+            if (e != null) pend.remove(d.id)
+            for (t in listOf(1500L, 3000L, 6000L)) { delay(t); S.load(ctx, withGates = false) }
+            pend.remove(d.id)
+        }
+    }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
             run { Text(when (k) { "t" -> "Termostati"; "a" -> "Clima"; else -> "Sensori" }, color = GREY, fontSize = 13.sp) }
             (l).forEach { d ->
                 val (sub, sc, dot) = when (k) {
                     "t" -> thermoState(d).let { (s, c) -> Triple(d2(d.cur) + "° → " + f1(d.tgt) + "° · " + s, c, c) }
-                    "a" -> acModeOf(d).let { m ->
+                    "a" -> (pend[d.id]?.first ?: acModeOf(d)).let { m ->
                         val off = m == "off"
                         Triple(d1(Rooms.v[d.id] ?: d.cur) + "° · " + (if (off) "spento" else acModeLabel(m).substringAfter(" ").lowercase() + " " + d1(d.tgt) + "°"),
                             if (off) GREY else acColor(m), if (off) null else acColor(m))
@@ -318,7 +333,16 @@ fun GroupScreen(k: String, nav: NavHostController) {
                         Text(d.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (!d.online) "non in linea" else sub, color = if (d.online) sc else GREY, fontSize = 11.sp, maxLines = 1)
                     }
-                    if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+                    if (k == "a") {
+                        // ⏻ come nel riquadro Clima: spento -> acceso nel modo scelto; acceso -> spento
+                        val m = pend[d.id]?.first ?: acModeOf(d)
+                        val off = m == "off"
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(if (off) Color(0xFF0D0D0D) else acColor(m))
+                            .let { if (off) it.border(1.5.dp, Color(0xFF3A4247), CircleShape) else it }
+                            .clickable { power(d) }, contentAlignment = Alignment.Center) {
+                            PowerIcon(if (off) Color.White else Color(0xFF111111))
+                        }
+                    } else if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
                     // sensori: mini grafico delle 24 ore (temperatura arancio, umidita' azzurra)
                     if (k == "s") {
                         val h = Hist.get(d.id, 2)
@@ -533,7 +557,14 @@ fun TilePickScreen(slot: Int = 1) {
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
             Text("Riquadro Casa $slot · ${sel.size}/6", color = GREY, fontSize = 13.sp)
-            all.forEach { h ->
+            // prima gli scelti, nell'ordine del riquadro (▲▼ per spostarli), poi gli altri
+            fun move(key: String, d: Int) {
+                val i = sel.indexOf(key); val j = i + d
+                if (i < 0 || j !in sel.indices) return
+                sel = sel.toMutableList().also { it[i] = sel[j]; it[j] = key }
+                CasaTile.save(ctx, sel, slot)
+            }
+            (sel.mapNotNull { k -> all.firstOrNull { it.key == k } } + all.filter { it.key !in sel }).forEach { h ->
                 val n = sel.indexOf(h.key) + 1
                 val on = n > 0
                 Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(BG2)
@@ -544,6 +575,12 @@ fun TilePickScreen(slot: Int = 1) {
                     Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF0D0D0D)), contentAlignment = Alignment.Center) { PickIcon(h, gates, devs) }
                     Text(h.label, color = if (on) Color.White else GREY, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    if (on) {
+                        Text("▲", Modifier.clickable(enabled = n > 1) { move(h.key, -1) }.padding(horizontal = 5.dp, vertical = 6.dp),
+                            color = if (n > 1) GREY else Color(0xFF3A4247), fontSize = 13.sp)
+                        Text("▼", Modifier.clickable(enabled = n < sel.size) { move(h.key, 1) }.padding(horizontal = 5.dp, vertical = 6.dp),
+                            color = if (n < sel.size) GREY else Color(0xFF3A4247), fontSize = 13.sp)
+                    }
                     Box(Modifier.size(22.dp).clip(CircleShape).background(if (on) CYAN else Color.Transparent)
                         .let { if (on) it else it.border(2.dp, Color(0xFF5A6266), CircleShape) }, contentAlignment = Alignment.Center) {
                         if (on) Text("$n", color = Color(0xFF111111), fontSize = 12.sp, fontWeight = FontWeight.Bold)

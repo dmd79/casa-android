@@ -49,7 +49,9 @@ class GateTile : TileService() {
         val id = req.currentState.lastClickableId
         // tocco su un pulsante: il comando parte da qui, senza aprire altre pagine
         if (id.startsWith("go:")) fire(ctx, id.substring(3))
-        val all = S.parseGates(p.getString("gates", null))
+        // stesso ordine dell'elenco dell'app (⚙ → Elementi dell'elenco)
+        val all = S.parseGates(p.getString("gates", null)).let { gs ->
+            HomeList.sort(ctx, gs.map { "g:" + it.key }).mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } } }
         val pages = (all.size + 2) / 3
         var page = p.getInt("gt_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }
