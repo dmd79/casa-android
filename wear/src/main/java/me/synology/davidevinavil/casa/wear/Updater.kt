@@ -37,6 +37,9 @@ object Upd {
     val avail = mutableStateOf(false)
     val busy = mutableStateOf(false)
     private var want: String? = null
+    /** conferma chiesta dal sistema: la apriamo dall'app (dal ricevitore Android 14+ la blocca) */
+    private var confirm: Intent? = null
+    private var act: java.lang.ref.WeakReference<Activity>? = null
     private var pending: File? = null
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("upd", Context.MODE_PRIVATE)
@@ -90,6 +93,9 @@ object Upd {
 
     /** Tocco su "Aggiornamento app": controlla, oppure scarica e installa. */
     suspend fun tap(act: Activity) {
+        this.act = java.lang.ref.WeakReference(act)
+        // il sistema aspetta la conferma: un tocco la apre
+        confirm?.let { c -> try { act.startActivity(c) } catch (e: Exception) { msg.value = "conferma non riuscita, riprova" }; return }
         if (busy.value) return
         if (!avail.value || want == null) { check(act, true); return }
         busy.value = true
@@ -154,7 +160,7 @@ object Upd {
         if (!ok) { msg.value = "installazione non riuscita, riprova"; busy.value = false; return }
         // se il sistema non risponde entro un minuto si sblocca tutto e si puo' riprovare
         kotlinx.coroutines.delay(60_000)
-        if (busy.value) { busy.value = false; msg.value = "nessuna risposta dall'installazione: tocca per riprovare" }
+        if (busy.value && confirm == null) { busy.value = false; msg.value = "nessuna risposta dall'installazione: tocca per riprovare" }
     }
 
     /** Ritorno nell'app dopo il permesso: si installa il file gia' scaricato. */
@@ -173,14 +179,18 @@ object Upd {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                        msg.value = "conferma l'aggiornamento"
                         val x: Intent? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                             else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_INTENT)
-                        x?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(it) }
+                        // si apre dalla schermata dell'app (in primo piano); se non si puo', un tocco su "Aggiornamento app"
+                        confirm = x
+                        busy.value = false
+                        msg.value = "tocca per confermare l'aggiornamento"
+                        val a = act?.get()
+                        if (x != null && a != null && !a.isFinishing) try { a.startActivity(x) } catch (e: Exception) { }
                     }
-                    PackageInstaller.STATUS_SUCCESS -> { busy.value = false; msg.value = "aggiornata ✓" }
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> { busy.value = false; msg.value = "aggiornamento annullato" }
-                    else -> { busy.value = false; msg.value = "installazione non riuscita" + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: "") }
+                    PackageInstaller.STATUS_SUCCESS -> { confirm = null; busy.value = false; msg.value = "aggiornata ✓" }
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> { confirm = null; busy.value = false; msg.value = "aggiornamento annullato" }
+                    else -> { confirm = null; busy.value = false; msg.value = "installazione non riuscita" + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: "") }
                 }
             }
         }
