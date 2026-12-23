@@ -39,6 +39,7 @@ object Upd {
     private var want: String? = null
     /** conferma chiesta dal sistema: la apriamo dall'app (dal ricevitore Android 14+ la blocca) */
     private var confirm: Intent? = null
+    private var confirmT = 0L
     private var act: java.lang.ref.WeakReference<Activity>? = null
     private var pending: File? = null
 
@@ -95,7 +96,12 @@ object Upd {
     suspend fun tap(act: Activity) {
         this.act = java.lang.ref.WeakReference(act)
         // il sistema aspetta la conferma: un tocco la apre
-        confirm?.let { c -> try { act.startActivity(c) } catch (e: Exception) { msg.value = "conferma non riuscita, riprova" }; return }
+        // (vale 2 minuti e una volta sola: una conferma vecchia non deve bloccare i tentativi dopo)
+        val c = confirm
+        confirm = null
+        if (c != null && System.currentTimeMillis() - confirmT < 120_000) {
+            try { act.startActivity(c); return } catch (e: Exception) { }
+        }
         if (busy.value) return
         if (!avail.value || want == null) { check(act, true); return }
         busy.value = true
@@ -182,7 +188,7 @@ object Upd {
                         val x: Intent? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                             else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_INTENT)
                         // si apre dalla schermata dell'app (in primo piano); se non si puo', un tocco su "Aggiornamento app"
-                        confirm = x
+                        confirm = x; confirmT = System.currentTimeMillis()
                         busy.value = false
                         msg.value = "tocca per confermare l'aggiornamento"
                         val a = act?.get()
