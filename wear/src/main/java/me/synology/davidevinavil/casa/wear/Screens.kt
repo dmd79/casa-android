@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -536,11 +537,11 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
         Box(Modifier.fillMaxSize()
             .crown(fr) { n -> go(page + (if (n > 0) 1 else -1)) }
             .pointerInput(hPx) {
-                androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                detectVerticalDragGestures(
                     onDragStart = { drag = 0f },
                     onDragEnd = { if (drag < -hPx * 0.1f) go(page + 1) else if (drag > hPx * 0.1f) go(page - 1) else go(page) },
                     onDragCancel = { go(page) },
-                ) { ch, dy -> ch.consume(); drag += dy; sc.dispatchRawDelta(-dy) }
+                ) { ch: androidx.compose.ui.input.pointer.PointerInputChange, dy: Float -> ch.consume(); drag += dy; sc.dispatchRawDelta(-dy) }
             }
             .verticalScroll(sc, enabled = false)) {
             val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
