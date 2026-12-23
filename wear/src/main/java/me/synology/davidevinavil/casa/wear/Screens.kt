@@ -313,14 +313,22 @@ fun Home(nav: NavHostController) {
                     Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
                 }
             }
-            val row3 = listOf("t", "s", "c").filter { it !in hide }.mapNotNull { gm[it] }
-            val rows = if (row3.size < 3) listOf(row1, row2, row3 + gear) else listOf(row1, row2, row3, listOf(gear))
-            rows.filter { it.isNotEmpty() }.forEach { row ->
-                run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
+            // tutto in una pagina, senza scorrere: 3 / 4 / 3 (la riga in mezzo e' la piu' larga dello schermo)
+            //  1) accessi   2) clima + termostato   3) sensori, telecamere, impostazioni
+            val row2b = row2 + listOf("t").filter { it !in hide }.mapNotNull { gm[it] }
+            val row3 = listOf("s", "c").filter { it !in hide }.mapNotNull { gm[it] } + gear
+            val k = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 248f
+            androidx.compose.runtime.CompositionLocalProvider(LocalCell provides (42 * k).dp) {
+                listOf(row1, row2b, row3).filter { it.isNotEmpty() }.forEach { row ->
+                    run { Row(horizontalArrangement = Arrangement.spacedBy((if (row.size > 3) 2 else 6).dp)) { row.forEach { it() } } }
+                }
             }
         }
     }
 }
+
+/** Misura dei pallini (la pagina principale li vuole piu' piccoli: ci stanno tutti senza scorrere). */
+val LocalCell = androidx.compose.runtime.compositionLocalOf { 50.dp }
 
 /** Modo del condizionatore dalla lista ("off" se spento). */
 fun acModeOf(d: Dev): String = d.mode.lowercase().let { if (it.isBlank()) "off" else if (it == "heat_cool") "auto" else if (it == "fan_only") "fan" else it }
@@ -504,11 +512,12 @@ fun CenterScroll(gap: Int = 5, content: @Composable androidx.compose.foundation.
 /** Icona tonda con il nome sotto. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun Cell(label: String, onClick: () -> Unit, onLong: (() -> Unit)? = null, bg: Color = BG2, border: Color? = null, labelColor: Color = GREY, content: @Composable () -> Unit) {
-    Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(50.dp).clip(CircleShape).background(bg).let { m -> if (border != null) m.border(2.dp, border, CircleShape) else m }
+fun Cell(label: String, onClick: () -> Unit, onLong: (() -> Unit)? = null, bg: Color = BG2, border: Color? = null, labelColor: Color = GREY,
+         size: androidx.compose.ui.unit.Dp = LocalCell.current, content: @Composable () -> Unit) {
+    Column(Modifier.width(size + 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(size).clip(CircleShape).background(bg).let { m -> if (border != null) m.border(2.dp, border, CircleShape) else m }
             .combinedClickable(onLongClick = onLong, onClick = onClick), contentAlignment = Alignment.Center) { content() }
-        Text(label, color = labelColor, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = labelColor, fontSize = if (size < 50.dp) 9.sp else 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1405,7 +1414,8 @@ fun GatesScreen(nav: NavHostController) {
             @Suppress("UNUSED_VARIABLE") val hv = HomeList.ver.value
             val hide = HomeList.hidden(ctx)
             val gs = HomeList.sort(ctx, gates.map { "g:" + it.key }).filter { it !in hide }.mapNotNull { k -> gates.firstOrNull { "g:" + it.key == k } }
-            if (gs.isNotEmpty()) {
+            // da 7 a 9 accessi pallini piu' piccoli: tutti nella pagina senza tagli
+            if (gs.isNotEmpty()) androidx.compose.runtime.CompositionLocalProvider(LocalCell provides (if (gs.size > 6) 42 else 50).dp) {
                 gs.take(9).chunked(3).forEach { row ->
                     run {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

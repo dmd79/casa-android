@@ -70,7 +70,7 @@ class GateTile : TileService() {
             .addContent(TK.txt("Accessi" + if (pages > 1) "  ${page + 1}/$pages" else "", 13f, TK.GREYC)).build())
         // fino a 6: pallini grandi; da 7 a 9 un po' piu' piccoli, per stare nello schermo rotondo
         val big = l.size <= 6
-        val sz = if (big) 52f else 44f
+        val sz = if (big) 52f else 40f
         l.chunked(3).forEach { rowL ->
             c.addContent(TK.vs(6f))
             val r = LayoutElementBuilders.Row.Builder().setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
@@ -81,7 +81,7 @@ class GateTile : TileService() {
                 val lab = m ?: g.label
                 val labCol = when { m == "✓" -> TK.GREENC; m != null && m != "invio…" -> TK.ORANGEC; open -> TK.YELLOWC; !g.online -> TK.DIM; else -> TK.GREYC }
                 r.addContent(LayoutElementBuilders.Column.Builder().setWidth(dp(sz + 4f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                    .addContent(TK.round(sz, TK.BG, TK.load("go:" + g.key), TK.img(CasaTile.gateImg(g.azione, open), if (big) 28f else 24f, if (open) TK.YELLOWC else TK.CYANC),
+                    .addContent(TK.round(sz, TK.BG, TK.load("go:" + g.key), TK.img(CasaTile.gateImg(g.azione, open), if (big) 28f else 22f, if (open) TK.YELLOWC else TK.CYANC),
                         border = if (open) TK.YELLOWC else null))
                     .addContent(TK.vs(2f))
                     .addContent(LayoutElementBuilders.Text.Builder().setText(lab).setMaxLines(1).setOverflow(LayoutElementBuilders.TEXT_OVERFLOW_ELLIPSIZE_END)
