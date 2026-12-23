@@ -141,8 +141,10 @@ fun Modifier.crown(fr: FocusRequester, step: (Int) -> Unit): Modifier {
 /** Elemento della schermata a icone (e del riquadro Casa). [key]: g:<dev>|<azione>, t:<id>, a:<id>, s:<id>. */
 data class HomeItem(val key: String, val label: String, val route: String)
 
-fun gateRes(az: String) = when (az.lowercase()) {
-    "garage" -> R.drawable.g_garage; "cancellino" -> R.drawable.g_cancellino; else -> R.drawable.g_cancello
+fun gateRes(az: String, open: Boolean = false) = when (az.lowercase()) {
+    "garage" -> if (open) R.drawable.g_garage_o else R.drawable.g_garage
+    "cancellino" -> if (open) R.drawable.g_cancellino_o else R.drawable.g_cancellino
+    else -> if (open) R.drawable.g_cancello_o else R.drawable.g_cancello
 }
 
 /** Tutti gli elementi, in ordine: accessi, termostati, clima, sensori. */
@@ -224,13 +226,13 @@ fun Home(nav: NavHostController) {
                     run {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { g ->
-                                val open = g.stato == "aperto"
                                 val m = gmsg[g.key]
+                                // aperto: disegno che si apre e diventa giallo; il cancellino (senza stato) si apre per qualche secondo dopo il comando
+                                val open = g.stato == "aperto" || (g.stato == null && m == "✓")
                                 Cell(m?.let { if (it == "✓") "✓ inviato" else it } ?: g.label, { openGate(g) }, onLong = { nav.navigate("gate/" + g.key) },
-                                    bg = if (open) YELLOW else BG2,
+                                    border = if (open) YELLOW else null,
                                     labelColor = when { m == "✓" -> GREEN; m == "invio…" -> GREY; m != null -> ORANGE; open -> YELLOW; else -> GREY }) {
-                                    Image(painterResource(gateRes(g.azione)), null, Modifier.size(26.dp),
-                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (open) Color(0xFF111111) else Color.White))
+                                    GateIcon(g.azione, open, if (open) YELLOW else CYAN, 30.dp)
                                 }
                             }
                         }
@@ -556,7 +558,7 @@ fun TilePickScreen(slot: Int = 1) {
 fun PickIcon(h: HomeItem, gates: List<Gate>, devs: List<Dev>?) {
     val id = h.key.substring(2)
     when (h.key[0]) {
-        'g' -> Image(painterResource(gateRes(gates.firstOrNull { it.key == id }?.azione ?: "")), null, Modifier.size(18.dp),
+        'g' -> Image(painterResource(gateRes(gates.firstOrNull { it.key == id }?.azione ?: "", gates.firstOrNull { it.key == id }?.stato == "aperto")), null, Modifier.size(18.dp),
             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White))
         else -> Text(f1(devs?.firstOrNull { it.id == id }?.cur) + "°", fontSize = 8.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
@@ -585,11 +587,17 @@ fun GateScreen(key: String) {
                     Haptic.result(ctx, e)
                     msg = e ?: "inviato ✓"
                     busy = false
+                    // cancellino (senza stato): il disegno resta aperto qualche secondo, poi si richiude
+                    if (e == null && g.stato == null) launch { delay(4000); if (msg == "inviato ✓") msg = null }
                     // stato del cancello: si rilegge mentre si muove
                     for (t in listOf(3000L, 5000L, 7000L, 15000L)) { delay(t); S.load(ctx) }
                 }
-            }, modifier = Modifier.size(96.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (open) YELLOW else CYAN)) {
-                Text(g.label, color = Color(0xFF111111), fontWeight = FontWeight.Medium, fontSize = 16.sp, textAlign = TextAlign.Center)
+            }, modifier = Modifier.size(96.dp), colors = ButtonDefaults.buttonColors(backgroundColor = if (open || (g.stato == null && msg == "inviato ✓")) YELLOW else CYAN)) {
+                // disegno animato: si apre con lo stato (il cancellino per qualche secondo dopo il comando)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    GateIcon(g.azione, open || (g.stato == null && msg == "inviato ✓"), Color(0xFF111111), 34.dp)
+                    Text(g.label, color = Color(0xFF111111), fontWeight = FontWeight.Medium, fontSize = 13.sp, textAlign = TextAlign.Center)
+                }
             }
             Spacer(Modifier.height(8.dp))
             Text(msg ?: if (!g.online) "non in linea" else g.stato ?: "", color = if (msg == null && open) YELLOW else GREY, fontSize = 12.sp)

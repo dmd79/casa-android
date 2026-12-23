@@ -51,7 +51,7 @@ abstract class CasaComp : SuspendingComplicationDataSourceService() {
             val n = gates.count { it.stato == "aperto" }
             // tutti chiusi: niente sul quadrante
             if (n == 0) return NoDataComplicationData()
-            return text(ctx, if (n == 1) "1 aperto" else "$n aperti", null, R.drawable.g_cancello, open(ctx, "", id))
+            return text(ctx, if (n == 1) "1 aperto" else "$n aperti", null, R.drawable.g_cancello_o, open(ctx, "", id))
         }
         val all = homeItems(gates, devs).filter { it.key[0] == kind }
         val h = all.firstOrNull { it.key == p.getString("comp_$id", null) } ?: all.firstOrNull() ?: return NoDataComplicationData()
@@ -59,7 +59,8 @@ abstract class CasaComp : SuspendingComplicationDataSourceService() {
         return when (kind) {
             'g' -> {
                 val g = gates.firstOrNull { it.key == k }
-                text(ctx, g?.stato ?: h.label, if (g?.stato != null) h.label else null, gateRes(g?.azione ?: ""), tap(ctx, k, id))
+                // disegno aperto o chiuso, come lo stato
+                text(ctx, g?.stato ?: h.label, if (g?.stato != null) h.label else null, gateRes(g?.azione ?: "", CasaTile.gateOpen(ctx, g)), tap(ctx, k, id))
             }
             't' -> {
                 val d = devs?.firstOrNull { it.id == k }

@@ -34,6 +34,7 @@ object TK {
     const val DIM = 0xFF3A4247.toInt()
     const val DARK = 0xFF111111.toInt()
     const val CYANC = 0xFF2FC0FF.toInt()
+    const val YELLOWC = 0xFFFFC93C.toInt()
     const val ORANGEC = 0xFFFF8C00.toInt()
     const val REDC = 0xFFFF281E.toInt()
     const val BLUEC = 0xFF2F96FF.toInt()
@@ -68,14 +69,14 @@ object TK {
     fun img(res: String, size: Float, tint: Int? = null) = L.Image.Builder().setResourceId(res).setWidth(dp(size)).setHeight(dp(size))
         .apply { if (tint != null) setColorFilter(L.ColorFilter.Builder().setTint(argb(tint)).build()) }.build()
 
-    fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L, ver: String = "4"): TileBuilders.Tile = TileBuilders.Tile.Builder()
+    fun tile(content: L.LayoutElement, fresh: Long = 5 * 60 * 1000L, ver: String = "5"): TileBuilders.Tile = TileBuilders.Tile.Builder()
         .setResourcesVersion(ver).setFreshnessIntervalMillis(fresh)
         .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(
             L.Box.Builder().setWidth(expand()).setHeight(expand()).setVerticalAlignment(L.VERTICAL_ALIGN_CENTER)
                 .setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER).addContent(content).build()))
         .build()
 
-    fun res(ver: String = "4", extra: Map<String, ByteArray> = emptyMap(), w: Int = 0, h: Int = 0): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion(ver).apply {
+    fun res(ver: String = "5", extra: Map<String, ByteArray> = emptyMap(), w: Int = 0, h: Int = 0): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder().setVersion(ver).apply {
         extra.forEach { (n, png) ->
             addIdToImageMapping(n, ResourceBuilders.ImageResource.Builder().setInlineResource(
                 ResourceBuilders.InlineImageResource.Builder().setData(png).setWidthPx(w).setHeightPx(h)
@@ -83,7 +84,8 @@ object TK {
         }
         listOf("flame" to R.drawable.t_flame, "pump" to R.drawable.t_pump, "tap" to R.drawable.t_tap, "power" to R.drawable.t_power,
             "m_cool" to R.drawable.m_cool, "m_heat" to R.drawable.m_heat, "m_dry" to R.drawable.m_dry, "m_fan" to R.drawable.m_fan, "m_auto" to R.drawable.m_auto,
-            "garage" to R.drawable.g_garage, "cancello" to R.drawable.g_cancello, "cancellino" to R.drawable.g_cancellino).forEach { (n, r) ->
+            "garage" to R.drawable.g_garage, "cancello" to R.drawable.g_cancello, "cancellino" to R.drawable.g_cancellino,
+            "garage_o" to R.drawable.g_garage_o, "cancello_o" to R.drawable.g_cancello_o, "cancellino_o" to R.drawable.g_cancellino_o).forEach { (n, r) ->
             addIdToImageMapping(n, ResourceBuilders.ImageResource.Builder().setAndroidResourceByResId(
                 ResourceBuilders.AndroidImageResourceByResId.Builder().setResourceId(r).build()).build())
         }
@@ -445,9 +447,11 @@ open class CasaTile : TileService() {
         return when (h.key[0]) {
             'g' -> {
                 val g = gates.firstOrNull { it.key == id }
-                val open = g?.stato == "aperto"
+                // aperto: disegno aperto e giallo; chiuso: chiuso e azzurro (il cancellino si vede aperto subito dopo un comando)
+                val open = gateOpen(ctx, g)
                 // tocco = comando subito, nel riquadro (sotto il cerchio "invio…" e poi l'esito)
-                TK.round(52f, if (open) 0xFFFFC93C.toInt() else TK.BG, TK.load("go:$id"), TK.img(gateImg(g?.azione ?: ""), 28f, if (open) TK.DARK else TK.WHITE))
+                TK.round(52f, TK.BG, TK.load("go:$id"), TK.img(gateImg(g?.azione ?: "", open), 28f, if (open) TK.YELLOWC else TK.CYANC),
+                    border = if (open) TK.YELLOWC else null)
             }
             't' -> {
                 // fiamma colorata se la caldaia e' accesa, grigia se spenta
@@ -477,7 +481,10 @@ open class CasaTile : TileService() {
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest) = TK.fut(TK.res())
 
     companion object {
-        fun gateImg(az: String) = when (az.lowercase()) { "garage" -> "garage"; "cancellino" -> "cancellino"; else -> "cancello" }
+        fun gateImg(az: String, open: Boolean = false) = when (az.lowercase()) { "garage" -> "garage"; "cancellino" -> "cancellino"; else -> "cancello" } + if (open) "_o" else ""
+
+        /** Aperto per i disegni: stato "aperto", o comando appena riuscito su un accesso senza stato (cancellino). */
+        fun gateOpen(ctx: Context, g: Gate?): Boolean = g != null && (g.stato == "aperto" || (g.stato == null && GateTile.cmd(ctx, g.key) == "✓"))
 
         /** Elementi scelti nelle impostazioni (al massimo 6); senza scelta: i primi 6. */
         /** Preferenza di ogni riquadro: il primo "home_tile", gli altri "home_tile2", "home_tile3". */

@@ -46,66 +46,44 @@ class GateTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
+        val id = req.currentState.lastClickableId
         // tocco su un pulsante: il comando parte da qui, senza aprire altre pagine
-        req.currentState.lastClickableId.takeIf { it.startsWith("go:") }?.let { fire(ctx, it.substring(3)) }
+        if (id.startsWith("go:")) fire(ctx, id.substring(3))
+        val all = S.parseGates(p.getString("gates", null))
+        val pages = (all.size + 2) / 3
+        var page = p.getInt("gt_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
+        if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }
         if (System.currentTimeMillis() - p.getLong("gates_t", 0) > 20000 && Api.hasLogin(ctx)) bg.launch { S.load(ctx) }
-        val tile = TileBuilders.Tile.Builder()
-            .setResourcesVersion("1")
-            .setFreshnessIntervalMillis(10 * 60 * 1000L)
-            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(ctx)))
-            .build()
-        return CallbackToFutureAdapter.getFuture { it.set(tile); "tile" }
+        return TK.fut(TK.tile(layout(ctx, all.drop(page * 3).take(3), pages, page), fresh = 10 * 60 * 1000L))
     }
 
-    override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
-        CallbackToFutureAdapter.getFuture { it.set(ResourceBuilders.Resources.Builder().setVersion("1").build()); "res" }
+    override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> = TK.fut(TK.res())
 
-    private fun txt(t: String, size: Float, color: Int) = LayoutElementBuilders.Text.Builder()
-        .setText(t).setMaxLines(1)
-        .setFontStyle(LayoutElementBuilders.FontStyle.Builder().setSize(psp(size)).setColor(argb(color)).build())
-        .build()
-
-    private fun layout(ctx: Context): LayoutElementBuilders.LayoutElement {
-        val gates = S.parseGates(Api.prefs(ctx).getString("gates", null)).take(4)
-        val col = LayoutElementBuilders.Column.Builder().setWidth(expand())
-            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        col.addContent(txt("Accessi", 13f, 0xFF8A9599.toInt()))
-        col.addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(6f)).build())
-        if (!Api.hasLogin(ctx)) col.addContent(txt("Apri Casa sul telefono", 12f, 0xFFFFFFFF.toInt()))
-        else if (gates.isEmpty()) col.addContent(txt("nessun accesso", 12f, 0xFFFFFFFF.toInt()))
-        gates.chunked(2).forEachIndexed { i, row ->
-            if (i > 0) col.addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(6f)).build())
-            val r = LayoutElementBuilders.Row.Builder()
-            row.forEachIndexed { j, g ->
-                if (j > 0) r.addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
-                r.addContent(key(ctx, g))
-            }
-            col.addContent(r.build())
+    /** Righe come Clima e Sensori: disegno dell'accesso (aperto giallo, chiuso azzurro), nome, stato o esito del comando. */
+    private fun layout(ctx: Context, l: List<Gate>, pages: Int, page: Int): LayoutElementBuilders.LayoutElement {
+        if (!Api.hasLogin(ctx)) return TK.txt("Apri Casa sul telefono", 12f, TK.WHITE)
+        if (l.isEmpty()) return TK.txt("nessun accesso", 12f, TK.WHITE)
+        val c = LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+        c.addContent(LayoutElementBuilders.Box.Builder().setModifiers(ModifiersBuilders.Modifiers.Builder().apply { if (pages > 1) setClickable(TK.load("n")) }.build())
+            .addContent(TK.txt("Accessi" + if (pages > 1) "  ${page + 1}/$pages" else "", 13f, TK.GREYC)).build())
+        l.forEach { g ->
+            c.addContent(TK.vs(6f))
+            val open = CasaTile.gateOpen(ctx, g)
+            val col = if (open) TK.YELLOWC else TK.CYANC
+            val m = cmd(ctx, g.key)
+            val sub = m ?: if (!g.online) "non in linea" else g.stato ?: "impulso"
+            val subCol = when { m == "✓" -> TK.GREENC; m != null && m != "invio…" -> TK.ORANGEC; open -> TK.YELLOWC; else -> TK.GREYC }
+            val info = LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+                .addContent(TK.txt(g.label, 14f, TK.WHITE)).addContent(TK.txt(sub, 11f, subCol)).build()
+            val row = LayoutElementBuilders.Row.Builder().setWidth(expand()).setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                .addContent(TK.hs(16f)).addContent(TK.img(CasaTile.gateImg(g.azione, open), 24f, col)).addContent(TK.hs(10f)).addContent(info)
+            c.addContent(LayoutElementBuilders.Box.Builder().setWidth(dp(172f)).setHeight(dp(44f))
+                .setModifiers(TK.bg(TK.BG, 22f, TK.load("go:" + g.key)))
+                .addContent(row.build()).build())
         }
-        return LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(expand())
-            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(col.build()).build()
-    }
-
-    private fun key(ctx: Context, g: Gate): LayoutElementBuilders.LayoutElement {
-        val open = g.stato == "aperto"
-        // il tocco ridisegna il riquadro con id "go:<accesso>": il comando parte in onTileRequest
-        val launch = ActionBuilders.LoadAction.Builder().build()
-        val mods = ModifiersBuilders.Modifiers.Builder()
-            .setBackground(ModifiersBuilders.Background.Builder()
-                .setColor(argb(if (open) 0xFFFFC93C.toInt() else 0xFF1C2226.toInt()))
-                .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(24f)).build()).build())
-            .setClickable(ModifiersBuilders.Clickable.Builder().setId("go:" + g.key).setOnClick(launch).build())
-            .build()
-        val fg = if (open) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
-        val sub = if (open) 0xFF111111.toInt() else if (!g.online) 0xFF6B7479.toInt() else 0xFF8A9599.toInt()
-        return LayoutElementBuilders.Box.Builder().setWidth(dp(84f)).setHeight(dp(50f)).setModifiers(mods)
-            .addContent(LayoutElementBuilders.Column.Builder()
-                .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                .addContent(txt(g.label, 14f, fg))
-                .addContent(txt(cmd(ctx, g.key) ?: if (!g.online) "non in linea" else g.stato ?: "", 10f, sub))
-                .build())
-            .build()
+        // spazio delle righe mancanti: il titolo resta in alto come nella prima pagina
+        if (pages > 1) repeat(3 - l.size) { c.addContent(TK.vs(50f)) }
+        return c.build()
     }
 
     companion object {
