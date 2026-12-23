@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -222,9 +223,10 @@ fun Home(nav: NavHostController) {
             }
             err?.let { m -> run { Text(m, color = ORANGE, fontSize = 12.sp, textAlign = TextAlign.Center) } }
             if (updAvail) run {
-                Chip(onClick = { act?.let { scope.launch { Upd.tap(it) } } }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Aggiorna l'app") }, secondaryLabel = { Text(updMsg ?: "versione nuova", maxLines = 2) },
-                    colors = ChipDefaults.chipColors(backgroundColor = CYAN, contentColor = Color(0xFF111111), secondaryContentColor = Color(0xFF111111)))
+                // avviso piccolo: non spinge i pallini fuori dalla schermata
+                Text("⟳ " + (updMsg ?: "Aggiorna l'app"), Modifier.clip(RoundedCornerShape(12.dp)).background(CYAN)
+                    .clickable { act?.let { scope.launch { Upd.tap(it) } } }.padding(horizontal = 10.dp, vertical = 3.dp),
+                    color = Color(0xFF111111), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (devs == null && gates.isEmpty()) run { Text("…", color = GREY) }
             @Suppress("UNUSED_VARIABLE") val hv = HomeList.ver.value
@@ -337,7 +339,8 @@ fun Home(nav: NavHostController) {
             run {
                 // pulsante piu' piccolo, fuori dallo schermo all'apertura: si vede solo scorrendo (la freccina lo dice)
                 // stessa misura delle voci dentro le impostazioni (Chip a tutta larghezza)
-                Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth().padding(top = (52 * k).dp),
+                PageBreak()
+                Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth(),
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
                     icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
                     label = { Text("Impostazioni") })
@@ -516,20 +519,52 @@ fun SensScreen(id: String) {
  * elemento: la schermata si apriva spostata in basso.
  */
 @Composable
-fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content: @Composable () -> Unit) {
+    // A pagine: lo scorrimento scatta di una schermata intera (dito verso l'alto = pagina sotto,
+    // verso il basso = pagina sopra; corona a scatti). Ogni pagina ha solo elementi interi:
+    // quello che non ci sta passa in cima alla pagina dopo. PageBreak() forza una pagina nuova.
     val sc = rememberScrollState()
     val scope = rememberCoroutineScope()
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val h = maxHeight
-        // elementi in cima, subito sotto l'ora (non centrati in verticale)
-        Column(Modifier.fillMaxWidth().crown(fr) { scope.launch { sc.animateScrollBy(it * 60f) } }.verticalScroll(sc)
-            .heightIn(min = h).padding(top = 30.dp, bottom = bottom.dp, start = 10.dp, end = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(gap.dp, Alignment.Top), content = content)
-        // freccina in basso: sotto c'e' altro (sparisce quando si e' scesi)
-        if (more && sc.value < sc.maxValue - 4) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = 22.dp, height = 12.dp)) {
+        val hPx = constraints.maxHeight
+        val pages = remember { androidx.compose.runtime.mutableIntStateOf(1) }
+        var page by remember { mutableStateOf(0) }
+        fun go(p: Int) { page = p.coerceIn(0, pages.intValue - 1); scope.launch { sc.animateScrollTo(page * hPx) } }
+        var drag by remember { mutableStateOf(0f) }
+        Box(Modifier.fillMaxSize()
+            .crown(fr) { n -> go(page + (if (n > 0) 1 else -1)) }
+            .pointerInput(hPx) {
+                androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                    onDragStart = { drag = 0f },
+                    onDragEnd = { if (drag < -hPx * 0.1f) go(page + 1) else if (drag > hPx * 0.1f) go(page - 1) else go(page) },
+                    onDragCancel = { go(page) },
+                ) { ch, dy -> ch.consume(); drag += dy; sc.dispatchRawDelta(-dy) }
+            }
+            .verticalScroll(sc, enabled = false)) {
+            val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
+            val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
+            val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { gap.dp.roundToPx() }
+            androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { ms, c ->
+                val avail = hPx - topPx - botPx
+                val w = c.maxWidth
+                var pg = 0; var y = 0
+                val pos = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+                for (m in ms) {
+                    if (m.layoutId == "brk") { if (y > 0 || pos.isNotEmpty()) { pg++; y = 0 }; continue }
+                    val pl = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = w))
+                    if (y > 0 && y + pl.height > avail) { pg++; y = 0 }
+                    pos += Triple(pl, (w - pl.width) / 2, pg * hPx + topPx + y)
+                    y += pl.height + gapPx
+                }
+                val n = pg + 1
+                if (pages.intValue != n) pages.intValue = n
+                layout(w, n * hPx) { pos.forEach { (pl, x, yy) -> pl.place(x, yy) } }
+            }
+        }
+        // freccina in basso: c'e' una pagina sotto
+        if (page < pages.intValue - 1) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = 22.dp, height = 12.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(size.width * .15f, size.height * .25f); lineTo(size.width * .5f, size.height * .8f); lineTo(size.width * .85f, size.height * .25f) }
                 drawPath(p, GREY, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
@@ -537,6 +572,10 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
         }
     }
 }
+
+/** Dentro CenterScroll: quello che segue va in cima alla pagina dopo. */
+@Composable
+fun PageBreak() { Box(Modifier.layoutId("brk")) }
 
 /** Icona tonda con il nome sotto. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
