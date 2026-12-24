@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -208,10 +208,10 @@ private fun Face(c: WatchHome.Cfg, cat: Map<String, WatchHome.It>, page: Int, gr
                  onCell: (String) -> Unit, onBack: () -> Unit, onSwipe: (Int) -> Unit) {
     val keys = if (group != null) c.groups.firstOrNull { it.id == group }?.items.orEmpty() else c.pages.getOrNull(page).orEmpty()
     var acc by remember { mutableStateOf(0f) }
-    Box(Modifier.padding(top = 4.dp).size(232.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color.Black)
+    Box(Modifier.padding(top = 4.dp).size(260.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color.Black)
         .border(6.dp, androidx.compose.ui.graphics.Color(0xFF262626), androidx.compose.foundation.shape.CircleShape)
         .pointerInput(page, group) {
-            detectVerticalDragGestures(onDragStart = { acc = 0f }, onDragEnd = { if (acc < -60) onSwipe(1) else if (acc > 60) onSwipe(-1) }) { _, d -> acc += d }
+            detectHorizontalDragGestures(onDragStart = { acc = 0f }, onDragEnd = { if (acc < -60) onSwipe(1) else if (acc > 60) onSwipe(-1) }) { ch, d -> ch.consume(); acc += d }
         }, contentAlignment = Alignment.Center) {
         Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(java.util.Date()), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp))
@@ -223,25 +223,25 @@ private fun Face(c: WatchHome.Cfg, cat: Map<String, WatchHome.It>, page: Int, gr
                 }
                 Text("Casa", color = WGREY, fontSize = 10.sp)
             }
-        } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (group != null) Text("‹ " + (c.groups.firstOrNull { it.id == group }?.name ?: ""), color = WGREY, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onBack))
             if (keys.isEmpty()) Text(if (group != null) "gruppo vuoto" else "pagina vuota:\nsull'orologio non c'è", color = WGREY, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             keys.take(WatchHome.PER).chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { k ->
                         val it2 = cat[k]
                         val open = k.startsWith("g:") && it2?.st == "aperto"
                         val acOn = k.startsWith("a:") && it2 != null && it2.st.isNotBlank() && it2.st != "off"
                         val col = when { open -> WYELLOW; acOn -> modeColor(it2!!.st); k.startsWith("t:") && it2?.st == "on" -> androidx.compose.ui.graphics.Color(0xFFFF8C00); else -> WCYAN }
-                        Column(Modifier.width(52.dp).clickable { onCell(k) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape).background(WBG)
+                        Column(Modifier.width(48.dp).clickable { onCell(k) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(WBG)
                                 .then(if (k == sel) Modifier.border(2.dp, androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.CircleShape)
                                       else if (open || acOn) Modifier.border(2.dp, col, androidx.compose.foundation.shape.CircleShape) else Modifier),
                                 contentAlignment = Alignment.Center) {
                                 if (k.startsWith("U:")) Text("${c.groups.firstOrNull { "U:" + it.id == k }?.items?.size ?: 0}", color = WCYAN, fontSize = 13.sp)
-                                else SvgIcon(icon(k), col, 20.dp)
+                                else SvgIcon(icon(k), col, 17.dp)
                             }
-                            Text(it2?.name ?: c.groups.firstOrNull { "U:" + it.id == k }?.name ?: "?", color = if (open) WYELLOW else WGREY, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(it2?.name ?: c.groups.firstOrNull { "U:" + it.id == k }?.name ?: "?", color = if (open) WYELLOW else WGREY, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -309,7 +309,7 @@ fun WatchHomeEditor() {
                 for (p in 0..3) Box(Modifier.size(if (p == page && group == null) 9.dp else 7.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(if (p == page && group == null) pal.accent else pal.border).clickable { group = null; page = p })
             }
-            Text(if (group != null) "Gruppo " + names["U:$group"] else if (page == 3) "Menu · sempre in fondo" else "Pagina ${page + 1} · scorri sul quadrante per le altre",
+            Text(if (group != null) "Gruppo " + names["U:$group"] else if (page == 3) "Menu · sempre in fondo" else "Pagina ${page + 1} · scorri a destra o sinistra sul quadrante",
                 color = pal.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
             note?.let { Text(it, color = pal.warn, fontSize = 13.sp) }
         }
