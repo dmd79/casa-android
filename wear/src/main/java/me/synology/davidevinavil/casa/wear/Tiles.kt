@@ -117,6 +117,24 @@ object TK {
 
     fun <T> fut(v: T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { it.set(v); "t" }
 
+    /** Risposta che arriva dopo un lavoro (per esempio una lettura): finche' non e' pronta l'app non viene congelata. */
+    fun <T> later(block: suspend () -> T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { c ->
+        GateTile.bg.launch { try { c.set(block()) } catch (e: Exception) { c.setException(e) } }; "t"
+    }
+
+    /**
+     * Accessi aggiornati prima di disegnare: se l'ultima lettura ha piu' di 5 s si rilegge adesso
+     * (al massimo 3 s di attesa). Cosi' aprendo il riquadro si vede lo stato vero, non quello di ieri.
+     */
+    suspend fun freshGates(ctx: Context) {
+        val p = Api.prefs(ctx)
+        if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("gates_t", 0) < 5000) return
+        kotlinx.coroutines.withTimeoutOrNull(3000) { S.load(ctx, withGates = true) }
+    }
+
+    /** Lettura degli accessi troppo vecchia (oltre 60 s): lo stato mostrato potrebbe non essere vero. */
+    fun gatesOld(ctx: Context) = System.currentTimeMillis() - Api.prefs(ctx).getLong("gates_t", 0) > 60_000
+
     fun f2(v: Double?) = if (v == null) "—" else "%.2f".format(Locale.ITALY, v)
     fun f1(v: Double?) = if (v == null) "—" else "%.1f".format(Locale.ITALY, v)
     fun f0(v: Double?) = if (v == null) "—" else "%.0f".format(Locale.ITALY, v)
@@ -131,11 +149,10 @@ object TK {
         val p = Api.prefs(ctx)
         if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("enter_t", 0) < 3000) return
         p.edit().putLong("enter_t", System.currentTimeMillis()).apply()
-        GateTile.bg.launch {
-            S.load(ctx, withGates = true)
-            p.edit().putLong("list_t", System.currentTimeMillis()).apply()
-            try { TileService.getUpdater(ctx).requestUpdate(cls) } catch (e: Exception) { }
-        }
+        // lavoro urgente: non viene congelato a meta' (un lavoro in sottofondo restava fermo)
+        androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork("refresh", androidx.work.ExistingWorkPolicy.KEEP,
+            androidx.work.OneTimeWorkRequestBuilder<RefreshWork>().setInputData(androidx.work.workDataOf("c" to cls.name))
+                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build())
     }
 
     fun freshen(ctx: Context) {
@@ -463,7 +480,9 @@ open class CasaTile : TileService() {
         // tocco su un accesso: il comando parte subito da qui
         TK.clicked(ctx, req).takeIf { it.startsWith("go:") }?.let { GateTile.fire(ctx, it.substring(3)) }
         TK.freshen(ctx)
-        return TK.fut(TK.tile(layout(ctx)))
+        // con accessi nel riquadro: stato riletto prima di disegnare
+        val hasGates = chosen(ctx, homeItems(S.parseGates(Api.prefs(ctx).getString("gates", null)), Api.cachedList(ctx)), slot).any { it.key.startsWith("g:") }
+        return TK.later { if (hasGates) TK.freshGates(ctx); TK.tile(layout(ctx)) }
     }
 
     private fun layout(ctx: Context): L.LayoutElement {
@@ -484,7 +503,7 @@ open class CasaTile : TileService() {
                 r.addContent(L.Column.Builder().setWidth(dp(56f)).setHorizontalAlignment(L.HORIZONTAL_ALIGN_CENTER)
                     .addContent(icon(ctx, h, gates, devs))
                     .addContent(TK.vs(2f))
-                    .addContent(L.Text.Builder().setText((if (h.key.startsWith("g:")) GateTile.cmd(ctx, h.key.substring(2)) else null) ?: h.label).setMaxLines(1).setOverflow(L.TEXT_OVERFLOW_ELLIPSIZE_END)
+                    .addContent(L.Text.Builder().setText((if (h.key.startsWith("g:")) GateTile.cmd(ctx, h.key.substring(2)) ?: (if (TK.gatesOld(ctx)) "stato ?" else null) else null) ?: h.label).setMaxLines(1).setOverflow(L.TEXT_OVERFLOW_ELLIPSIZE_END)
                         .setFontStyle(L.FontStyle.Builder().setSize(sp(9f)).setColor(argb(TK.GREYC)).build()).build())
                     .build())
             }
@@ -622,4 +641,16 @@ class CamTile : TileService() {
         } else emptyMap()
         return TK.fut(TK.res(req.version, m, bmp?.width ?: 0, bmp?.height ?: 0))
     }
+}
+
+/** Rilettura per un riquadro appena mostrato (lavoro urgente: non si congela a meta'). */
+class RefreshWork(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        kotlinx.coroutines.withTimeoutOrNull(10_000) { S.load(ctx, withGates = true) }
+        Api.prefs(ctx).edit().putLong("list_t", System.currentTimeMillis()).apply()
+        TK.refreshAll(ctx); GateTile.refresh(ctx); Comp.refresh(ctx)
+        return Result.success()
+    }
+    override suspend fun getForegroundInfo(): androidx.work.ForegroundInfo = GateWork.fgInfo(applicationContext)
 }

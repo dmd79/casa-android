@@ -57,8 +57,13 @@ class GateTile : TileService() {
         val pages = (all.size + 8) / 9
         var page = p.getInt("gt_pg", 0).let { if (pages == 0) 0 else it.mod(pages) }
         if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }
-        if (System.currentTimeMillis() - p.getLong("gates_t", 0) > 20000 && Api.hasLogin(ctx)) bg.launch { S.load(ctx) }
-        return TK.fut(TK.tile(layout(ctx, all.drop(page * 9).take(9), pages, page), fresh = 60 * 1000L))
+        // stato riletto prima di disegnare (se l'ultima lettura ha piu' di 5 s): si vede quello vero
+        return TK.later {
+            TK.freshGates(ctx)
+            val all2 = S.parseGates(p.getString("gates", null)).let { gs ->
+                HomeList.sort(ctx, gs.map { "g:" + it.key }).filter { it !in HomeList.hidden(ctx) }.mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } } }
+            TK.tile(layout(ctx, all2.drop(page * 9).take(9), pages, page), fresh = 60 * 1000L)
+        }
     }
 
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> = TK.fut(TK.res())
@@ -80,7 +85,8 @@ class GateTile : TileService() {
                 if (i > 0) r.addContent(TK.hs(4f))
                 val open = CasaTile.gateOpen(ctx, g)
                 val m = cmd(ctx, g.key)
-                val lab = m ?: g.label
+                // lettura vecchia (relay non raggiunto): si avvisa, lo stato mostrato potrebbe non essere vero
+                val lab = m ?: if (TK.gatesOld(ctx)) "stato ?" else g.label
                 val labCol = when { m == "✓" -> TK.GREENC; m != null && m != "invio…" -> TK.ORANGEC; open -> TK.YELLOWC; !g.online -> TK.DIM; else -> TK.GREYC }
                 r.addContent(LayoutElementBuilders.Column.Builder().setWidth(dp(sz + 4f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
                     .addContent(TK.round(sz, TK.BG, TK.load("go:" + g.key), TK.img(CasaTile.gateImg(g.azione, open), if (big) 28f else 22f, if (open) TK.YELLOWC else TK.CYANC),
@@ -205,12 +211,16 @@ class GateWork(ctx: Context, params: androidx.work.WorkerParameters) : androidx.
         GateTile.run(applicationContext, inputData.getString("k") ?: return Result.success())
         return Result.success()
     }
-    // sotto Android 12 un lavoro urgente deve mostrare una notifica; da 12 in poi non serve
-    override suspend fun getForegroundInfo(): androidx.work.ForegroundInfo {
-        val nm = applicationContext.getSystemService(android.app.NotificationManager::class.java)
-        nm.createNotificationChannel(android.app.NotificationChannel("cmd", "Comandi", android.app.NotificationManager.IMPORTANCE_LOW))
-        val n = android.app.Notification.Builder(applicationContext, "cmd").setContentTitle("Casa").setContentText("comando in corso")
-            .setSmallIcon(R.drawable.ic_gate).build()
-        return androidx.work.ForegroundInfo(7, n)
+    override suspend fun getForegroundInfo(): androidx.work.ForegroundInfo = fgInfo(applicationContext)
+
+    companion object {
+        // sotto Android 12 un lavoro urgente deve mostrare una notifica; da 12 in poi non serve
+        fun fgInfo(ctx: Context): androidx.work.ForegroundInfo {
+            val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+            nm.createNotificationChannel(android.app.NotificationChannel("cmd", "Comandi", android.app.NotificationManager.IMPORTANCE_LOW))
+            val n = android.app.Notification.Builder(ctx, "cmd").setContentTitle("Casa").setContentText("aggiornamento in corso")
+                .setSmallIcon(R.drawable.ic_gate).build()
+            return androidx.work.ForegroundInfo(7, n)
+        }
     }
 }
