@@ -542,25 +542,29 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val hPx = constraints.maxHeight
         val pages = remember { androidx.compose.runtime.mutableIntStateOf(1) }
-        var page by remember { mutableStateOf(0) }
-        fun go(p: Int) { page = p.coerceIn(0, pages.intValue - 1); scope.launch { sc.animateScrollTo(page * hPx) } }
+        // pagina in cui ci si trova, letta dallo scorrimento (che sopravvive al ritorno da un'altra schermata)
+        val page by remember(hPx) { androidx.compose.runtime.derivedStateOf { if (hPx > 0) (sc.value + hPx / 2) / hPx else 0 } }
+        var from by remember { mutableStateOf(0) }
+        fun go(p: Int) { val t = p.coerceIn(0, pages.intValue - 1); scope.launch { sc.animateScrollTo(t * hPx) } }
         var drag by remember { mutableStateOf(0f) }
         Box(Modifier.fillMaxSize()
             .crown(fr) { n -> go(page + (if (n > 0) 1 else -1)) }
             .pointerInput(hPx) {
                 detectVerticalDragGestures(
-                    onDragStart = { drag = 0f },
-                    onDragEnd = { if (drag < -hPx * 0.1f) go(page + 1) else if (drag > hPx * 0.1f) go(page - 1) else go(page) },
-                    onDragCancel = { go(page) },
+                    onDragStart = { drag = 0f; from = page },
+                    onDragEnd = { if (drag < -hPx * 0.1f) go(from + 1) else if (drag > hPx * 0.1f) go(from - 1) else go(from) },
+                    onDragCancel = { go(from) },
                 ) { ch: androidx.compose.ui.input.pointer.PointerInputChange, dy: Float -> ch.consume(); drag += dy; sc.dispatchRawDelta(-dy) }
             }
             .verticalScroll(sc, enabled = false)) {
             val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
             val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
             val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { gap.dp.roundToPx() }
-            val footPx = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() }
+            val footPx = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
+            // dalla seconda pagina in poi, sopra c'e' la freccina verso l'alto: il contenuto parte un po' piu' giu'
+            val upPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.roundToPx() }
             androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { ms, c ->
-                val avail = hPx - topPx - botPx
+                fun top(p: Int) = topPx + if (p > 0) upPx else 0
                 val w = c.maxWidth
                 var pg = 0; var y = 0
                 val pos = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
@@ -569,13 +573,20 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
                     val pl = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = w))
                     // piede: in fondo alla pagina in corso (nello spazio sotto gli elementi)
                     if (m.layoutId == "foot") { pos += Triple(pl, (w - pl.width) / 2, pg * hPx + hPx - pl.height - footPx); continue }
-                    if (y > 0 && y + pl.height > avail) { pg++; y = 0 }
-                    pos += Triple(pl, (w - pl.width) / 2, pg * hPx + topPx + y)
+                    if (y > 0 && y + pl.height > hPx - top(pg) - botPx) { pg++; y = 0 }
+                    pos += Triple(pl, (w - pl.width) / 2, pg * hPx + top(pg) + y)
                     y += pl.height + gapPx
                 }
                 val n = pg + 1
                 if (pages.intValue != n) pages.intValue = n
                 layout(w, n * hPx) { pos.forEach { (pl, x, yy) -> pl.place(x, yy) } }
+            }
+        }
+        // freccina in alto: c'e' una pagina sopra (sotto l'ora, nello spazio lasciato libero)
+        if (page > 0) Box(Modifier.align(Alignment.TopCenter).padding(top = 29.dp).size(width = 22.dp, height = 10.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(size.width * .15f, size.height * .8f); lineTo(size.width * .5f, size.height * .2f); lineTo(size.width * .85f, size.height * .8f) }
+                drawPath(p, GREY, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
         }
         // freccina in basso: c'e' una pagina sotto
