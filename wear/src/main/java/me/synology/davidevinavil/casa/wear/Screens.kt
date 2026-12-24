@@ -162,12 +162,14 @@ class EditVal(v0: Double) {
  * accetta e invia; swipe (o indietro): scarta, non parte niente.
  */
 @Composable
-fun ValuePopup(e: EditVal, text: String, col: Color, onAccept: () -> Unit, onDiscard: () -> Unit) {
+fun ValuePopup(e: EditVal, text: String, col: Color, step: (Int) -> Unit, onAccept: () -> Unit, onDiscard: () -> Unit) {
     val k = LocalConfiguration.current.screenWidthDp / 248f
     LaunchedEffect(e.t) { delay(3000); onAccept() }
     androidx.activity.compose.BackHandler { onDiscard() }
     var dx by remember { mutableStateOf(0f) }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f))
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(30); try { fr.requestFocus() } catch (x: Exception) { } }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).crown(fr) { n -> step(n) }
         .pointerInput(Unit) {
             detectDragGestures(onDragStart = { dx = 0f }, onDragEnd = { if (kotlin.math.abs(dx) > 40f) onDiscard() }) { ch, d -> ch.consume(); dx += d.x }
         }
@@ -486,7 +488,7 @@ fun SensScreen(id: String) {
  * elemento: la schermata si apriva spostata in basso.
  */
 @Composable
-fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content: @Composable () -> Unit) {
+fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, show: Int? = null, onCrown: ((Int) -> Unit)? = null, content: @Composable () -> Unit) {
     // A pagine: lo scorrimento scatta di una schermata intera (dito verso l'alto = pagina sotto,
     // verso il basso = pagina sopra; corona a scatti). Ogni pagina ha solo elementi interi:
     // quello che non ci sta passa in cima alla pagina dopo. PageBreak() forza una pagina nuova.
@@ -503,8 +505,13 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
         var from by remember { mutableStateOf(0) }
         fun go(p: Int) { val t = p.coerceIn(0, pages.intValue - 1); scope.launch { sc.animateScrollTo(t * hPx) } }
         var drag by remember { mutableStateOf(0f) }
+        // pagina di ogni elemento (scritta dal layout): serve a portare in vista l'elemento [show]
+        val childPage = remember { IntArray(128) }
+        LaunchedEffect(show, hPx, pages.intValue) {
+            if (show != null && hPx > 0) { delay(30); val t = childPage[show.coerceIn(0, 127)].coerceIn(0, pages.intValue - 1); if (t != page) sc.animateScrollTo(t * hPx) }
+        }
         Box(Modifier.fillMaxSize()
-            .crownActive { n -> go(page + (if (n > 0) 1 else -1)) }
+            .crownActive { n -> if (onCrown != null) onCrown(n) else go(page + (if (n > 0) 1 else -1)) }
             .pointerInput(hPx) {
                 detectVerticalDragGestures(
                     onDragStart = { drag = 0f; from = page },
@@ -526,13 +533,14 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
                 val w = c.maxWidth
                 var pg = 0; var y = 0
                 val pos = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
-                for (m in ms) {
+                for ((ci, m) in ms.withIndex()) {
                     if (m.layoutId == "brk") { if (y > 0 || pos.isNotEmpty()) { pg++; y = 0 }; continue }
                     val pl = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = w))
                     // piede: in fondo alla pagina in corso (nello spazio sotto gli elementi)
                     if (m.layoutId == "foot") { pos += Triple(pl, (w - pl.width) / 2, pg * hPx + hPx - pl.height - footPx); continue }
                     if (y > 0 && y + pl.height > hPx - top(pg) - botPx) { pg++; y = 0 }
                     pos += Triple(pl, (w - pl.width) / 2, pg * hPx + top(pg) + y)
+                    if (ci < 128) childPage[ci] = pg
                     y += pl.height + gapPx
                 }
                 val n = pg + 1
@@ -934,14 +942,8 @@ fun ThermoScreen(id: String) {
     // niente ora in alto: l'arco e' aperto in basso come sul termostato, l'ora va li'
     Scaffold {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { n ->
-                // rotella solo col popup aperto: senza, una girata per sbaglio non cambia niente
-                edit?.let { e ->
-                    val v = (((e.v + n * 0.1) * 100).roundToInt() / 100.0)
-                    if (v < 5.0 || v > 30.0) hapT.performHapticFeedback(HapticFeedbackType.LongPress)
-                    e.v = v.coerceIn(5.0, 30.0); e.t = System.currentTimeMillis()
-                }
-            }, contentAlignment = Alignment.Center) {
+            // rotella solo col popup aperto: senza, una girata per sbaglio non cambia niente
+            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { }, contentAlignment = Alignment.Center) {
                 ThermoArc(cur ?: d.cur, shown)
                 // posizioni in proporzione al quadrante (anteprima: 248 dp, 45 mm):
                 // − e + dentro il bordo dell'arco anche nella parte bassa, stretta
@@ -967,7 +969,11 @@ fun ThermoScreen(id: String) {
                 Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.at(0.5f, 0.62f).clip(RoundedCornerShape(12.dp)).clickable { if (shown != null) edit = EditVal(shown!!) }.padding(horizontal = 6.dp))
                 Box(Modifier.at(0.772f, 0.62f)) { RepeatKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
-                edit?.let { e -> ValuePopup(e, f1(e.v) + "°", CYAN, onAccept = { edit = null; if (e.v != shown) setT(e.v) }, onDiscard = { edit = null }) }
+                edit?.let { e -> ValuePopup(e, f1(e.v) + "°", CYAN, step = { n ->
+                    val v = (((e.v + n * 0.1) * 100).roundToInt() / 100.0)
+                    if (v < 5.0 || v > 30.0) hapT.performHapticFeedback(HapticFeedbackType.LongPress)
+                    e.v = v.coerceIn(5.0, 30.0); e.t = System.currentTimeMillis()
+                }, onAccept = { edit = null; if (e.v != shown) setT(e.v) }, onDiscard = { edit = null }) }
             } else {
                 // tutto in una schermata, dentro il bordo del quadrante (anteprima 45 mm)
                 val k = LocalConfiguration.current.screenWidthDp / 248f
@@ -1243,14 +1249,8 @@ fun AcScreen(id: String, nav: NavHostController) {
                 else -> d.name
             }
             val tcol = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE }
-            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { n ->
-                // rotella solo col popup aperto: senza, una girata per sbaglio non cambia niente
-                edit?.let { e ->
-                    val v = e.v + n
-                    if (v < 16.0 || v > 30.0) hapA.performHapticFeedback(HapticFeedbackType.LongPress)
-                    e.v = v.coerceIn(16.0, 30.0); e.t = System.currentTimeMillis()
-                }
-            }) {
+            // rotella solo col popup aperto: senza, una girata per sbaglio non cambia niente
+            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { }) {
                 // arco come il termostato (16-30), colore del modo; misura = sensore scelto nell'app
                 ValueArc(room?.first ?: a.current, a.target, 16.0, 30.0,
                     if (off) Color(0xFF5A6266) else col, if (off) Color(0xFF3A4247) else androidx.compose.ui.graphics.lerp(col, Color.Black, 0.45f))
@@ -1291,7 +1291,11 @@ fun AcScreen(id: String, nav: NavHostController) {
                 }
                 // ora in basso, nell'apertura dell'arco
                 Clock(Modifier.at(0.5f, 0.935f), (12 * k).sp)
-                edit?.let { e -> ValuePopup(e, d1(e.v) + "°", if (off) GREY else col, onAccept = { edit = null; if (e.v != a.target) setTemp(e.v) }, onDiscard = { edit = null }) }
+                edit?.let { e -> ValuePopup(e, d1(e.v) + "°", if (off) GREY else col, step = { n ->
+                    val v = e.v + n
+                    if (v < 16.0 || v > 30.0) hapA.performHapticFeedback(HapticFeedbackType.LongPress)
+                    e.v = v.coerceIn(16.0, 30.0); e.t = System.currentTimeMillis()
+                }, onAccept = { edit = null; if (e.v != a.target) setTemp(e.v) }, onDiscard = { edit = null }) }
             } else Box(Modifier.fillMaxSize().crown(fr1) { }) {
                 Text(if (m == null) "Aria e timer" else title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tcol, fontSize = (13 * k).sp,
                     modifier = Modifier.at(0.5f, 0.15f).widthIn(max = (150 * k).dp))
@@ -1299,7 +1303,7 @@ fun AcScreen(id: String, nav: NavHostController) {
                 val rows = buildList<@Composable (Modifier, Float) -> Unit> {
                     add { md, w -> ValueRow("↕ Alette", VANE_V.firstOrNull { it.first == a.vs }?.second ?: a.vs, CYAN, w, k, md) { vane(true) } }
                     if (a.hasH) add { md, w -> ValueRow("↔ Alette", VANE_H.firstOrNull { it.first == a.hs }?.second ?: a.hs, CYAN, w, k, md) { vane(false) } }
-                    add { md, w -> ValueRow("༄ Ventola", AC_FANS.firstOrNull { it.first == a.fan }?.second ?: a.fan, CYAN, w, k, md) { fan() } }
+                    add { md, w -> ValueRow("༄ Ventola", AC_FANS.firstOrNull { it.first == a.fan }?.second ?: a.fan, CYAN, w, k, md) { nav.navigate("acfan/$id") } }
                     add { md, w ->
                         ValueRow("⏲ " + durLabel(a.dur), if (a.timer) leftLabel(a.left) else "off", if (a.timer) Color(0xFF111111) else GREY, w, k, md,
                             bg = if (a.timer) ORANGE else BG2, fg = if (a.timer) Color(0xFF111111) else Color.White,
@@ -1384,21 +1388,52 @@ fun AcModeScreen(id: String, nav: NavHostController) {
     var off by remember { mutableStateOf<Boolean?>(null) }
     // spento: si segna l'ultimo modo usato (dal condizionatore), cosi' si vede da dove si riparte
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { try { Api.ac(ctx, id)?.let { a -> off = a.mode == "off"; cur = if (a.mode == "off") Api.acLast(ctx, id, a) else a.mode } } catch (e: Exception) { } } }
+    PickScreen("Modo", AC_MODES, cur) { k ->
+        // solo il modo: spento resta spento (si usera' alla prossima accensione), acceso passa al modo scelto
+        if (off == null) return@PickScreen
+        cur = k
+        Api.prefs(ctx).edit().putString("acl_$id", k).apply()
+        if (off == true) Api.prefs(ctx).edit().putString("acc_$id", k).apply()
+        else scope.launch { val e = withContext(Dispatchers.IO) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(k)) }; Haptic.result(ctx, e) }
+        // indietro una volta sola (se si e' gia' tornati indietro a mano, niente: non si esce dall'app)
+        if (nav.currentDestination?.route == "acmode/{id}" && nav.previousBackStackEntry != null) nav.popBackStack()
+    }
+}
+
+/** Ventola: come il modo, elenco aperto sulla velocita' attuale. */
+@Composable
+fun AcFanScreen(id: String, nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var a by remember { mutableStateOf<Ac?>(null) }
+    LaunchedEffect(Unit) { a = withContext(Dispatchers.IO) { try { Api.ac(ctx, id) } catch (e: Exception) { null } } }
+    val c = a
+    // Auto con il clima spento o in Ventilatore lo split la rifiuta: non si propone
+    val l = AC_FANS.filter { c == null || !(it.first == "auto" && (c.mode == "off" || c.mode == "fan")) }
+    PickScreen("Ventola", l, c?.fan) { k ->
+        if (c == null) return@PickScreen
+        a = c.copy(fan = k)
+        scope.launch { val e = withContext(Dispatchers.IO) { Api.acSet(ctx, id, "fan_mode=" + k.uppercase()) }; Haptic.result(ctx, e) }
+        if (nav.currentDestination?.route == "acfan/{id}" && nav.previousBackStackEntry != null) nav.popBackStack()
+    }
+}
+
+/**
+ * Elenco di scelta: si apre sulla voce attuale (✓), la rotella sposta la
+ * selezione (bordo bianco) e la pagina la segue; il tocco sceglie la voce.
+ */
+@Composable
+fun PickScreen(title: String, items: List<Pair<String, String>>, cur: String?, onPick: (String) -> Unit) {
+    var sel by remember { mutableStateOf(-1) }
+    LaunchedEffect(cur) { if (sel < 0 || cur != null) items.indexOfFirst { it.first == cur }.let { if (it >= 0) sel = it } }
     Scaffold(timeText = { TimeText() }) {
-        CenterScroll {
-            run { Head("Modo") }
-            (AC_MODES).forEach { (k, t) ->
+        CenterScroll(show = if (sel >= 0) sel + 1 else null, onCrown = { n -> sel = ((if (sel < 0) 0 else sel) + n).coerceIn(0, items.size - 1) }) {
+            run { Head(title) }
+            items.forEachIndexed { i, (k, t) ->
                 val on = cur == k
-                Chip(onClick = {
-                    // solo il modo: spento resta spento (si usera' alla prossima accensione), acceso passa al modo scelto
-                    if (off == null) return@Chip
-                    cur = k
-                    Api.prefs(ctx).edit().putString("acl_$id", k).apply()
-                    if (off == true) Api.prefs(ctx).edit().putString("acc_$id", k).apply()
-                    else scope.launch { val e = withContext(Dispatchers.IO) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(k)) }; Haptic.result(ctx, e) }
-                    // indietro una volta sola (se si e' gia' tornati indietro a mano, niente: non si esce dall'app)
-                    if (nav.currentDestination?.route == "acmode/{id}" && nav.previousBackStackEntry != null) nav.popBackStack()
-                }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(t, maxLines = 1, overflow = TextOverflow.Ellipsis) }, icon = { if (on) Text("✓", color = Color(0xFF111111)) },
+                Chip(onClick = { sel = i; onPick(k) },
+                    modifier = Modifier.fillMaxWidth().rowH().then(if (i == sel) Modifier.border(2.dp, Color.White, RoundedCornerShape(50)) else Modifier),
+                    contentPadding = CPAD, label = { Text(t, maxLines = 1, overflow = TextOverflow.Ellipsis) }, icon = { if (on) Text("✓", color = Color(0xFF111111)) },
                     colors = ChipDefaults.chipColors(backgroundColor = if (on) CYAN else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
             }
         }

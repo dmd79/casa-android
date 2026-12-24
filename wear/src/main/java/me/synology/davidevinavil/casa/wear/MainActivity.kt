@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                     composable("group/{k}") { GroupScreen(it.arguments?.getString("k") ?: "", nav) }
                     composable("actimer/{id}") { AcTimerScreen(it.arguments?.getString("id") ?: "", nav) }
                     composable("acmode/{id}") { AcModeScreen(it.arguments?.getString("id") ?: "", nav) }
+                    composable("acfan/{id}") { AcFanScreen(it.arguments?.getString("id") ?: "", nav) }
                 }
             }
         }

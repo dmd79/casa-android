@@ -316,7 +316,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
                 }
             }
             // versione nuova dell'app: in basso, sopra la barra (pollice)
-            act?.let { UpdBanner(it, Modifier.align(Alignment.BottomCenter)) }
+            act?.let { UpdBanner(it, Modifier.align(Alignment.BottomCenter).zIndex(10f)) }   // sopra anche le pagine web (zIndex 1)
         }
     }
     // Barra: solo una striscia sottile in fondo (la pagina finisce sopra);
