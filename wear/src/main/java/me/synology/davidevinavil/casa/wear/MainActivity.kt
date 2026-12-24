@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
                     composable("cam/{k}") { CamLiveScreen(it.arguments?.getString("k") ?: "") }
                     composable("settings") { SettingsScreen(nav) }
                     composable("diag") { DiagScreen() }
+                    composable("homecfg") { HomeCfgScreen(nav) }
+                    composable("hcitem/{k}") { HomeItemScreen(it.arguments?.getString("k") ?: "", nav) }
+                    composable("hcadd/{g}") { HomeAddScreen(it.arguments?.getString("g")?.takeIf { g -> g != "-" }, nav) }
+                    composable("hcgroup/{id}") { HomeGroupScreen(it.arguments?.getString("id") ?: "", nav) }
+                    composable("ugroup/{id}") { UGroupScreen(it.arguments?.getString("id") ?: "", nav) }
                     composable("sens/{id}") { SensScreen(it.arguments?.getString("id") ?: "") }
                     composable("group/{k}") { GroupScreen(it.arguments?.getString("k") ?: "", nav) }
                     composable("actimer/{id}") { AcTimerScreen(it.arguments?.getString("id") ?: "", nav) }

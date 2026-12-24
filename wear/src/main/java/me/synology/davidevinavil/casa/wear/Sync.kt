@@ -48,6 +48,8 @@ class AuthListener : WearableListenerService() {
     override fun onDataChanged(ev: DataEventBuffer) {
         ev.forEach { e ->
             val item = e.dataItem
+            // home organizzata dal telefono
+            if (item.uri.path == "/casa/hcfg/p") HomeCfg.fromPhone(applicationContext, DataMapItem.fromDataItem(item).dataMap.getString("cfg"))
             if (item.uri.path == AuthSync.PATH) DataMapItem.fromDataItem(item).dataMap.let { m ->
                 AuthSync.save(applicationContext, m.getString("ck"), m.getString("who"), m.getString("acs"), m.getString("pub"), m.getString("loc")) }
         }

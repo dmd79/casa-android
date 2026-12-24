@@ -235,110 +235,18 @@ fun Home(nav: NavHostController) {
             err?.let { m -> run { Text(m, color = ORANGE, fontSize = 12.sp, textAlign = TextAlign.Center) } }
             if (devs == null && gates.isEmpty()) run { Text("…", color = GREY) }
             @Suppress("UNUSED_VARIABLE") val hv = HomeList.ver.value
-            val hide = HomeList.hidden(ctx)
-            val gs = gates.filter { "g:" + it.key !in hide }
-            // un'icona per tipo: elenco (con uno solo, direttamente la sua pagina)
-            val gm = LinkedHashMap<String, @Composable () -> Unit>()
-            run {
-                // accessi: un gruppo come gli altri; la sua pagina ha i pulsanti (tocco = apre subito)
-                if (gs.isNotEmpty()) gm["g"] = {
-                    val anyOpen = gs.any { it.stato == "aperto" }
-                    Cell("Accessi", { nav.navigate("gates") }, border = if (anyOpen) YELLOW else null, labelColor = if (anyOpen) YELLOW else GREY) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            GateIcon(gs.firstOrNull { it.stato == "aperto" }?.azione ?: "cancello", anyOpen, if (anyOpen) YELLOW else CYAN, 18.dp)
-                            Text("${gs.size}", fontSize = 12.sp)
-                        }
-                    }
-                }
-                if (th.isNotEmpty()) gm["t"] = {
-                    val d = th.first()
-                    val (_, col) = thermoState(d)
-                    Cell(if (th.size == 1) d.name else "Termostati", { nav.navigate(if (th.size == 1) "thermo/" + d.id else "group/t") }, border = col) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(imageVector = FLAME, contentDescription = null, modifier = Modifier.size(14.dp), alpha = if (d.flame == true) 1f else 0.28f)
-                            Text(f1(d.cur) + "°", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-                if (ac.isNotEmpty()) gm["a"] = {
-                    val on = ac.filter { a -> acModeOf(a) != "off" }
-                    val m = on.firstOrNull()?.let { acModeOf(it) }
-                    Cell("Clima", { nav.navigate(if (ac.size == 1) "ac/" + ac.first().id else "group/a") }, border = if (m != null) acColor(m) else Color(0xFF5A6266)) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(imageVector = modeIcon(m ?: "cool"), contentDescription = null, modifier = Modifier.size(14.dp),
-                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (m != null) acColor(m) else GREY))
-                            Text(if (ac.size == 1) f1(Rooms.v[ac.first().id] ?: ac.first().cur) + "°" else "${ac.size}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-                if (se.isNotEmpty()) gm["s"] = {
-                    Cell("Sensori", { nav.navigate("group/s") }) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(imageVector = THERMO_IC, contentDescription = null, modifier = Modifier.size(14.dp),
-                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(CYAN))
-                            Text("${se.size}", fontSize = 12.sp)
-                        }
-                    }
-                }
-                // telecamere (Frigate): gruppo con le anteprime
-                if (cams.isNotEmpty()) gm["c"] = {
-                    Cell("Telecamere", { nav.navigate("cams") }) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CamIcon(CYAN)
-                            Text("${cams.size}", fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-            // righe: 1) accessi (fino a 3, oltre: i primi 2 e "Tutti"), 2) clima (idem),
-            // 3) Termostato, Sensori, Telecamere; ⚙ piccolo in fondo (si scorre se serve)
-            val allCell: (String, Int, String) -> @Composable () -> Unit = { lab, n, route -> {
-                Cell(lab, { nav.navigate(route) }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("+${n}", color = CYAN, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("tutti", color = GREY, fontSize = 8.sp)
-                    }
-                }
-            } }
-            val gOrd = HomeList.sort(ctx, gs.map { "g:" + it.key }).mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } }
-            val row1: List<@Composable () -> Unit> =
-                (if (gOrd.size <= 3) gOrd else gOrd.take(2)).map { g -> @Composable {
-                    val m = gmsg[g.key]
-                    val open = g.stato == "aperto" || (g.stato == null && m == "✓")
-                    Cell(m?.let { if (it == "✓") "✓ inviato" else it } ?: g.label, { openGate(g) }, onLong = { nav.navigate("gate/" + g.key) },
-                        border = if (open) YELLOW else null,
-                        labelColor = when { m == "✓" -> GREEN; m == "invio…" -> GREY; m != null -> ORANGE; open -> YELLOW; else -> GREY }) {
-                        GateIcon(g.azione, open, if (open) YELLOW else CYAN, 28.dp)
-                    }
-                } } + (if (gOrd.size > 3) listOf(allCell("Accessi", gOrd.size - 2, "gates")) else emptyList())
-            // clima nell'ordine scelto, senza i nascosti
-            val acs = HomeList.sort(ctx, ac.map { "a:" + it.id }).filter { it !in hide }.mapNotNull { k -> ac.firstOrNull { "a:" + it.id == k } }
-            val row2: List<@Composable () -> Unit> =
-                (if (acs.size <= 3) acs else acs.take(2)).map { d -> @Composable {
-                    val m = acModeOf(d)
-                    val on = m != "off"
-                    Cell(d.name, { nav.navigate("ac/" + d.id) }, border = if (on) acColor(m) else null) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(imageVector = modeIcon(if (on) m else Api.prefs(ctx).getString("acl_" + d.id, null) ?: "cool"), contentDescription = null, modifier = Modifier.size(13.dp),
-                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) acColor(m) else GREY))
-                            Text(f1(Rooms.v[d.id] ?: d.cur) + "°", fontSize = 11.sp, color = if (on) Color.White else Color(0xFFAAAAAA))
-                        }
-                    }
-                } } + (if (acs.size > 3) listOf(allCell("Clima", acs.size - 2, "group/a")) else emptyList())
-            // ⚙: un pallino come gli altri (nella terza riga se c'e' posto, se no sotto: si scorre)
-            val gear: @Composable () -> Unit = {
-                Cell("Impostazioni", { nav.navigate("settings") }) {
-                    Image(painterResource(R.drawable.ic_settings), "Impostazioni", Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY))
-                }
-            }
-            // tutto in una pagina, senza scorrere: 3 / 4 / 3 (la riga in mezzo e' la piu' larga dello schermo)
-            //  1) accessi   2) clima + termostato   3) sensori, telecamere, impostazioni
-            // terza fila: Termostato, Sensori, Telecamere nell'ordine scelto; poi, scorrendo, Impostazioni
-            val row3 = HomeList.sort(ctx, listOf("t", "s", "c")).filter { it !in hide }.mapNotNull { gm[it] }
+            // pagine scelte in ⚙ → Organizza home (o dal telefono): fino a 3, ognuna fino a 9 pallini
+            LaunchedEffect(devs, gates, cams, hv) { HomeCfg.publish(ctx) }
+            val cfg = HomeCfg.cur(ctx)
             val k = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 248f
+            var first = true
             androidx.compose.runtime.CompositionLocalProvider(LocalCell provides (44 * k).dp) {
-                listOf(row1, row2, row3).filter { it.isNotEmpty() }.forEach { row ->
-                    run { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } } }
+                cfg.pages.forEach { keys ->
+                    val rows = cellRows(keys, nav)
+                    if (rows.isEmpty()) return@forEach
+                    if (!first) PageBreak()
+                    first = false
+                    rows.forEach { it() }
                 }
             }
             run {
@@ -670,8 +578,8 @@ fun SettingsScreen(nav: NavHostController) {
                     label = { Text("Registro comandi", maxLines = 1) }, secondaryLabel = { Text("orari di tocchi, risposte e disegni", color = GREY, maxLines = 1) })
             }
             run {
-                Chip(onClick = { nav.navigate("homelist") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
-                    label = { Text("Elementi dell'elenco", maxLines = 1) }, secondaryLabel = { Text("quali mostrare e in che ordine", color = GREY, maxLines = 2) })
+                Chip(onClick = { nav.navigate("homecfg") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    label = { Text("Organizza home", maxLines = 1) }, secondaryLabel = { Text("pagine, ordine e gruppi", color = GREY, maxLines = 2) })
             }
             run {
                 var vib by remember { mutableStateOf(Haptic.on(ctx)) }
