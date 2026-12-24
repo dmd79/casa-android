@@ -344,7 +344,7 @@ fun Home(nav: NavHostController) {
                 // stessa misura delle voci dentro le impostazioni (Chip a tutta larghezza)
                 PageBreak()
                 // intestazione come quella del menu Impostazioni
-                ListHeader { Text("Menu") }
+                Head("Menu")
                 Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth(),
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
                     icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
@@ -588,6 +588,10 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
     }
 }
 
+/** Titolo compatto di pagina: sta subito sotto l'ora (ListHeader lasciava troppo spazio sopra). */
+@Composable
+fun Head(t: String) { Text(t, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 2.dp)) }
+
 /** Dentro CenterScroll: in fondo alla pagina in corso, fuori dal conteggio dello spazio. */
 @Composable
 fun PageFoot(content: @Composable () -> Unit) { Box(Modifier.layoutId("foot")) { content() } }
@@ -616,7 +620,7 @@ fun SettingsScreen(nav: NavHostController) {
     val act = ctx as? android.app.Activity
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
-            run { ListHeader { Text("Impostazioni") } }
+            run { Head("Impostazioni") }
             // relay in uso: in casa (verde), da fuori (giallo), non raggiungibile (rosso); tocco = riprova
             run {
                 var st by remember { mutableStateOf(Api.inUse()) }
@@ -1338,7 +1342,7 @@ fun AcTimerScreen(id: String, nav: NavHostController) {
     LaunchedEffect(Unit) { a = withContext(Dispatchers.IO) { try { Api.ac(ctx, id) } catch (e: Exception) { null } } }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
-            run { ListHeader { Text("Timer") } }
+            run { Head("Timer") }
             (TIMER_OPTS).forEach { mn ->
                 val on = a?.dur == mn
                 Chip(onClick = {
@@ -1385,7 +1389,7 @@ fun AcModeScreen(id: String, nav: NavHostController) {
     LaunchedEffect(Unit) { cur = withContext(Dispatchers.IO) { try { Api.ac(ctx, id)?.let { a -> if (a.mode == "off") Api.acLast(ctx, id, a) else a.mode } } catch (e: Exception) { null } } }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
-            run { ListHeader { Text("Modo") } }
+            run { Head("Modo") }
             (AC_MODES).forEach { (k, t) ->
                 val on = cur == k
                 Chip(onClick = {
