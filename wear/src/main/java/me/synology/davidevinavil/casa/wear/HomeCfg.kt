@@ -480,19 +480,19 @@ fun HomeCfgScreen(nav: NavHostController) {
                 l.forEach { key ->
                     Chip(onClick = { nav.navigate("hcitem/" + enc(key)) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
                         label = { Text(names[key] ?: "(non c'è più)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(kindLabel(key), color = GREY, maxLines = 1) })
+                        secondaryLabel = { Text(kindLabel(key), color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 }
             }
-            Chip(onClick = { nav.navigate("hcadd/-") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("+ Aggiungi elemento") })
+            Chip(onClick = { nav.navigate("hcadd/-") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("+ Aggiungi elemento", maxLines = 1, overflow = TextOverflow.Ellipsis) })
             Text("Gruppi miei", color = GREY, fontSize = 12.sp)
             c.groups.forEach { g ->
                 Chip(onClick = { nav.navigate("hcgroup/" + g.id) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                    label = { Text(g.name, maxLines = 1) }, secondaryLabel = { Text("${g.items.size} elementi" + if (HomeCfg.where(c, "U:" + g.id) == null) " · non in home" else "", color = GREY, maxLines = 1) })
+                    label = { Text(g.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text("${g.items.size} elementi" + if (HomeCfg.where(c, "U:" + g.id) == null) " · non in home" else "", color = GREY, maxLines = 1) })
             }
             Chip(onClick = { val id = HomeCfg.newGroup(ctx); nav.navigate("hcgroup/$id") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                label = { Text("+ Nuovo gruppo") }, secondaryLabel = { Text("il nome si cambia dal telefono", color = GREY, maxLines = 1) })
+                label = { Text("+ Nuovo gruppo", maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text("il nome si cambia dal telefono", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             if (HomeCfg.saved.value != null) Chip(onClick = { HomeCfg.save(ctx, null) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                label = { Text("Ripristina", maxLines = 1) }, secondaryLabel = { Text("come all'inizio", color = GREY) })
+                label = { Text("Ripristina", maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text("come all'inizio", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
         }
     }
 }
@@ -513,18 +513,18 @@ fun HomeItemScreen(key: String, nav: NavHostController) {
             Text(when { w == null -> "non in home"; w.second != null -> "nel gruppo " + (c.groups.firstOrNull { it.id == w.second }?.name ?: ""); else -> "pagina ${w.first + 1}, posto ${w.third + 1}" }, color = GREY, fontSize = 11.sp)
             note?.let { Text(it, color = ORANGE, fontSize = 11.sp) }
             if (w != null) {
-                Chip(onClick = { HomeCfg.move(ctx, key, -1) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("▲ Prima") })
-                Chip(onClick = { HomeCfg.move(ctx, key, 1) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("▼ Dopo") })
+                Chip(onClick = { HomeCfg.move(ctx, key, -1) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("▲ Prima", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                Chip(onClick = { HomeCfg.move(ctx, key, 1) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("▼ Dopo", maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
             for (p in 0 until HomeCfg.PAGES) if (w == null || w.second != null || w.first != p)
                 Chip(onClick = { note = if (HomeCfg.toPage(ctx, key, p)) null else "pagina ${p + 1} piena" }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                    label = { Text("In pagina ${p + 1}") })
+                    label = { Text("In pagina ${p + 1}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
             if (!key.startsWith("U:")) c.groups.filter { it.id != w?.second }.forEach { g ->
                 Chip(onClick = { note = if (HomeCfg.toGroup(ctx, key, g.id)) null else "gruppo pieno" }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
                     label = { Text("Nel gruppo " + g.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
             if (w != null) Chip(onClick = { HomeCfg.remove(ctx, key); nav.popBackStack() }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                label = { Text("Togli", color = ORANGE) }, secondaryLabel = { Text(if (w.second != null) "dal gruppo" else "dalla home", color = GREY) })
+                label = { Text("Togli", color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text(if (w.second != null) "dal gruppo" else "dalla home", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
         }
     }
 }
@@ -548,7 +548,7 @@ fun HomeAddScreen(gid: String?, nav: NavHostController) {
                         else (0 until HomeCfg.PAGES).any { p -> HomeCfg.cur(ctx).pages[p].size < HomeCfg.PER && HomeCfg.toPage(ctx, it2.key, p) }
                     note = if (ok) null else if (gid != null) "gruppo pieno" else "pagine piene"
                 }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                    label = { Text(it2.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text(kindLabel(it2.key), color = GREY, maxLines = 1) })
+                    label = { Text(it2.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text(kindLabel(it2.key), color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
         }
     }
@@ -570,13 +570,13 @@ fun HomeGroupScreen(id: String, nav: NavHostController) {
             Text("${g.items.size}/${HomeCfg.PER}" + if (HomeCfg.where(c, "U:$id") == null) " · non in home" else "", color = GREY, fontSize = 11.sp)
             g.items.forEach { key ->
                 Chip(onClick = { nav.navigate("hcitem/" + enc(key)) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                    label = { Text(names[key] ?: "(non c'è più)", maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text(kindLabel(key), color = GREY, maxLines = 1) })
+                    label = { Text(names[key] ?: "(non c'è più)", maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text(kindLabel(key), color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
-            Chip(onClick = { nav.navigate("hcadd/$id") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("+ Aggiungi elemento") })
+            Chip(onClick = { nav.navigate("hcadd/$id") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col, label = { Text("+ Aggiungi elemento", maxLines = 1, overflow = TextOverflow.Ellipsis) })
             if (HomeCfg.where(c, "U:$id") == null) Chip(onClick = { nav.navigate("hcitem/" + enc("U:$id")) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                label = { Text("Metti in home") })
+                label = { Text("Metti in home", maxLines = 1, overflow = TextOverflow.Ellipsis) })
             Chip(onClick = { HomeCfg.deleteGroup(ctx, id); nav.popBackStack() }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = col,
-                label = { Text("Elimina gruppo", color = ORANGE) }, secondaryLabel = { Text("gli elementi tornano liberi", color = GREY) })
+                label = { Text("Elimina gruppo", color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text("gli elementi tornano liberi", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
         }
     }
 }

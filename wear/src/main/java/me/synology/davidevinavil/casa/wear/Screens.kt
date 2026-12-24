@@ -229,7 +229,7 @@ fun Home(nav: NavHostController) {
         CenterScroll(gap = 4, bottom = 90, more = true) {
             if (!login) {
                 run { Text("Apri Casa sul telefono per entrare", textAlign = TextAlign.Center, color = GREY, fontSize = 13.sp) }
-                run { Chip(onClick = { scope.launch { AuthSync.ask(ctx); delay(2500); S.load(ctx) } }, label = { Text("Riprova") }, colors = chipCol) }
+                run { Chip(onClick = { scope.launch { AuthSync.ask(ctx); delay(2500); S.load(ctx) } }, label = { Text("Riprova", maxLines = 1, overflow = TextOverflow.Ellipsis) }, colors = chipCol) }
                 return@CenterScroll
             }
             err?.let { m -> run { Text(m, color = ORANGE, fontSize = 12.sp, textAlign = TextAlign.Center) } }
@@ -258,11 +258,11 @@ fun Home(nav: NavHostController) {
                 Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD,
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
                     icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
-                    label = { Text("Impostazioni") })
+                    label = { Text("Impostazioni", maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 // aggiornamento e versione: qui, sotto Impostazioni (non piu' dentro le impostazioni)
                 Chip(onClick = { act?.let { Upd.start(it) } }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD,
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
-                    label = { Text("Aggiornamento app", maxLines = 1) },
+                    label = { Text("Aggiornamento app", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" } }
                 PageFoot { Text("Casa $ver", color = GREY, fontSize = 11.sp) }
@@ -564,8 +564,8 @@ fun SettingsScreen(nav: NavHostController) {
                 val col = when { busy || st == null -> GREY; fail -> Color(0xFFFF4D3D); home -> GREEN; else -> YELLOW }
                 Chip(onClick = { probe() }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
                     icon = { Box(Modifier.size(10.dp).clip(CircleShape).background(col)) },
-                    label = { Text(when { busy -> "Relay: prova…"; fail -> "Relay: non raggiungibile"; home -> "Relay: in casa"; else -> "Relay: da fuori" }, maxLines = 1) },
-                    secondaryLabel = { Text((st ?: "").removePrefix("https://").removePrefix("http://") + " · tocca per riprovare", color = GREY, maxLines = 2) })
+                    label = { Text(when { busy -> "Relay: prova…"; fail -> "Relay: non raggiungibile"; home -> "Relay: in casa"; else -> "Relay: da fuori" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text((st ?: "").removePrefix("https://").removePrefix("http://").substringBefore(":"), color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
             // ultimi dati e ultima notifica push
             run {
@@ -573,22 +573,22 @@ fun SettingsScreen(nav: NavHostController) {
                 fun hm(t: Long) = if (t == 0L) "—" else java.text.SimpleDateFormat(
                     if (System.currentTimeMillis() - t < 20 * 3600_000L) "HH:mm" else "d/M HH:mm", java.util.Locale.ITALY).format(java.util.Date(t))
                 Chip(onClick = { }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
-                    label = { Text("Connessione") },
-                    secondaryLabel = { Text("dati ${hm(p.getLong("data_t", 0))} · push ${hm(p.getLong("push_t", 0))}", color = GREY, maxLines = 1) })
+                    label = { Text("Connessione", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text("dati ${hm(p.getLong("data_t", 0))} · push ${hm(p.getLong("push_t", 0))}", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
             run {
                 Chip(onClick = { nav.navigate("diag") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
-                    label = { Text("Registro comandi", maxLines = 1) }, secondaryLabel = { Text("orari di tocchi, risposte e disegni", color = GREY, maxLines = 1) })
+                    label = { Text("Registro comandi", maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text("orari di tocchi, risposte e disegni", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
             run {
                 Chip(onClick = { nav.navigate("homecfg") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
-                    label = { Text("Organizza home", maxLines = 1) }, secondaryLabel = { Text("pagine, ordine e gruppi", color = GREY, maxLines = 2) })
+                    label = { Text("Organizza home", maxLines = 1, overflow = TextOverflow.Ellipsis) }, secondaryLabel = { Text("pagine, ordine e gruppi", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
             run {
                 var vib by remember { mutableStateOf(Haptic.on(ctx)) }
                 ToggleChip(checked = vib, onCheckedChange = { vib = it; Api.prefs(ctx).edit().putBoolean("vib", it).apply(); if (it) Haptic.result(ctx, null) },
-                    modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text("Vibrazione") },
-                    secondaryLabel = { Text("a comando riuscito / fallito", color = GREY, maxLines = 2) },
+                    modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text("Vibrazione", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text("a comando riuscito / fallito", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     toggleControl = { Switch(checked = vib) },
                     // tinta unita come le altre voci (niente sfumatura)
                     colors = ToggleChipDefaults.toggleChipColors(checkedStartBackgroundColor = BG2, checkedEndBackgroundColor = BG2,
@@ -1277,7 +1277,7 @@ fun AcTimerScreen(id: String, nav: NavHostController) {
                         }
                         nav.popBackStack()
                     }
-                }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(durLabel(mn) + if (on) "  ✓" else "") },
+                }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(durLabel(mn) + if (on) "  ✓" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = ChipDefaults.chipColors(backgroundColor = if (on) ORANGE else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
             }
         }
@@ -1326,7 +1326,7 @@ fun AcModeScreen(id: String, nav: NavHostController) {
                     else scope.launch { val e = withContext(Dispatchers.IO) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(k)) }; Haptic.result(ctx, e) }
                     // indietro una volta sola (se si e' gia' tornati indietro a mano, niente: non si esce dall'app)
                     if (nav.currentDestination?.route == "acmode/{id}" && nav.previousBackStackEntry != null) nav.popBackStack()
-                }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(t) }, icon = { if (on) Text("✓", color = Color(0xFF111111)) },
+                }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(t, maxLines = 1, overflow = TextOverflow.Ellipsis) }, icon = { if (on) Text("✓", color = Color(0xFF111111)) },
                     colors = ChipDefaults.chipColors(backgroundColor = if (on) CYAN else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
             }
         }
@@ -1459,7 +1459,7 @@ fun DiagScreen() {
         CenterScroll(gap = 3) {
             Head("Registro comandi")
             Chip(onClick = { Diag.clear(ctx); l = Diag.lines(ctx) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = ChipDefaults.chipColors(backgroundColor = BG2),
-                label = { Text("Cancella registro", maxLines = 1) })
+                label = { Text("Cancella registro", maxLines = 1, overflow = TextOverflow.Ellipsis) })
             if (l.isEmpty()) Text("vuoto", color = GREY, fontSize = 12.sp)
             l.forEach { Text(it, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) }
         }
