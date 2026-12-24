@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "Casa"
 include(":app")
 include(":wear")
+include(":mpd")

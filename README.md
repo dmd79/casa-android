@@ -84,3 +84,18 @@ app/src/main/java/me/synology/davidevinavil/casa/
   App.kt, Control.kt  Clima BT: schermate
   Theme.kt            colori e icone
 ```
+
+## MPD (app per l'orologio, modulo `mpd`)
+
+Comanda un player MPD (per esempio moOde) direttamente dall'orologio: niente
+telefono, relay o Home Assistant. È un'app a sé (`MpdWear.apk`), si installa
+accanto a Casa.
+
+- **Collegamento**: in automatico usa la rete già attiva (telefono via
+  Bluetooth o Wi-Fi) e, se il player non risponde, il Wi-Fi dell'orologio.
+- **Player**: tieni premuto play/pausa per fermare; tocca il tempo per andare
+  avanti e indietro con la corona.
+- **Impostazioni**: tutte dall'orologio (player, corona, passi, volume
+  massimo, notifica fissa, cartella delle radio).
+- **Aggiornamento**: l'orologio legge `mpd-versione.txt` dall'ultima release
+  pubblica. A ogni modifica va aumentato `versionCode` in `mpd/build.gradle.kts`.

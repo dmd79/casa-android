@@ -1,0 +1,368 @@
+package me.synology.davidevinavil.mpd
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material.Text
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+private fun si(b: Boolean) = if (b) "sì" else "no"
+
+// ── musica ─────────────────────────────────────────────────
+
+private const val WIN = 40
+
+/** Coda: si legge a pezzi, intorno al brano in corso (puo' avere migliaia di brani). */
+@Composable
+fun QueueScreen() {
+    val st = Player.status
+    var from by remember { mutableIntStateOf((st.pos - 5).coerceAtLeast(0)) }
+    var to by remember { mutableIntStateOf((st.pos - 5).coerceAtLeast(0) + WIN) }
+    var list by remember { mutableStateOf<List<Song>?>(null) }
+    var placed by remember { mutableStateOf(false) }
+    val state = rememberScalingLazyListState(0)
+    LaunchedEffect(from, to, Player.queueVer) {
+        Player.io { m ->
+            // gli estremi oltre la coda sono ammessi, l'inizio no
+            val n = Parse.status(m.cmd("status")).len
+            if (from >= n) emptyList() else Parse.songs(m.cmd("playlistinfo", "$from:${minOf(to, n)}"))
+        }?.let { list = it }
+    }
+    // la prima volta ci si porta sul brano in corso, quando le voci sono gia' nella pagina
+    LaunchedEffect(list != null) {
+        val l = list ?: return@LaunchedEffect
+        if (placed) return@LaunchedEffect
+        placed = true
+        val i = l.indexOfFirst { it.id == st.songId }
+        if (i >= 0) { androidx.compose.runtime.withFrameNanos { }; state.scrollToItem(i + 1 + (if (from > 0) 1 else 0)) }
+    }
+    Page("Coda", state) {
+        val l = list
+        when {
+            l == null -> item { Info(Player.info ?: "leggo…") }
+            l.isEmpty() -> item { Info("la coda è vuota") }
+            else -> {
+                if (from > 0) item(key = "su") { Item("Precedenti…", center = true) { from = (from - WIN).coerceAtLeast(0) } }
+                items(l, key = { it.id ?: it.pos }) { s ->
+                    val on = s.id == Player.status.songId
+                    Item(s.title, s.sub, if (on) R.drawable.ic_volume else null, if (s.secs > 0) mmss(s.secs.toDouble()) else null, on) { s.id?.let(Player::play) }
+                }
+                if (Player.status.len > to) item(key = "giu") { Item("Successivi…", center = true) { to += WIN } }
+            }
+        }
+    }
+}
+
+@Composable
+fun MenuScreen(nav: NavController) = Page("Menu") {
+    if (Upd.avail.value) item { Item("Versione nuova", "si installa da Impostazioni", on = true) { nav.navigate("settings") } }
+    item { Item("Playlist", icon = R.drawable.ic_queue) { nav.navigate("playlists") } }
+    item { Item("Radio", icon = R.drawable.ic_radio) { nav.navigate("radio") } }
+    item { Item("Cartelle", icon = R.drawable.ic_folder) { nav.navigate("folder/" + android.net.Uri.encode("/")) } }
+    item { Item("Volume", icon = R.drawable.ic_volume, value = Player.status.volume?.toString() ?: "fisso") { nav.navigate("volume") } }
+    item { Item("Casuale", icon = R.drawable.ic_shuffle, value = si(Player.status.random)) { Player.random() } }
+    item { Item("Ripeti", icon = R.drawable.ic_repeat, value = Player.status.let { if (!it.repeat) "no" else if (it.single) "brano" else "coda" }) { Player.repeat() } }
+    item { Item("Uscite audio", icon = R.drawable.ic_volume) { nav.navigate("outputs") } }
+    if (Conf.servers.size > 1) item { Item("Player", icon = R.drawable.ic_note, value = Conf.server?.label) { nav.navigate("servers") } }
+    item { Item("Impostazioni", icon = R.drawable.ic_settings) { nav.navigate("settings") } }
+}
+
+@Composable
+private fun Entries(title: String, empty: String, open: suspend (Entry) -> Unit, read: (Mpd, String?) -> Pair<List<Entry>, List<Entry>>) {
+    val scope = rememberCoroutineScope()
+    var dir by rememberSaveable { mutableStateOf<String?>(null) }
+    var data by remember { mutableStateOf<Pair<List<Entry>, List<Entry>>?>(null) }
+    var fail by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(dir) { data = null; fail = false; val r = Player.io { read(it, dir) }; if (r == null) fail = true else data = r }
+    Page(dir?.substringAfterLast('/') ?: title) {
+        val d = data
+        when {
+            fail -> item { Info("elenco non disponibile", RED) }
+            d == null -> item { Info("leggo…") }
+            d.first.isEmpty() && d.second.isEmpty() -> item { Info(empty) }
+            else -> {
+                if (dir != null) item { Item("Indietro", center = true) { dir = null } }
+                items(d.first) { e -> Item(e.name, icon = R.drawable.ic_folder) { dir = e.path } }
+                items(d.second) { e ->
+                    Item(e.name, if (busy == e.path) "carico…" else null, on = busy == e.path) {
+                        if (busy == null) { busy = e.path; scope.launch { open(e); busy = null } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlaylistsScreen(nav: NavController) = Entries("Playlist", "nessuna playlist salvata", { e -> Chosen.ask(nav, e.name) { m, how -> Cmd.playlist(m, e.path, how) } }) { m, _ -> emptyList<Entry>() to Parse.playlists(m.cmd("listplaylists")) }
+
+/** Radio: i file .pls/.m3u nella cartella delle radio (in moOde "RADIO"). */
+@Composable
+fun RadioScreen(nav: NavController) = Entries("Radio", "nessuna radio nella cartella “${Conf.radioDir}”: si cambia in Impostazioni", { e -> if (Player.radio(e)) nav.popBackStack("player", false) }) { m, d ->
+    try { m.cmd("lsinfo", d ?: Conf.radioDir).let { Parse.dirs(it) to Parse.playlists(it) } }
+    catch (e: MpdError) { if (e.code == 50) emptyList<Entry>() to emptyList() else throw e }
+}
+
+/** Musica scelta, in attesa di sapere dove metterla. */
+object Chosen {
+    var label = ""; private set
+    var run: ((Mpd, How) -> Int)? = null; private set
+    fun ask(nav: NavController, name: String, f: (Mpd, How) -> Int) { label = name; run = f; nav.navigate("how") }
+}
+
+@Composable
+fun HowScreen(nav: NavController) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<How?>(null) }
+    Page(Chosen.label.let { if (it.length > 22) it.take(21) + "…" else it }) {
+        items(How.entries) { h ->
+            Item(h.label, if (busy == h) "carico…" else null, when (h) { How.REPLACE -> R.drawable.ic_play; How.END -> R.drawable.ic_queue; How.START -> R.drawable.ic_add }, on = busy == h) {
+                val f = Chosen.run
+                if (busy != null || f == null) return@Item
+                busy = h
+                scope.launch {
+                    val n = Player.io { f(it, h) }
+                    busy = null
+                    if (n == null) return@launch
+                    if (h == How.REPLACE) nav.popBackStack("player", false)
+                    else { nav.popBackStack(); Player.say((if (n == 1) "1 brano aggiunto " else "$n brani aggiunti ") + (if (h == How.END) "in coda" else "all'inizio"), true) }
+                }
+            }
+        }
+    }
+}
+
+/** Cartelle della musica: ogni livello e' una pagina, lo scorrimento indietro torna a quella sopra. */
+@Composable
+fun FolderScreen(path: String, nav: NavController) {
+    val dir = path.trim('/')
+    var data by remember { mutableStateOf<Pair<List<Entry>, List<Song>>?>(null) }
+    var fail by remember { mutableStateOf(false) }
+    LaunchedEffect(dir) {
+        val r = Player.io { m -> (if (dir.isEmpty()) m.cmd("lsinfo") else m.cmd("lsinfo", dir)).let { Parse.dirs(it) to Parse.songs(it) } }
+        if (r == null) fail = true else data = r
+    }
+    Page(if (dir.isEmpty()) "Cartelle" else dir.substringAfterLast('/')) {
+        val d = data
+        when {
+            fail -> item { Info("cartella non disponibile", RED) }
+            d == null -> item { Info("leggo…") }
+            d.first.isEmpty() && d.second.isEmpty() -> item { Info("cartella vuota") }
+            else -> {
+                if (dir.isNotEmpty()) item { Item("Tutta la cartella", icon = R.drawable.ic_play, on = true) { Chosen.ask(nav, dir.substringAfterLast('/')) { m, how -> Cmd.folder(m, dir, how) } } }
+                items(d.first) { e -> Item(e.name, icon = R.drawable.ic_folder) { nav.navigate("folder/" + android.net.Uri.encode("/" + e.path)) } }
+                items(d.second) { s ->
+                    Item(s.title, s.sub, value = if (s.secs > 0) mmss(s.secs.toDouble()) else null) {
+                        // sostituendo suona la cartella da quel brano; aggiungendo entra solo il brano
+                        Chosen.ask(nav, s.title) { m, how -> if (how == How.REPLACE) Cmd.songs(m, d.second.map { it.file }, d.second.indexOf(s), how) else Cmd.songs(m, listOf(s.file), 0, how) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OutputsScreen() {
+    var l by remember { mutableStateOf<List<Parse.Output>?>(null) }
+    LaunchedEffect(Player.queueVer) { Player.io { Parse.outputs(it.cmd("outputs")) }?.let { l = it } }
+    Page("Uscite audio") {
+        val x = l
+        if (x == null) item { Info(Player.info ?: "leggo…") }
+        else items(x) { o -> Item(o.name, icon = if (o.on) R.drawable.ic_check else R.drawable.ic_volume, on = o.on) { Player.output(o.id) } }
+    }
+}
+
+// ── impostazioni ───────────────────────────────────────────
+
+@Composable
+fun SettingsScreen(nav: NavController) {
+    val act = LocalContext.current as? android.app.Activity
+    val ctx = LocalContext.current
+    val ask = rememberAskNotify()
+    val dir = rememberTextInput("Cartella delle radio") { if (it.isNotBlank()) Conf.radioDir(it) }
+    Page("Impostazioni") {
+        item { Item("Player", Conf.server?.label, R.drawable.ic_note) { nav.navigate("servers") } }
+        item { Item("Connessione", Conf.mode.label, R.drawable.ic_wifi) { nav.navigate("net") } }
+        item { Item("Corona", Conf.crown.label) { nav.navigate("pick/crown") } }
+        item { Item("Passo volume", value = "${Conf.step}") { nav.navigate("pick/step") } }
+        item { Item("Passo avanzamento", value = "${Conf.seek} s") { nav.navigate("pick/seek") } }
+        item { Item("Volume massimo", value = "${Conf.max}") { nav.navigate("pick/max") } }
+        item { Item("Vibrazione", value = si(Conf.vibra)) { Conf.vibra(!Conf.vibra) } }
+        item { Item("Copertina", value = si(Conf.cover)) { Conf.cover(!Conf.cover); Player.coverChanged() } }
+        item { Item("Schermo acceso", "con l'app aperta", value = si(Conf.screenOn)) { Conf.screenOn(!Conf.screenOn) } }
+        item { Item("Notifica fissa", if (Conf.live != Show.NONE && !Live.allowed(ctx)) "manca il permesso: tocca" else Conf.live.label) {
+            if (Conf.live != Show.NONE && !Live.allowed(ctx)) ask() else nav.navigate("pick/live")
+        } }
+        item { Item("Radio", if (Conf.replace) "sostituisce la coda" else "si aggiunge in fondo", R.drawable.ic_radio) { Conf.replace(!Conf.replace) } }
+        item { Item("Cartella radio", Conf.radioDir, R.drawable.ic_folder) { dir() } }
+        item { Item("Aggiornamento app", Upd.msg.value ?: "tocca per controllare", on = Upd.avail.value) { act?.let(Upd::start) } }
+        item { Info("MPD per orologio ${BuildConfig.VERSION_NAME}") }
+    }
+}
+
+@Composable
+fun PickScreen(kind: String, nav: NavController) {
+    fun back() { nav.popBackStack() }
+    when (kind) {
+        "crown" -> Page("Corona, nel player") { items(Crown.entries) { c -> Item(c.label, on = Conf.crown == c) { Conf.crown(c); back() } } }
+        "seek" -> Page("Passo avanzamento") { items(listOf(5, 10, 30)) { v -> Item("$v secondi", on = Conf.seek == v, center = true) { Conf.seek(v); back() } } }
+        "live" -> Page("Mentre suona") { items(Show.entries) { v -> Item(v.label, on = Conf.live == v) { Conf.live(v); Player.live(); back() } } }
+        "step" -> Page("Passo volume") { items(listOf(1, 2, 3, 5, 10)) { v -> Item("$v", on = Conf.step == v, center = true) { Conf.step(v); back() } } }
+        else -> Page("Volume massimo") { items((100 downTo 10 step 5).toList()) { v -> Item("$v", on = Conf.max == v, center = true) { Conf.max(v); back() } } }
+    }
+}
+
+@Composable
+fun NetScreen() = Page("Connessione") {
+    items(Mode.entries) { m ->
+        Item(m.label, when (m) { Mode.AUTO -> "telefono se c'è, se no Wi-Fi"; else -> null }, when { Conf.mode == m -> R.drawable.ic_check; m == Mode.PHONE -> R.drawable.ic_phone; else -> R.drawable.ic_wifi }, on = Conf.mode == m) {
+            if (Conf.mode != m) { Conf.mode(m); Player.restart() }
+        }
+    }
+    item { Info(Player.info ?: "ora: ${Player.via}", if (Player.failed && Player.info != null) RED else GREY) }
+}
+
+/** Player che si sta modificando: si salva solo con "Prova e salva". */
+object Draft {
+    var s by mutableStateOf(Server("")); private set
+    fun new(host: String = "", port: Int = 6600) { s = Server(UUID.randomUUID().toString(), host = host, port = port) }
+    fun edit(x: Server) { s = x }
+    fun set(x: Server) { s = x }
+}
+
+@Composable
+fun ServersScreen(nav: NavController) = Page("Player") {
+    items(Conf.servers) { s ->
+        val on = s.id == Conf.server?.id
+        Item(s.label, "${s.host}:${s.port}", if (on) R.drawable.ic_check else R.drawable.ic_note, on = on) { Draft.edit(s); nav.navigate("server") }
+    }
+    item { Item("Cerca in rete", icon = R.drawable.ic_search) { nav.navigate("scan") } }
+    item { Item("Aggiungi a mano", icon = R.drawable.ic_add) { Draft.new(); nav.navigate("server") } }
+}
+
+@Composable
+fun ServerScreen(nav: NavController) {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val d = Draft.s
+    val known = Conf.servers.any { it.id == d.id }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var bad by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
+    val name = rememberTextInput("Nome") { Draft.set(Draft.s.copy(name = it)) }
+    val pass = rememberTextInput("Password") { Draft.set(Draft.s.copy(pass = it)) }
+    fun done() { Conf.save(Draft.s); Player.restart(); nav.popBackStack("player", false) }
+    Page(if (known) d.label else "Nuovo player") {
+        if (known && d.id != Conf.server?.id && d == Conf.servers.first { it.id == d.id })
+            item { Item("Usa questo", icon = R.drawable.ic_check, on = true) { Conf.use(d.id); Player.restart(); nav.popBackStack("player", false) } }
+        item { Item("Indirizzo", d.host.ifBlank { "da inserire" }) { nav.navigate("pad/host") } }
+        item { Item("Porta", value = "${d.port}") { nav.navigate("pad/port") } }
+        item { Item("Nome", d.name.ifBlank { "facoltativo" }) { name() } }
+        item { Item("Password", if (d.pass.isBlank()) "nessuna" else "impostata: tocca per toglierla") { if (d.pass.isBlank()) pass() else Draft.set(d.copy(pass = "")) } }
+        item {
+            Item(if (busy) "provo…" else "Prova e salva", on = true, center = true) {
+                if (busy) return@Item
+                if (d.host.isBlank()) { bad = false; msg = "manca l'indirizzo"; return@Item }
+                busy = true; msg = null; bad = false
+                scope.launch {
+                    try { Net.link(ctx, Conf.mode, d) { msg = it }.close(); done() }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { msg = Net.why(e, d); bad = true }
+                    busy = false
+                }
+            }
+        }
+        msg?.let { m -> item { Info(m, if (busy) GREY else RED) } }
+        if (bad) item { Item("Salva comunque", center = true) { done() } }
+        if (known) item {
+            Item(if (sure) "Tocca ancora per eliminare" else "Elimina", icon = R.drawable.ic_delete, tint = RED) {
+                if (!sure) sure = true else { Conf.delete(d.id); Player.restart(); nav.popBackStack("player", false) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ScanScreen(nav: NavController) {
+    val ctx = LocalContext.current.applicationContext
+    var pct by remember { mutableIntStateOf(-1) }
+    var end by remember { mutableStateOf<String?>(null) }
+    var run by remember { mutableIntStateOf(0) }
+    val hosts = remember { mutableStateListOf<String>() }
+    LaunchedEffect(run) {
+        pct = -1; end = null; hosts.clear()
+        try { Net.scan(ctx, 6600, { pct = it }) { hosts += it }; end = if (hosts.isEmpty()) "nessun player sulla porta 6600" else "fatto" }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { end = Net.why(e, null) }
+    }
+    Page("Cerca in rete") {
+        items(hosts) { h -> Item(h, "MPD", R.drawable.ic_note) { Draft.new(h); nav.navigate("server") } }
+        item { Info(end ?: if (pct < 0) "accendo il Wi-Fi…" else "cerco… $pct%") }
+        if (end != null) item { Item("Cerca di nuovo", icon = R.drawable.ic_search) { run++ } }
+    }
+}
+
+/** Tastierino per indirizzo e porta (piu' comodo della tastiera dell'orologio). */
+@Composable
+fun PadScreen(kind: String, nav: NavController) {
+    val ctx = LocalContext.current
+    val host = kind == "host"
+    var t by rememberSaveable { mutableStateOf(if (host) Draft.s.host.ifBlank { Net.prefix(ctx) } else "${Draft.s.port}") }
+    val text = rememberTextInput("Indirizzo") { if (it.isNotBlank()) { Draft.set(Draft.s.copy(host = it.replace(" ", ""))); nav.popBackStack() } }
+    fun ok() {
+        if (host) { if (t.isBlank() || t.endsWith(".")) { Player.say("indirizzo incompleto"); return }; Draft.set(Draft.s.copy(host = t)) }
+        else { val p = t.toIntOrNull(); if (p == null || p !in 1..65535) { Player.say("porta da 1 a 65535"); return }; Draft.set(Draft.s.copy(port = p)) }
+        nav.popBackStack()
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+        val k = maxWidth / 227.dp
+        @Composable fun Key(l: String, w: Float = 40f, bg: Color = BG2, f: () -> Unit) =
+            Box(Modifier.width(w.dp * k).height(36.dp * k).clip(RoundedCornerShape(12.dp)).background(bg).clickable(onClick = f), Alignment.Center) { Text(l, fontSize = 17.sp) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp * k)) {
+            Text(t.ifEmpty { " " }, Modifier.padding(bottom = 2.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            for (r in listOf("123⌫", "4560", if (host) "789." else "789")) Row(horizontalArrangement = Arrangement.spacedBy(4.dp * k)) {
+                r.forEach { c -> Key("$c") { t = if (c == '⌫') t.dropLast(1) else if (t.length < (if (host) 40 else 5)) t + c else t } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp * k)) {
+                if (host) Key("abc", 50f) { text() }
+                Key("OK", 66f, TEAL_D) { ok() }
+            }
+        }
+    }
+}
