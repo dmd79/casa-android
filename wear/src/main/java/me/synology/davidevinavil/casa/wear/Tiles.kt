@@ -132,6 +132,19 @@ object TK {
         kotlinx.coroutines.withTimeoutOrNull(3000) { S.load(ctx, withGates = true) }
     }
 
+    /** Tutti i valori riletti prima di disegnare, se l'ultima lettura ha piu' di 5 s (al massimo 3 s di attesa). */
+    suspend fun freshNow(ctx: Context) {
+        val p = Api.prefs(ctx)
+        if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("list_t", 0) < 5000) return
+        kotlinx.coroutines.withTimeoutOrNull(3000) { S.load(ctx, withGates = false); p.edit().putLong("list_t", System.currentTimeMillis()).apply() }
+    }
+
+    /** C'e' un tocco nuovo da eseguire: allora non si aspetta la rilettura (il comando parte subito). */
+    fun pendingClick(ctx: Context, req: RequestBuilders.TileRequest): Boolean {
+        val raw = req.currentState.lastClickableId
+        return raw.contains('@') && raw !in Api.prefs(ctx).getString("clk_done", "")!!.split(',')
+    }
+
     /** Lettura degli accessi troppo vecchia (oltre 60 s): lo stato mostrato potrebbe non essere vero. */
     fun gatesOld(ctx: Context) = System.currentTimeMillis() - Api.prefs(ctx).getLong("gates_t", 0) > 60_000
 
@@ -159,7 +172,7 @@ object TK {
         val p = Api.prefs(ctx)
         if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("list_t", 0) < 30000) return
         p.edit().putLong("list_t", System.currentTimeMillis()).apply()   // una sola rilettura alla volta
-        GateTile.bg.launch {
+        Urgent.run(ctx, "freshen") {
             S.load(ctx, withGates = false)
             // temperatura dei condizionatori dal sensore scelto sul telefono
             Api.cachedList(ctx)?.filter { it.type == "ac" && it.ok }?.forEach { d ->
@@ -177,7 +190,7 @@ object TK {
 
     /** Dopo un comando: si rilegge dopo poco (il relay aggiorna la lista subito dopo un comando). */
     fun after(ctx: Context) {
-        GateTile.bg.launch {
+        Urgent.run(ctx, "after") {
             for (t in listOf(2500L, 8000L)) {
                 delay(t)
                 Api.prefs(ctx).edit().putLong("list_t", 0).apply()
@@ -194,7 +207,13 @@ object TK {
 class ThermoTile : TileService() {
     override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
 
+    // valori riletti prima di disegnare (lo stato vero, subito), tranne quando c'e' un tocco da eseguire
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
+        val ctx = applicationContext
+        return TK.later { if (!TK.pendingClick(ctx, req)) TK.freshNow(ctx); build(req).get() }
+    }
+
+    private fun build(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
         val all = Api.cachedList(ctx)?.filter { it.type == "thermostat" && it.ok }.orEmpty()
@@ -208,7 +227,8 @@ class ThermoTile : TileService() {
             val v = (Math.round((base + if (click == "p") 0.1 else -0.1) * 10) / 10.0).coerceIn(5.0, 30.0)
             p.edit().putString("tt_v_" + d.id, v.toString()).putLong("tt_t_" + d.id, System.currentTimeMillis()).apply()
             job?.cancel()
-            job = GateTile.bg.launch { delay(900); Api.thermoTarget(ctx, d.id, v); TK.after(ctx) }
+            // stesso nome: un altro tocco entro 0,9 s sostituisce questo (si manda solo il valore finale)
+            Urgent.run(ctx, "th_" + d.id) { delay(900); Api.thermoTarget(ctx, d.id, v); TK.after(ctx) }
         }
         TK.freshen(ctx)
         return TK.fut(TK.tile(layout(ctx, all, d)))
@@ -283,7 +303,13 @@ class ThermoTile : TileService() {
 class AcTile : TileService() {
     override fun onTileEnterEvent(e: androidx.wear.tiles.EventBuilders.TileEnterEvent) = TK.enter(applicationContext, javaClass)
 
+    // valori riletti prima di disegnare (lo stato vero, subito), tranne quando c'e' un tocco da eseguire
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
+        val ctx = applicationContext
+        return TK.later { if (!TK.pendingClick(ctx, req)) TK.freshNow(ctx); build(req).get() }
+    }
+
+    private fun build(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
         // ordine e visibilita' come nell'app (⚙ → Elementi dell'elenco)
@@ -298,14 +324,14 @@ class AcTile : TileService() {
             if (d != null) {
                 // ⏻: spento -> acceso nel modo scelto; acceso -> spento
                 val m = mode(p, d)
-                if (m == "off") GateTile.bg.launch {
+                if (m == "off") Urgent.run(ctx, "ac_" + d.id) {
                     // accensione nell'ultimo modo chiesto al condizionatore adesso; sconosciuto: niente comando
                     val nm = Api.acOn(ctx, d.id)
                     if (nm != null) p.edit().putString("at_m_" + d.id, nm).putLong("at_t_" + d.id, System.currentTimeMillis()).apply()
                     TK.after(ctx)
                 } else {
                     p.edit().putString("at_m_" + d.id, "off").putLong("at_t_" + d.id, System.currentTimeMillis()).apply()
-                    GateTile.bg.launch { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue("off")); TK.after(ctx) }
+                    Urgent.run(ctx, "ac_" + d.id) { Api.acSet(ctx, d.id, "mode=" + AC_SET.getValue("off")); TK.after(ctx) }
                 }
             }
         }
@@ -361,7 +387,13 @@ class SensTile : TileService() {
     // grafico piccolo: 64x28 dp, disegnato come immagine (i riquadri non hanno un canvas)
     private val GW = 64f; private val GH = 28f
 
+    // valori riletti prima di disegnare (lo stato vero, subito), tranne quando c'e' un tocco da eseguire
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
+        val ctx = applicationContext
+        return TK.later { if (!TK.pendingClick(ctx, req)) TK.freshNow(ctx); build(req).get() }
+    }
+
+    private fun build(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         val p = Api.prefs(ctx)
         // anche i termostati: hanno temperatura, umidita' e storico
@@ -380,7 +412,7 @@ class SensTile : TileService() {
         val p = Api.prefs(ctx)
         if (System.currentTimeMillis() - p.getLong("sh_t", 0) < 600_000) return
         p.edit().putLong("sh_t", System.currentTimeMillis()).apply()
-        GateTile.bg.launch {
+        Urgent.run(ctx, "hist") {
             var any = false
             for (d in l) {
                 val h = try { Api.hist(ctx, d.id, 2, 48) } catch (e: Exception) { null } ?: continue
@@ -478,11 +510,12 @@ open class CasaTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val ctx = applicationContext
         // tocco su un accesso: il comando parte subito da qui
+        val click = TK.pendingClick(ctx, req)
         TK.clicked(ctx, req).takeIf { it.startsWith("go:") }?.let { GateTile.fire(ctx, it.substring(3)) }
         TK.freshen(ctx)
         // con accessi nel riquadro: stato riletto prima di disegnare
         val hasGates = chosen(ctx, homeItems(S.parseGates(Api.prefs(ctx).getString("gates", null)), Api.cachedList(ctx)), slot).any { it.key.startsWith("g:") }
-        return TK.later { if (hasGates) TK.freshGates(ctx); TK.tile(layout(ctx)) }
+        return TK.later { if (!click) { TK.freshNow(ctx); if (hasGates) TK.freshGates(ctx) }; TK.tile(layout(ctx)) }
     }
 
     private fun layout(ctx: Context): L.LayoutElement {
@@ -600,7 +633,7 @@ class CamTile : TileService() {
         // immagine nuova al massimo ogni minuto (letta in sottofondo, poi il riquadro si ridisegna)
         if (cam != null && System.currentTimeMillis() - p.getLong("ct_t", 0) > 60_000) {
             p.edit().putLong("ct_t", System.currentTimeMillis()).apply()
-            GateTile.bg.launch {
+            Urgent.run(ctx, "camtile") {
                 val b = Api.snap(ctx, cam.first, 240)
                 if (b != null) {
                     file(ctx).writeBytes(b)
@@ -608,7 +641,7 @@ class CamTile : TileService() {
                     try { getUpdater(ctx).requestUpdate(CamTile::class.java) } catch (e: Exception) { }
                 }
             }
-        } else if (cam == null) GateTile.bg.launch { if (Api.cams(ctx)?.isNotEmpty() == true) try { getUpdater(ctx).requestUpdate(CamTile::class.java) } catch (e: Exception) { } }
+        } else if (cam == null) Urgent.run(ctx, "camlist") { if (Api.cams(ctx)?.isNotEmpty() == true) try { getUpdater(ctx).requestUpdate(CamTile::class.java) } catch (e: Exception) { } }
         val f = file(ctx)
         val ver = "c" + (if (f.exists()) f.lastModified() else 0).toString(36)
         return TK.fut(TK.tile(layout(ctx, cam, f.exists(), l.size), fresh = 5 * 60 * 1000L, ver = ver))

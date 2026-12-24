@@ -122,7 +122,7 @@ object Comp {
         val p = Api.prefs(ctx)
         if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("comp_t", 0) < 45000) return
         p.edit().putLong("comp_t", System.currentTimeMillis()).apply()
-        GateTile.bg.launch {
+        Urgent.run(ctx, "comp") {
             S.load(ctx, withGates = true)
             Rooms.load(ctx, S.devs.value)
             refresh(ctx)

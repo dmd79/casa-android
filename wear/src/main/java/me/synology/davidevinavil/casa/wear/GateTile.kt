@@ -164,7 +164,7 @@ class GateTile : TileService() {
         /** Dopo un comando: si rilegge ogni secondo per 12 s, poi piu' di rado. */
         fun follow(ctx: Context) {
             follow?.cancel()
-            follow = bg.launch { for (t in List(12) { 1000L } + listOf(2000L, 3000L, 5000L, 10000L, 30000L)) { delay(t); S.load(ctx) } }
+            Urgent.run(ctx, "follow") { for (t in List(12) { 1000L } + listOf(2000L, 3000L, 5000L, 10000L, 30000L)) { delay(t); S.load(ctx) } }
         }
     }
 }
@@ -192,7 +192,7 @@ class TapActivity : ComponentActivity() {
         // riaperta dall'elenco delle app recenti: nessun comando
         if (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) { finish(); return }
         val ctx = applicationContext
-        GateTile.bg.launch {
+        Urgent.run(ctx, "tap_" + g.key) {
             val e = Api.open(ctx, g)
             Haptic.result(ctx, e)
             withContext(Dispatchers.Main) {
@@ -223,4 +223,28 @@ class GateWork(ctx: Context, params: androidx.work.WorkerParameters) : androidx.
             return androidx.work.ForegroundInfo(7, n)
         }
     }
+}
+
+/**
+ * Lavori da fare anche con l'app non in primo piano (riquadri, complicazioni,
+ * notifiche): come "lavoro urgente" di sistema Wear OS non li congela a meta'.
+ * Stesso nome = il lavoro nuovo sostituisce quello in attesa.
+ */
+object Urgent {
+    private val tasks = java.util.concurrent.ConcurrentHashMap<String, suspend () -> Unit>()
+    fun run(ctx: Context, name: String, block: suspend () -> Unit) {
+        tasks[name] = block
+        androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork(name, androidx.work.ExistingWorkPolicy.REPLACE,
+            androidx.work.OneTimeWorkRequestBuilder<UrgentWork>().setInputData(androidx.work.workDataOf("n" to name))
+                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build())
+    }
+    internal fun take(name: String) = tasks.remove(name)
+}
+
+class UrgentWork(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        try { Urgent.take(inputData.getString("n") ?: "")?.invoke() } catch (e: Exception) { }
+        return Result.success()
+    }
+    override suspend fun getForegroundInfo(): androidx.work.ForegroundInfo = GateWork.fgInfo(applicationContext)
 }
