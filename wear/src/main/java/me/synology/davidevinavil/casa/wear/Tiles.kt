@@ -515,7 +515,12 @@ open class CasaTile : TileService() {
         TK.freshen(ctx)
         // con accessi nel riquadro: stato riletto prima di disegnare
         val hasGates = chosen(ctx, homeItems(S.parseGates(Api.prefs(ctx).getString("gates", null)), Api.cachedList(ctx)), slot).any { it.key.startsWith("g:") }
-        return TK.later { if (!click) { TK.freshNow(ctx); if (hasGates) TK.freshGates(ctx) }; TK.tile(layout(ctx)) }
+        return TK.later {
+            val r0 = System.currentTimeMillis()
+            if (!click) { TK.freshNow(ctx); if (hasGates) TK.freshGates(ctx) }
+            if (hasGates) Diag.log(ctx, "disegno Casa $slot (attesa " + (System.currentTimeMillis() - r0) + " ms): " + Diag.gates(S.parseGates(Api.prefs(ctx).getString("gates", null))) + (GateTile.cmdAll(ctx).let { if (it.isBlank()) "" else " [$it]" }))
+            TK.tile(layout(ctx))
+        }
     }
 
     private fun layout(ctx: Context): L.LayoutElement {

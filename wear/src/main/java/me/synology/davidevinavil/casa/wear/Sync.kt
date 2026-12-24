@@ -101,6 +101,7 @@ object Live {
         val devs = Api.parseList(raw2)
         // accessi: stati per pulsante
         val gRaw = o.optString("g")
+        if (gRaw.isNotBlank()) Diag.log(ctx, "push con stato accessi")
         val gates = if (gRaw.isNotBlank()) {
             val st = org.json.JSONObject(gRaw)
             val old = S.parseGates(p.getString("gates", null))

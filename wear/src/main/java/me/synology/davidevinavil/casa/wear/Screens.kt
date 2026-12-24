@@ -666,6 +666,10 @@ fun SettingsScreen(nav: NavHostController) {
                     secondaryLabel = { Text("dati ${hm(p.getLong("data_t", 0))} · push ${hm(p.getLong("push_t", 0))}", color = GREY, maxLines = 1) })
             }
             run {
+                Chip(onClick = { nav.navigate("diag") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                    label = { Text("Registro comandi", maxLines = 1) }, secondaryLabel = { Text("orari di tocchi, risposte e disegni", color = GREY, maxLines = 1) })
+            }
+            run {
                 Chip(onClick = { nav.navigate("homelist") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
                     label = { Text("Elementi dell'elenco", maxLines = 1) }, secondaryLabel = { Text("quali mostrare e in che ordine", color = GREY, maxLines = 2) })
             }
@@ -1529,6 +1533,22 @@ fun GatesScreen(nav: NavHostController) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Registro comandi: righe piu' recenti in alto. */
+@Composable
+fun DiagScreen() {
+    val ctx = LocalContext.current
+    var l by remember { mutableStateOf(Diag.lines(ctx)) }
+    Scaffold(timeText = { TimeText() }) {
+        CenterScroll(gap = 3) {
+            Head("Registro comandi")
+            Chip(onClick = { Diag.clear(ctx); l = Diag.lines(ctx) }, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.chipColors(backgroundColor = BG2),
+                label = { Text("Cancella registro", maxLines = 1) })
+            if (l.isEmpty()) Text("vuoto", color = GREY, fontSize = 12.sp)
+            l.forEach { Text(it, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) }
         }
     }
 }

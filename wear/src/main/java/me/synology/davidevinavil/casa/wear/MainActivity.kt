@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
                     composable("gates") { GatesScreen(nav) }
                     composable("cam/{k}") { CamLiveScreen(it.arguments?.getString("k") ?: "") }
                     composable("settings") { SettingsScreen(nav) }
+                    composable("diag") { DiagScreen() }
                     composable("sens/{id}") { SensScreen(it.arguments?.getString("id") ?: "") }
                     composable("group/{k}") { GroupScreen(it.arguments?.getString("k") ?: "", nav) }
                     composable("tilepick/{n}") { TilePickScreen(it.arguments?.getString("n")?.toIntOrNull() ?: 1) }

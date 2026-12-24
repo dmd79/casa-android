@@ -59,9 +59,11 @@ class GateTile : TileService() {
         if (id == "n" && pages > 1) { page = (page + 1).mod(pages); p.edit().putInt("gt_pg", page).apply() }
         // stato riletto prima di disegnare (se l'ultima lettura ha piu' di 5 s): si vede quello vero
         return TK.later {
+            val r0 = System.currentTimeMillis()
             TK.freshGates(ctx)
             val all2 = S.parseGates(p.getString("gates", null)).let { gs ->
                 HomeList.sort(ctx, gs.map { "g:" + it.key }).filter { it !in HomeList.hidden(ctx) }.mapNotNull { k -> gs.firstOrNull { "g:" + it.key == k } } }
+            Diag.log(ctx, "disegno Accessi (attesa " + (System.currentTimeMillis() - r0) + " ms): " + Diag.gates(all2) + (GateTile.cmdAll(ctx).let { if (it.isBlank()) "" else " [$it]" }))
             TK.tile(layout(ctx, all2.drop(page * 9).take(9), pages, page), fresh = 60 * 1000L)
         }
     }
@@ -104,7 +106,10 @@ class GateTile : TileService() {
     companion object {
         val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        fun refresh(ctx: Context) = try { getUpdater(ctx).requestUpdate(GateTile::class.java) } catch (e: Exception) { }
+        fun refresh(ctx: Context) { Diag.log(ctx, "chiesto ridisegno Accessi"); try { getUpdater(ctx).requestUpdate(GateTile::class.java) } catch (e: Exception) { } }
+
+        /** Esiti in corso di tutti gli accessi, per il registro. */
+        fun cmdAll(ctx: Context) = S.parseGates(Api.prefs(ctx).getString("gates", null)).mapNotNull { g -> cmd(ctx, g.key)?.let { g.label.take(10) + " " + it } }.joinToString(", ")
 
         /** Ultima lettura degli Accessi: si ridisegna il riquadro se e' cambiata. */
         fun store(ctx: Context, l: List<Gate>) {
@@ -112,7 +117,7 @@ class GateTile : TileService() {
             val j = S.gatesJson(l)
             val changed = p.getString("gates", null) != j
             p.edit().putString("gates", j).putLong("gates_t", System.currentTimeMillis()).apply()
-            if (changed) { refresh(ctx); Comp.refresh(ctx); TK.refreshAll(ctx) }
+            if (changed) { Diag.log(ctx, "stato cambiato: " + Diag.gates(l)); refresh(ctx); Comp.refresh(ctx); TK.refreshAll(ctx) }
         }
 
         /** Esito dell'ultimo comando dato da un riquadro ("invio…", "✓", "non riuscito"), per pochi secondi. */
@@ -130,6 +135,7 @@ class GateTile : TileService() {
             if (now - p.getLong("cm_t_$key", 0) < 1500) return   // stesso tocco arrivato due volte
             val g = S.parseGates(p.getString("gates", null)).firstOrNull { it.key == key } ?: return
             p.edit().putString("cm_$key", "invio…").putLong("cm_t_$key", now).apply()
+            Diag.log(ctx, "tocco " + g.label + ": lavoro in coda")
             // Comando e rilettura dello stato in un lavoro "urgente" del sistema: un riquadro da solo
             // non tiene sveglia l'app, e Wear OS la congela pochi secondi dopo (lo stato non arrivava
             // piu' finche' non si apriva l'app). Il lavoro urgente resta attivo finche' non ha finito.
@@ -144,7 +150,10 @@ class GateTile : TileService() {
         internal suspend fun run(ctx: Context, key: String) {
             val p = Api.prefs(ctx)
             val g = S.parseGates(p.getString("gates", null)).firstOrNull { it.key == key } ?: return
+            Diag.log(ctx, "lavoro partito, comando " + g.label + " al relay")
+            val c0 = System.currentTimeMillis()
             val e = Api.open(ctx, g)
+            Diag.log(ctx, "risposta relay " + g.label + ": " + (e ?: "ok") + " (" + (System.currentTimeMillis() - c0) + " ms)")
             Haptic.result(ctx, e)
             p.edit().putString("cm_$key", if (e == null) "✓" else "non riuscito").putLong("cm_t_$key", System.currentTimeMillis()).apply()
             redraw(ctx)
