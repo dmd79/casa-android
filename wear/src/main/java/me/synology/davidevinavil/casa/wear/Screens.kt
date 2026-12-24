@@ -225,7 +225,9 @@ fun Home(nav: NavHostController) {
             err?.let { m -> run { Text(m, color = ORANGE, fontSize = 12.sp, textAlign = TextAlign.Center) } }
             if (updAvail) run {
                 // avviso piccolo: non spinge i pallini fuori dalla schermata
-                Text("⟳ " + (updMsg ?: "Aggiorna l'app"), Modifier.clip(RoundedCornerShape(12.dp)).background(CYAN)
+                // testo corto: in cima lo schermo rotondo e' stretto (i dettagli sono in ⚙ → Aggiornamento app)
+                val short = updMsg?.let { m -> Regex("\\d+%").find(m)?.value ?: if (m.contains("install")) "installo…" else if (m.contains("conferm")) "conferma" else null } ?: "Aggiorna"
+                Text("⟳ $short", Modifier.widthIn(max = 110.dp).clip(RoundedCornerShape(12.dp)).background(CYAN)
                     .clickable { act?.let { scope.launch { Upd.tap(it) } } }.padding(horizontal = 10.dp, vertical = 3.dp),
                     color = Color(0xFF111111), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
