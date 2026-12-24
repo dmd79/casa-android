@@ -22,13 +22,18 @@ class AuthListener : WearableListenerService() {
         val applied = try { Live.apply(ctx, String(e.data)) } catch (x: Exception) { false }
         // le pagine aperte rileggono subito il loro dispositivo
         android.os.Handler(android.os.Looper.getMainLooper()).post { S.tick.value++ }
-        GateTile.bg.launch {
-            if (applied) { Comp.refresh(ctx); TK.refreshAll(ctx); GateTile.refresh(ctx); return@launch }
-            S.load(ctx, withGates = true)
-            Rooms.load(ctx, S.devs.value)
-            Comp.refresh(ctx)
-            TK.refreshAll(ctx)
-            GateTile.refresh(ctx)
+        // tutto prima di uscire da qui: appena finito il sistema puo' congelare l'app,
+        // e un lavoro lasciato "in sottofondo" restava fermo fino all'apertura dell'app
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                if (!applied) {
+                    S.load(ctx, withGates = true)
+                    Rooms.load(ctx, S.devs.value)
+                }
+                Comp.refresh(ctx)
+                TK.refreshAll(ctx)
+                GateTile.refresh(ctx)
+            }
         }
     }
 
