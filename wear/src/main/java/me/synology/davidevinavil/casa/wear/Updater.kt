@@ -36,6 +36,12 @@ object Upd {
     val msg = mutableStateOf<String?>(null)
     val avail = mutableStateOf(false)
     val busy = mutableStateOf(false)
+    // quando e' partito il lavoro in corso: oltre 3 minuti si considera bloccato e un tocco riparte da capo
+    private var busyT = 0L
+    // il lavoro gira fuori dalle schermate: uscendo da una pagina non resta a meta' (e bloccato)
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
+    /** Da usare nei tocchi al posto di tap(): continua anche se si cambia pagina. */
+    fun start(act: Activity) { scope.launch { try { tap(act) } catch (e: Exception) { busy.value = false; msg.value = "aggiornamento non riuscito, riprova" } } }
     private var want: String? = null
     /** conferma chiesta dal sistema: la apriamo dall'app (dal ricevitore Android 14+ la blocca) */
     private var confirm: Intent? = null
@@ -68,6 +74,7 @@ object Upd {
     }
 
     suspend fun check(ctx: Context, manual: Boolean) = withContext(Dispatchers.IO) {
+        if (busy.value && System.currentTimeMillis() - busyT > 180_000) busy.value = false
         if (busy.value) return@withContext
         if (manual) msg.value = "controllo…"
         try {
@@ -102,9 +109,10 @@ object Upd {
         if (c != null && System.currentTimeMillis() - confirmT < 120_000) {
             try { act.startActivity(c); return } catch (e: Exception) { }
         }
+        if (busy.value && System.currentTimeMillis() - busyT > 180_000) busy.value = false
         if (busy.value) return
         if (!avail.value || want == null) { check(act, true); return }
-        busy.value = true
+        busy.value = true; busyT = System.currentTimeMillis()
         val f = withContext(Dispatchers.IO) {
             try {
                 val f = File(File(act.cacheDir, "upd").apply { mkdirs() }, "CasaWear.apk")
@@ -142,7 +150,7 @@ object Upd {
         }
         pending = null
         msg.value = "installo…"
-        busy.value = true
+        busy.value = true; busyT = System.currentTimeMillis()
         val ok = withContext(Dispatchers.IO) {
             try {
                 val pi = act.packageManager.packageInstaller

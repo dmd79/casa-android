@@ -228,7 +228,7 @@ fun Home(nav: NavHostController) {
                 // testo corto: in cima lo schermo rotondo e' stretto (i dettagli sono in ⚙ → Aggiornamento app)
                 val short = updMsg?.let { m -> Regex("\\d+%").find(m)?.value ?: if (m.contains("install")) "installo…" else if (m.contains("conferm")) "conferma" else null } ?: "Aggiorna"
                 Text("⟳ $short", Modifier.widthIn(max = 110.dp).clip(RoundedCornerShape(12.dp)).background(CYAN)
-                    .clickable { act?.let { scope.launch { Upd.tap(it) } } }.padding(horizontal = 10.dp, vertical = 3.dp),
+                    .clickable { act?.let { Upd.start(it) } }.padding(horizontal = 10.dp, vertical = 3.dp),
                     color = Color(0xFF111111), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (devs == null && gates.isEmpty()) run { Text("…", color = GREY) }
@@ -605,7 +605,7 @@ fun SettingsScreen(nav: NavHostController) {
         CenterScroll {
             run { ListHeader { Text("Impostazioni") } }
             run {
-                Chip(onClick = { act?.let { scope.launch { Upd.tap(it) } } }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                Chip(onClick = { act?.let { Upd.start(it) } }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
                     label = { Text("Aggiornamento app", maxLines = 1) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 2) })
             }
