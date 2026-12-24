@@ -332,6 +332,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     var lockSheet by remember { mutableStateOf(false) }
     var addrSheet by remember { mutableStateOf(false) }
     var wdiagSheet by remember { mutableStateOf(false) }
+    var whomeSheet by remember { mutableStateOf(false) }
     val diagOn by Diag.on.collectAsState()
     val cfg = LocalConfiguration.current
     val land = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -397,6 +398,17 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
         }
     }
     // Altro → Indirizzi del relay: in casa (prima scelta) e pubblico
+    if (whomeSheet) {
+        val whState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(onDismissRequest = { whomeSheet = false }, sheetState = whState, containerColor = pal.bg,
+            properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+            androidx.activity.compose.BackHandler { whomeSheet = false; moreSub = "pers"; sheet = Cat.MORE }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+                Text("‹ Home dell'orologio", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).clickable { whomeSheet = false; moreSub = "pers"; sheet = Cat.MORE })
+                WatchHomeEditor()
+            }
+        }
+    }
     if (wdiagSheet) {
         val wsState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val txt by WatchDiag.text
@@ -521,6 +533,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
         }
         else -> if (moreSub == "pers") buildList {
             add(Item("Pagina iniziale e ordine", "schede e loro ordine", Icons.gear, null, onClick = pick { go("/_custom", Cat.MORE) }))
+            add(Item("Home dell'orologio", "pagine, ordine e gruppi di Casa sull'orologio", Icons.dots, null, onClick = pick { whomeSheet = true }))
             add(Item("Barra", BAR_MODES.first { it.first == barMode }.second.first.lowercase(), Icons.dash, null, onClick = pick { barSheet = true }))
             add(Item("Tema", THEMES.first { it.first == store.theme }.second.first.lowercase(), Icons.theme, null, onClick = pick { themeSheet = true }))
             // Blocco app (AppLock.kt): impronta/PIN all'apertura, facoltativo
