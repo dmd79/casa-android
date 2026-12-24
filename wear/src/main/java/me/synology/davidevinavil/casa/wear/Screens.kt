@@ -349,6 +349,13 @@ fun Home(nav: NavHostController) {
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
                     icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
                     label = { Text("Impostazioni") })
+                // aggiornamento e versione: qui, sotto Impostazioni (non piu' dentro le impostazioni)
+                Chip(onClick = { act?.let { Upd.start(it) } }, modifier = Modifier.fillMaxWidth(),
+                    colors = ChipDefaults.chipColors(backgroundColor = BG2),
+                    label = { Text("Aggiornamento app", maxLines = 1) },
+                    secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" } }
+                Text("Casa $ver", color = GREY, fontSize = 11.sp)
             }
         }
     }
@@ -600,15 +607,9 @@ fun SettingsScreen(nav: NavHostController) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val act = ctx as? android.app.Activity
-    val updMsg by Upd.msg
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
             run { ListHeader { Text("Impostazioni") } }
-            run {
-                Chip(onClick = { act?.let { Upd.start(it) } }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
-                    label = { Text("Aggiornamento app", maxLines = 1) },
-                    secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 2) })
-            }
             // relay in uso: in casa (verde), da fuori (giallo), non raggiungibile (rosso); tocco = riprova
             run {
                 var st by remember { mutableStateOf(Api.inUse()) }
@@ -658,10 +659,6 @@ fun SettingsScreen(nav: NavHostController) {
             for (n in 1..3) run {
                 Chip(onClick = { nav.navigate("tilepick/$n") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
                     label = { Text("Riquadro Casa $n") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
-            }
-            run {
-                val v = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" }
-                Text("Casa $v", color = GREY, fontSize = 11.sp)
             }
         }
     }
