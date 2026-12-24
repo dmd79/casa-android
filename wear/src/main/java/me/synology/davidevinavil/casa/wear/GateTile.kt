@@ -124,15 +124,32 @@ class GateTile : TileService() {
             if (now - p.getLong("cm_t_$key", 0) < 1500) return   // stesso tocco arrivato due volte
             val g = S.parseGates(p.getString("gates", null)).firstOrNull { it.key == key } ?: return
             p.edit().putString("cm_$key", "invio…").putLong("cm_t_$key", now).apply()
-            bg.launch {
-                val e = Api.open(ctx, g)
-                Haptic.result(ctx, e)
-                p.edit().putString("cm_$key", if (e == null) "✓" else "non riuscito").putLong("cm_t_$key", System.currentTimeMillis()).apply()
-                redraw(ctx)
-                follow(ctx)
-                delay(if (e == null) 2500 else 4000)
-                p.edit().remove("cm_$key").apply()
-                redraw(ctx)
+            // Comando e rilettura dello stato in un lavoro "urgente" del sistema: un riquadro da solo
+            // non tiene sveglia l'app, e Wear OS la congela pochi secondi dopo (lo stato non arrivava
+            // piu' finche' non si apriva l'app). Il lavoro urgente resta attivo finche' non ha finito.
+            val w = androidx.work.OneTimeWorkRequestBuilder<GateWork>()
+                .setInputData(androidx.work.workDataOf("k" to key))
+                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
+            androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork("gate_$key", androidx.work.ExistingWorkPolicy.REPLACE, w)
+        }
+
+        /** Il lavoro vero: comando, esito nel riquadro, stato riletto ogni secondo per 15 s e poi piu' di rado. */
+        internal suspend fun run(ctx: Context, key: String) {
+            val p = Api.prefs(ctx)
+            val g = S.parseGates(p.getString("gates", null)).firstOrNull { it.key == key } ?: return
+            val e = Api.open(ctx, g)
+            Haptic.result(ctx, e)
+            p.edit().putString("cm_$key", if (e == null) "✓" else "non riuscito").putLong("cm_t_$key", System.currentTimeMillis()).apply()
+            redraw(ctx)
+            val t0 = System.currentTimeMillis()
+            var cleared = false
+            for (t in List(15) { 1000L } + listOf(2000L, 3000L, 5000L, 10000L, 20000L)) {
+                delay(t)
+                try { S.load(ctx) } catch (x: Exception) { }
+                if (!cleared && System.currentTimeMillis() - t0 > (if (e == null) 2500 else 4000)) {
+                    p.edit().remove("cm_$key").apply(); cleared = true; redraw(ctx)
+                }
             }
         }
 
@@ -179,5 +196,21 @@ class TapActivity : ComponentActivity() {
                 finish()
             }
         }
+    }
+}
+
+/** Comando da un riquadro, eseguito come lavoro urgente (vedi GateTile.fire). */
+class GateWork(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        GateTile.run(applicationContext, inputData.getString("k") ?: return Result.success())
+        return Result.success()
+    }
+    // sotto Android 12 un lavoro urgente deve mostrare una notifica; da 12 in poi non serve
+    override suspend fun getForegroundInfo(): androidx.work.ForegroundInfo {
+        val nm = applicationContext.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("cmd", "Comandi", android.app.NotificationManager.IMPORTANCE_LOW))
+        val n = android.app.Notification.Builder(applicationContext, "cmd").setContentTitle("Casa").setContentText("comando in corso")
+            .setSmallIcon(R.drawable.ic_gate).build()
+        return androidx.work.ForegroundInfo(7, n)
     }
 }
