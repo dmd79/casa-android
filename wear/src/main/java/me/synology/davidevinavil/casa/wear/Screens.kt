@@ -683,11 +683,6 @@ fun SettingsScreen(nav: NavHostController) {
                     colors = ToggleChipDefaults.toggleChipColors(checkedStartBackgroundColor = BG2, checkedEndBackgroundColor = BG2,
                         uncheckedStartBackgroundColor = BG2, uncheckedEndBackgroundColor = BG2))
             }
-            // tre riquadri Casa, ognuno con i suoi elementi
-            for (n in 1..3) run {
-                Chip(onClick = { nav.navigate("tilepick/$n") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
-                    label = { Text("Riquadro Casa $n") }, secondaryLabel = { Text("scegli fino a 6 elementi", color = GREY) })
-            }
         }
     }
 }

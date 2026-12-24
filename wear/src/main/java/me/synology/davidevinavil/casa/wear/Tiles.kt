@@ -184,6 +184,8 @@ object TK {
     }
 
     fun refreshAll(ctx: Context) {
+        return   // riquadri tolti dall'app (restano solo le complicazioni)
+        @Suppress("UNREACHABLE_CODE")
         for (c in listOf(ThermoTile::class.java, AcTile::class.java, SensTile::class.java, CasaTile::class.java, CasaTile2::class.java, CasaTile3::class.java, CamTile::class.java))
             try { TileService.getUpdater(ctx).requestUpdate(c) } catch (e: Exception) { }
     }

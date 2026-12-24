@@ -106,7 +106,8 @@ class GateTile : TileService() {
     companion object {
         val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        fun refresh(ctx: Context) { Diag.log(ctx, "chiesto ridisegno Accessi"); try { getUpdater(ctx).requestUpdate(GateTile::class.java) } catch (e: Exception) { } }
+        // riquadri tolti (il sistema li ridisegna al massimo ogni 15-20 s): niente da ridisegnare
+        fun refresh(ctx: Context) { }
 
         /** Esiti in corso di tutti gli accessi, per il registro. */
         fun cmdAll(ctx: Context) = S.parseGates(Api.prefs(ctx).getString("gates", null)).mapNotNull { g -> cmd(ctx, g.key)?.let { g.label.take(10) + " " + it } }.joinToString(", ")
