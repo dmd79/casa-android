@@ -107,7 +107,7 @@ import com.google.android.gms.wearable.Wearable
  * G:g G:a G:t G:s G:c gruppi per tipo, U:<id> gruppi miei.
  */
 
-data class HItem(val key: String, val name: String, val kind: String)
+data class HItem(val key: String, val name: String, val kind: String, val st: String = "")
 
 object HomeCfg {
     const val PAGES = 3
@@ -156,9 +156,9 @@ object HomeCfg {
         val gates = S.gates.value
         val cams = Cams.list.value
         val l = ArrayList<HItem>()
-        gates.forEach { l += HItem("g:" + it.key, it.label, "g") }
-        devs.filter { it.type == "ac" }.forEach { l += HItem("a:" + it.id, it.name, "a") }
-        devs.filter { it.type == "thermostat" }.forEach { l += HItem("t:" + it.id, it.name, "t") }
+        gates.forEach { l += HItem("g:" + it.key, it.label, "g", it.stato ?: "") }
+        devs.filter { it.type == "ac" }.forEach { l += HItem("a:" + it.id, it.name, "a", acModeOf(it)) }
+        devs.filter { it.type == "thermostat" }.forEach { l += HItem("t:" + it.id, it.name, "t", if (it.flame == true) "on" else "") }
         devs.filter { it.type == "sensor" }.forEach { l += HItem("s:" + it.id, it.name, "s") }
         cams.forEach { l += HItem("c:" + it.first, it.second, "c") }
         if (gates.isNotEmpty()) l += HItem("G:g", "Accessi (tutti)", "G")
@@ -283,7 +283,7 @@ object HomeCfg {
             val cat = catalog(ctx)
             if (cat.isEmpty() && !force) return
             val cfg = toJson(cur(ctx)).put("saved", saved.value != null).toString()
-            val catJ = JSONArray(cat.map { JSONArray(listOf(it.key, it.name, it.kind)) }).toString()
+            val catJ = JSONArray(cat.map { JSONArray(listOf(it.key, it.name, it.kind, it.st)) }).toString()
             val sig = cfg + catJ
             if (sig == lastPub && !force) return
             lastPub = sig

@@ -403,7 +403,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
         ModalBottomSheet(onDismissRequest = { whomeSheet = false }, sheetState = whState, containerColor = pal.bg,
             properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
             androidx.activity.compose.BackHandler { whomeSheet = false; moreSub = "pers"; sheet = Cat.MORE }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 12.dp)) {
                 Text("‹ Home dell'orologio", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).clickable { whomeSheet = false; moreSub = "pers"; sheet = Cat.MORE })
                 WatchHomeEditor()
             }
