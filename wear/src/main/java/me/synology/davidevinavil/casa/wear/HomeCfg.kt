@@ -372,7 +372,7 @@ fun homeCell(key: String, nav: NavHostController): (@Composable () -> Unit)? {
             Cell(c.second, { nav.navigate("cam/" + c.first) }) { CamIcon(CYAN) }
         } }
         "G" -> { val r: (@Composable () -> Unit)? = when (id) {
-            "g" -> if (gates.isEmpty()) null else @Composable {
+            "g" -> gates.takeIf { it.isNotEmpty() }?.let { _ -> @Composable {
                 val anyOpen = gates.any { it.stato == "aperto" }
                 Cell("Accessi", { nav.navigate("gates") }, border = if (anyOpen) YELLOW else null, labelColor = if (anyOpen) YELLOW else GREY) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -380,7 +380,7 @@ fun homeCell(key: String, nav: NavHostController): (@Composable () -> Unit)? {
                         Text("${gates.size}", fontSize = 12.sp)
                     }
                 }
-            }
+            } }
             "a" -> devs.filter { it.type == "ac" }.takeIf { it.isNotEmpty() }?.let { ac -> @Composable {
                 val m = ac.firstOrNull { a -> acModeOf(a) != "off" }?.let { acModeOf(it) }
                 Cell("Clima", { nav.navigate("group/a") }, border = if (m != null) acColor(m) else Color(0xFF5A6266)) {
@@ -408,11 +408,11 @@ fun homeCell(key: String, nav: NavHostController): (@Composable () -> Unit)? {
                     }
                 }
             } }
-            "c" -> if (cams.isEmpty()) null else @Composable {
+            "c" -> cams.takeIf { it.isNotEmpty() }?.let { _ -> @Composable {
                 Cell("Telecamere", { nav.navigate("cams") }) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) { CamIcon(CYAN); Text("${cams.size}", fontSize = 12.sp) }
                 }
-            }
+            } }
             else -> null
         }; r }
         "U" -> HomeCfg.group(ctx, id)?.let { g -> @Composable {
