@@ -451,6 +451,7 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
     LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val hPx = constraints.maxHeight
+        val hDp = maxHeight
         val pages = remember { androidx.compose.runtime.mutableIntStateOf(1) }
         // pagina in cui ci si trova, letta dallo scorrimento (che sopravvive al ritorno da un'altra schermata)
         val page by remember(hPx) { androidx.compose.runtime.derivedStateOf { if (hPx > 0) (sc.value + hPx / 2) / hPx else 0 } }
@@ -470,7 +471,7 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
             val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
             val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.roundToPx() }
             // altezza delle voci: tre per pagina (sotto il titolo), senza scendere sotto i 38dp
-            val rowH = ((maxHeight - 42.dp - 22.dp - 20.dp - (gap * 3).dp) / 3).coerceIn(38.dp, 52.dp)
+            val rowH = ((hDp - 42.dp - 22.dp - 20.dp - (gap * 3).dp) / 3).coerceIn(38.dp, 52.dp)
             val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { gap.dp.roundToPx() }
             val footPx = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
             // dalla seconda pagina in poi, sopra c'e' la freccina verso l'alto: il contenuto parte un po' piu' giu'
