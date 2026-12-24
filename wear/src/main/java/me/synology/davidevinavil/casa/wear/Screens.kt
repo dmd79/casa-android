@@ -902,7 +902,6 @@ fun ThermoScreen(id: String) {
         dnT = System.currentTimeMillis()
         d.tm?.let { v -> th = th.copy(day = v) }
     }
-    fun change(n: Int, st: Double) = setT((shown ?: 20.0) + n * st)
     fun setT(v0: Double) {
         val v = ((v0 * 100).roundToInt() / 100.0).coerceIn(5.0, 30.0)
         tgt = v
@@ -919,6 +918,7 @@ fun ThermoScreen(id: String) {
             ok
         }) { Api.thermoTarget(ctx, id, v) }
     }
+    fun change(n: Int, st: Double) = setT((shown ?: 20.0) + n * st)
     fun sw(name: String, on: Boolean, apply: (Thermo) -> Thermo) {
         th = apply(th)
         cmd.send(name, 0) { Api.thermoSwitch(ctx, id, name, on) }
@@ -1187,13 +1187,13 @@ fun AcScreen(id: String, nav: NavHostController) {
         }
     }
     val a = ac
-    fun temp(n: Int) = a?.let { setTemp((it.target ?: 24.0) + n) }
     fun setTemp(v0: Double) {
         val c = a ?: return
         val v = v0.coerceIn(16.0, 30.0)
         ac = c.copy(target = v)
         cmd.send("t", 500) { Api.acSet(ctx, id, "target_temperature=" + "%.1f".format(java.util.Locale.ROOT, v)) }
     }
+    fun temp(n: Int) { a?.let { setTemp((it.target ?: 24.0) + n) } }
     // alette e ventola: ogni tocco passa al valore dopo; parte solo l'ultima scelta
     fun vane(vert: Boolean) {
         val c = a ?: return
