@@ -80,7 +80,9 @@ object Api {
             val r = c.responseCode == 200 && c.inputStream.bufferedReader().use { it.readText() }.trim().matches(Regex("^\\d{4}-\\d\\d-\\d\\d.*"))
             r
         } catch (e: Exception) { false }
-        apiBase = if (ok) LOCAL else BASE
+        val nb = if (ok) LOCAL else BASE
+        if (nb != apiBase) Diag.log(ctx, "indirizzo relay: " + if (ok) "in casa" else "da fuori")
+        apiBase = nb
         apiT = now
         return apiBase!!
     }
@@ -132,7 +134,7 @@ object Api {
         // letta tutta e chiusa (senza disconnect): il collegamento torna libero per la prossima
         val body = if (code in 200..299) c.inputStream.bufferedReader().use { it.readText() } else { c.errorStream?.use { it.readBytes() }; null }
         body
-    } catch (e: Unauthorized) { throw e } catch (e: Exception) { null }
+    } catch (e: Unauthorized) { throw e } catch (e: Exception) { Diag.log(ctx, "lettura $path non riuscita: " + e.javaClass.simpleName); null }
 
     /**
      * Comando: null se riuscito, altrimenti il motivo. Se il collegamento
@@ -169,10 +171,12 @@ object Api {
             }
         }
     } catch (e: java.net.SocketTimeoutException) {
+        Diag.log(ctx, "comando senza risposta: " + (e.message ?: ""))
         baseFailed()
         // collegamento mai riuscito: si puo' riprovare; partito ma senza risposta: non si rimanda
         if (e.message?.contains("connect", ignoreCase = true) == true) NOCONN else "nessuna risposta (controlla lo stato)"
     } catch (e: Exception) {
+        Diag.log(ctx, "comando non riuscito: " + e.javaClass.simpleName)
         baseFailed()
         if (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.NoRouteToHostException) NOCONN else "relay non raggiungibile"
     }

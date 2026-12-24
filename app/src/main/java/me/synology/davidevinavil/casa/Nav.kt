@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -330,6 +331,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
     var themeSheet by remember { mutableStateOf(false) }
     var lockSheet by remember { mutableStateOf(false) }
     var addrSheet by remember { mutableStateOf(false) }
+    var wdiagSheet by remember { mutableStateOf(false) }
     val diagOn by Diag.on.collectAsState()
     val cfg = LocalConfiguration.current
     val land = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -395,6 +397,27 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
         }
     }
     // Altro → Indirizzi del relay: in casa (prima scelta) e pubblico
+    if (wdiagSheet) {
+        val wsState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val txt by WatchDiag.text
+        val ctx0 = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(Unit) { WatchDiag.text.value = null; WatchDiag.ask(ctx0) }
+        ModalBottomSheet(onDismissRequest = { wdiagSheet = false }, sheetState = wsState, containerColor = pal.bg,
+            properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+            androidx.activity.compose.BackHandler { wdiagSheet = false; moreSub = "adv"; sheet = Cat.MORE }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
+                Text("‹ Registro orologio", color = pal.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp).clickable { wdiagSheet = false; moreSub = "adv"; sheet = Cat.MORE })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Aggiorna", secondary = true, modifier = Modifier.weight(1f)) { WatchDiag.text.value = null; WatchDiag.ask(ctx0) }
+                    Btn("Cancella", secondary = true, modifier = Modifier.weight(1f)) { WatchDiag.text.value = null; WatchDiag.ask(ctx0, clear = true) }
+                }
+                val t = txt
+                Text(when { t == null -> "chiedo all'orologio…"; t.isBlank() -> "registro vuoto"; else -> t }, color = pal.text, fontSize = 11.sp, lineHeight = 15.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(max = 520.dp).clip(RoundedCornerShape(12.dp)).background(pal.card).verticalScroll(rememberScrollState()).padding(10.dp))
+            }
+        }
+    }
     if (addrSheet) {
         val asState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var loc by remember { mutableStateOf(store.relayLoc) }
@@ -504,6 +527,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             act?.let { a -> add(Item("Blocco app", AppLock.label(a), Icons.lock, null, onClick = pick { lockSheet = true })) }
         } else if (moreSub == "adv") buildList {
             add(Item("Indirizzi del relay", if (Relay.LOCAL.isBlank()) "solo pubblico" else "in casa e da fuori", Icons.dots, null, onClick = pick { addrSheet = true }))
+            add(Item("Registro orologio", "comandi dai riquadri: tocchi, risposte, disegni", Icons.dots, null, onClick = pick { wdiagSheet = true }))
             add(Item("Diagnosi tocchi", if (diagOn) "accesa: striscia in alto" else "spenta", Icons.touch, null,
                 onClick = pick { val v = !diagOn; store.diag = v; Diag.set(v) }))
         } else buildList {
@@ -515,7 +539,7 @@ fun Root(app: CasaApp, web: WebView, cam: CamWeb, nav: WebNav, view: Pane, setPa
             add(Item("Nuovo dispositivo", "Wi-Fi, relay e Bluetooth dall'hotspot", Icons.plus, null, onClick = pick { setView(Pane.NEW) }))
             add(Item("Scorciatoie", "cancelli dalle impostazioni rapide e dal widget", Icons.gate, null, onClick = pick { setView(Pane.SCORC) }))
             add(Item("Personalizza", "pagina iniziale, ordine, barra, tema, blocco app", Icons.gear, null, onClick = { moreSub = "pers" }))
-            add(Item("Avanzate", "indirizzi del relay, diagnosi tocchi", Icons.tune, null, onClick = { moreSub = "adv" }))
+            add(Item("Avanzate", "indirizzi del relay, registro orologio, diagnosi tocchi", Icons.tune, null, onClick = { moreSub = "adv" }))
             // in fondo (vicino al pollice): aggiornamento dell'app dal relay (Updater.kt). Il menu
             // resta aperto per vedere l'esito; con una versione nuova aggiorna.
             val ctx = act

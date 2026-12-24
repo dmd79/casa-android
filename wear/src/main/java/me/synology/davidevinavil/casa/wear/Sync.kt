@@ -15,6 +15,14 @@ import kotlinx.coroutines.tasks.await
 class AuthListener : WearableListenerService() {
     /** Avviso dal telefono (notifica push del relay): si rilegge e si ridisegna. */
     override fun onMessageReceived(e: com.google.android.gms.wearable.MessageEvent) {
+        // registro comandi chiesto dal telefono (Altro → Avanzate → Registro orologio)
+        if (e.path == "/casa/diag/get" || e.path == "/casa/diag/clear") {
+            val c = applicationContext
+            if (e.path == "/casa/diag/clear") Diag.clear(c)
+            val txt = Diag.lines(c).joinToString("\n").toByteArray()
+            try { com.google.android.gms.tasks.Tasks.await(com.google.android.gms.wearable.Wearable.getMessageClient(c).sendMessage(e.sourceNodeId, "/casa/diag", txt), 5, java.util.concurrent.TimeUnit.SECONDS) } catch (x: Exception) { }
+            return
+        }
         if (e.path != "/casa/ping") return
         val ctx = applicationContext
         Api.prefs(ctx).edit().putLong("push_t", System.currentTimeMillis()).apply()   // per le impostazioni

@@ -47,6 +47,7 @@ class PhoneWear : WearableListenerService() {
             "/casa/cam/start" -> { val cam = String(e.data); Handler(Looper.getMainLooper()).post { CamStream.start(ctx, e.sourceNodeId, cam) }; return }
             "/casa/cam/keep" -> { CamStream.keep(); return }
             "/casa/cam/stop" -> { CamStream.stop(); return }
+            "/casa/diag" -> { WatchDiag.text.value = String(e.data); WatchDiag.at.value = System.currentTimeMillis(); return }
         }
         if (e.path != "/casa/need") return
         // CookieManager dal thread principale
@@ -108,5 +109,18 @@ object CamStream {
         small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
         if (small !== src) small.recycle(); src.recycle()
         return out.toByteArray()
+    }
+}
+
+/** Registro comandi dell'orologio, letto dal telefono (Altro → Avanzate → Registro orologio). */
+object WatchDiag {
+    val text = androidx.compose.runtime.mutableStateOf<String?>(null)
+    val at = androidx.compose.runtime.mutableStateOf(0L)
+    /** Chiede il registro (o lo cancella) a tutti gli orologi collegati: arriva su "/casa/diag". */
+    fun ask(ctx: android.content.Context, clear: Boolean = false) {
+        Wearable.getNodeClient(ctx).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) text.value = "nessun orologio collegato"
+            nodes.forEach { n -> Wearable.getMessageClient(ctx).sendMessage(n.id, if (clear) "/casa/diag/clear" else "/casa/diag/get", ByteArray(0)) }
+        }.addOnFailureListener { text.value = "orologio non raggiungibile" }
     }
 }
