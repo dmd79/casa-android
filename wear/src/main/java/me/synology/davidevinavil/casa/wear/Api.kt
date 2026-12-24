@@ -192,7 +192,8 @@ object Api {
         // ultimo modo di ogni clima acceso, letto dal clima stesso: per riaccenderlo come l'avevi lasciato
         l.filter { it.type == "ac" && !it.mode.isNullOrBlank() }.forEach { d ->
             val m = acModeOf(d)
-            if (m != "off") prefs(ctx).edit().putString("acl_" + d.id, m).apply()
+            // acceso: il modo scelto da spento e' stato usato, non serve piu'
+            if (m != "off") prefs(ctx).edit().putString("acl_" + d.id, m).remove("acc_" + d.id).apply()
         }
         return l
     }
@@ -322,7 +323,8 @@ object Api {
 
     /** Ultimo modo: quello salvato dal condizionatore, se no quello ricordato qui; null = sconosciuto. */
     fun acLast(ctx: Context, dev: String, a: Ac?): String? =
-        (a?.last ?: prefs(ctx).getString("acl_$dev", null))?.also { prefs(ctx).edit().putString("acl_$dev", it).apply() }
+        // modo scelto a clima spento (⚙ Modo) prima di tutto, poi l'ultimo del condizionatore
+        (prefs(ctx).getString("acc_$dev", null) ?: a?.last ?: prefs(ctx).getString("acl_$dev", null))?.also { prefs(ctx).edit().putString("acl_$dev", it).apply() }
 
     /**
      * Accensione nell'ultimo modo, chiesto al condizionatore subito prima.

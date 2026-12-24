@@ -255,12 +255,12 @@ fun Home(nav: NavHostController) {
                 PageBreak()
                 // intestazione come quella del menu Impostazioni
                 Head("Menu")
-                Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth(),
+                Chip(onClick = { nav.navigate("settings") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD,
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
                     icon = { Image(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(GREY)) },
                     label = { Text("Impostazioni") })
                 // aggiornamento e versione: qui, sotto Impostazioni (non piu' dentro le impostazioni)
-                Chip(onClick = { act?.let { Upd.start(it) } }, modifier = Modifier.fillMaxWidth(),
+                Chip(onClick = { act?.let { Upd.start(it) } }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD,
                     colors = ChipDefaults.chipColors(backgroundColor = BG2),
                     label = { Text("Aggiornamento app", maxLines = 1) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
@@ -320,7 +320,7 @@ fun GroupScreen(k: String, nav: NavHostController) {
                     }
                     else -> Triple(listOfNotNull(d.cur?.let { d2(it) + "°" }, d.hum?.let { d2(it) + "%" }).joinToString(" · "), CYAN, null)
                 }
-                Row(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50)).background(BG2)
+                Row(Modifier.fillMaxWidth().rowH().clip(RoundedCornerShape(50)).background(BG2)
                     .clickable { nav.navigate(when (k) { "t" -> "thermo/"; "a" -> "ac/"; else -> "sens/" } + d.id) }
                     .padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -468,12 +468,14 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
             }
             .verticalScroll(sc, enabled = false)) {
             val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
-            val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
+            val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.roundToPx() }
+            // altezza delle voci: tre per pagina (sotto il titolo), senza scendere sotto i 38dp
+            val rowH = ((maxHeight - 42.dp - 22.dp - 20.dp - (gap * 3).dp) / 3).coerceIn(38.dp, 52.dp)
             val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { gap.dp.roundToPx() }
             val footPx = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
             // dalla seconda pagina in poi, sopra c'e' la freccina verso l'alto: il contenuto parte un po' piu' giu'
             val upPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.roundToPx() }
-            androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { ms, c ->
+            androidx.compose.ui.layout.Layout({ androidx.compose.runtime.CompositionLocalProvider(LocalRowH provides rowH) { content() } }, Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { ms, c ->
                 fun top(p: Int) = topPx + if (p > 0) upPx else 0
                 val w = c.maxWidth
                 var pg = 0; var y = 0
@@ -559,7 +561,7 @@ fun SettingsScreen(nav: NavHostController) {
                 LaunchedEffect(Unit) { probe() }
                 val home = st != null && st == Api.LOCAL
                 val col = when { busy || st == null -> GREY; fail -> Color(0xFFFF4D3D); home -> GREEN; else -> YELLOW }
-                Chip(onClick = { probe() }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                Chip(onClick = { probe() }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
                     icon = { Box(Modifier.size(10.dp).clip(CircleShape).background(col)) },
                     label = { Text(when { busy -> "Relay: prova…"; fail -> "Relay: non raggiungibile"; home -> "Relay: in casa"; else -> "Relay: da fuori" }, maxLines = 1) },
                     secondaryLabel = { Text((st ?: "").removePrefix("https://").removePrefix("http://") + " · tocca per riprovare", color = GREY, maxLines = 2) })
@@ -569,22 +571,22 @@ fun SettingsScreen(nav: NavHostController) {
                 val p = Api.prefs(ctx)
                 fun hm(t: Long) = if (t == 0L) "—" else java.text.SimpleDateFormat(
                     if (System.currentTimeMillis() - t < 20 * 3600_000L) "HH:mm" else "d/M HH:mm", java.util.Locale.ITALY).format(java.util.Date(t))
-                Chip(onClick = { }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                Chip(onClick = { }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
                     label = { Text("Connessione") },
                     secondaryLabel = { Text("dati ${hm(p.getLong("data_t", 0))} · push ${hm(p.getLong("push_t", 0))}", color = GREY, maxLines = 1) })
             }
             run {
-                Chip(onClick = { nav.navigate("diag") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                Chip(onClick = { nav.navigate("diag") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
                     label = { Text("Registro comandi", maxLines = 1) }, secondaryLabel = { Text("orari di tocchi, risposte e disegni", color = GREY, maxLines = 1) })
             }
             run {
-                Chip(onClick = { nav.navigate("homecfg") }, modifier = Modifier.fillMaxWidth(), colors = chipCol,
+                Chip(onClick = { nav.navigate("homecfg") }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = chipCol,
                     label = { Text("Organizza home", maxLines = 1) }, secondaryLabel = { Text("pagine, ordine e gruppi", color = GREY, maxLines = 2) })
             }
             run {
                 var vib by remember { mutableStateOf(Haptic.on(ctx)) }
                 ToggleChip(checked = vib, onCheckedChange = { vib = it; Api.prefs(ctx).edit().putBoolean("vib", it).apply(); if (it) Haptic.result(ctx, null) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Vibrazione") },
+                    modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text("Vibrazione") },
                     secondaryLabel = { Text("a comando riuscito / fallito", color = GREY, maxLines = 2) },
                     toggleControl = { Switch(checked = vib) },
                     // tinta unita come le altre voci (niente sfumatura)
@@ -616,7 +618,7 @@ fun TilePickScreen(slot: Int = 1) {
             (sel.mapNotNull { k -> all.firstOrNull { it.key == k } } + all.filter { it.key !in sel }).forEach { h ->
                 val n = sel.indexOf(h.key) + 1
                 val on = n > 0
-                Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(BG2)
+                Row(Modifier.fillMaxWidth().rowH().clip(RoundedCornerShape(50)).background(BG2)
                     .clickable {
                         sel = if (on) sel - h.key else if (sel.size < 6) sel + h.key else sel
                         CasaTile.save(ctx, sel, slot)
@@ -1071,7 +1073,7 @@ fun Seg(t: String, on: Boolean, m: Modifier, onClick: () -> Unit) {
 
 @Composable
 fun Toggle(t: String, on: Boolean, set: (Boolean) -> Unit) {
-    ToggleChip(checked = on, onCheckedChange = set, modifier = Modifier.fillMaxWidth(),
+    ToggleChip(checked = on, onCheckedChange = set, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD,
         label = { Text(t, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         toggleControl = { Switch(checked = on) })
 }
@@ -1274,7 +1276,7 @@ fun AcTimerScreen(id: String, nav: NavHostController) {
                         }
                         nav.popBackStack()
                     }
-                }, modifier = Modifier.fillMaxWidth(), label = { Text(durLabel(mn) + if (on) "  ✓" else "") },
+                }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(durLabel(mn) + if (on) "  ✓" else "") },
                     colors = ChipDefaults.chipColors(backgroundColor = if (on) ORANGE else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
             }
         }
@@ -1305,18 +1307,25 @@ fun AcModeScreen(id: String, nav: NavHostController) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var cur by remember { mutableStateOf<String?>(null) }
+    // acceso o spento (null = non ancora letto: nessun comando finche' non si sa)
+    var off by remember { mutableStateOf<Boolean?>(null) }
     // spento: si segna l'ultimo modo usato (dal condizionatore), cosi' si vede da dove si riparte
-    LaunchedEffect(Unit) { cur = withContext(Dispatchers.IO) { try { Api.ac(ctx, id)?.let { a -> if (a.mode == "off") Api.acLast(ctx, id, a) else a.mode } } catch (e: Exception) { null } } }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { try { Api.ac(ctx, id)?.let { a -> off = a.mode == "off"; cur = if (a.mode == "off") Api.acLast(ctx, id, a) else a.mode } } catch (e: Exception) { } } }
     Scaffold(timeText = { TimeText() }) {
         CenterScroll {
             run { Head("Modo") }
             (AC_MODES).forEach { (k, t) ->
                 val on = cur == k
                 Chip(onClick = {
+                    // solo il modo: spento resta spento (si usera' alla prossima accensione), acceso passa al modo scelto
+                    if (off == null) return@Chip
                     cur = k
                     Api.prefs(ctx).edit().putString("acl_$id", k).apply()
-                    scope.launch { withContext(Dispatchers.IO) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(k)) }; nav.popBackStack() }
-                }, modifier = Modifier.fillMaxWidth(), label = { Text(t) }, icon = { if (on) Text("✓", color = Color(0xFF111111)) },
+                    if (off == true) Api.prefs(ctx).edit().putString("acc_$id", k).apply()
+                    else scope.launch { val e = withContext(Dispatchers.IO) { Api.acSet(ctx, id, "mode=" + AC_SET.getValue(k)) }; Haptic.result(ctx, e) }
+                    // indietro una volta sola (se si e' gia' tornati indietro a mano, niente: non si esce dall'app)
+                    if (nav.currentDestination?.route == "acmode/{id}" && nav.previousBackStackEntry != null) nav.popBackStack()
+                }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(t) }, icon = { if (on) Text("✓", color = Color(0xFF111111)) },
                     colors = ChipDefaults.chipColors(backgroundColor = if (on) CYAN else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
             }
         }
@@ -1448,10 +1457,17 @@ fun DiagScreen() {
     Scaffold(timeText = { TimeText() }) {
         CenterScroll(gap = 3) {
             Head("Registro comandi")
-            Chip(onClick = { Diag.clear(ctx); l = Diag.lines(ctx) }, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.chipColors(backgroundColor = BG2),
+            Chip(onClick = { Diag.clear(ctx); l = Diag.lines(ctx) }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, colors = ChipDefaults.chipColors(backgroundColor = BG2),
                 label = { Text("Cancella registro", maxLines = 1) })
             if (l.isEmpty()) Text("vuoto", color = GREY, fontSize = 12.sp)
             l.forEach { Text(it, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) }
         }
     }
 }
+
+/** Altezza delle voci a tutta larghezza nelle pagine (CenterScroll): tre per pagina. */
+val LocalRowH = androidx.compose.runtime.compositionLocalOf { 52.dp }
+@Composable
+fun Modifier.rowH(): Modifier = this.height(LocalRowH.current)
+/** Margini interni delle voci basse (testo su due righe che resta intero). */
+val CPAD = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
