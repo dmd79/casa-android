@@ -56,6 +56,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -129,6 +130,50 @@ fun Poll(ms: Long, block: suspend () -> Unit) {
         while (fg) {
             try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
             delay(ms)
+        }
+    }
+}
+
+/** Corona per le schermate di SwipeDismissableNavHost: il fuoco lo riprende da sola ogni volta che torna in primo piano (come nell'app MPD). */
+@OptIn(androidx.wear.compose.foundation.ExperimentalWearFoundationApi::class)
+@Composable
+fun Modifier.crownActive(step: (Int) -> Unit): Modifier {
+    val hap = LocalHapticFeedback.current
+    val fr = androidx.wear.compose.foundation.rememberActiveFocusRequester()
+    val f by androidx.compose.runtime.rememberUpdatedState(step)
+    var acc by remember { mutableStateOf(0f) }
+    return this.onRotaryScrollEvent { e ->
+        acc += e.verticalScrollPixels
+        val n = (acc / 48f).toInt()
+        if (n != 0) { acc -= n * 48f; f(n); hap.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        true
+    }.focusRequester(fr).focusable()
+}
+
+/** Valore in modifica nel popup (rotella): v = valore mostrato, t = ultimo scatto (per i 3 s). */
+class EditVal(v0: Double) {
+    var v by mutableStateOf(v0)
+    var t by mutableStateOf(System.currentTimeMillis())
+}
+
+/**
+ * Popup del valore: la pagina resta dietro, il valore in un cerchio piu' grande.
+ * Rotella = scatti del dispositivo (li gestisce la pagina). Tocco o 3 s fermo:
+ * accetta e invia; swipe (o indietro): scarta, non parte niente.
+ */
+@Composable
+fun ValuePopup(e: EditVal, text: String, col: Color, onAccept: () -> Unit, onDiscard: () -> Unit) {
+    val k = LocalConfiguration.current.screenWidthDp / 248f
+    LaunchedEffect(e.t) { delay(3000); onAccept() }
+    androidx.activity.compose.BackHandler { onDiscard() }
+    var dx by remember { mutableStateOf(0f) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f))
+        .pointerInput(Unit) {
+            detectDragGestures(onDragStart = { dx = 0f }, onDragEnd = { if (kotlin.math.abs(dx) > 40f) onDiscard() }) { ch, d -> ch.consume(); dx += d.x }
+        }
+        .pointerInput(Unit) { detectTapGestures { onAccept() } }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size((128 * k).dp).clip(CircleShape).background(Color(0xFF14202A)).border((3 * k).dp, col, CircleShape), contentAlignment = Alignment.Center) {
+            Text(text, color = Color.White, fontSize = (38 * k).sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }
@@ -459,7 +504,7 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
         fun go(p: Int) { val t = p.coerceIn(0, pages.intValue - 1); scope.launch { sc.animateScrollTo(t * hPx) } }
         var drag by remember { mutableStateOf(0f) }
         Box(Modifier.fillMaxSize()
-            .crown(fr) { n -> go(page + (if (n > 0) 1 else -1)) }
+            .crownActive { n -> go(page + (if (n > 0) 1 else -1)) }
             .pointerInput(hPx) {
                 detectVerticalDragGestures(
                     onDragStart = { drag = 0f; from = page },
@@ -857,8 +902,9 @@ fun ThermoScreen(id: String) {
         dnT = System.currentTimeMillis()
         d.tm?.let { v -> th = th.copy(day = v) }
     }
-    fun change(n: Int, st: Double) {
-        val v = ((((shown ?: 20.0) + n * st) * 100).roundToInt() / 100.0).coerceIn(5.0, 30.0)
+    fun change(n: Int, st: Double) = setT((shown ?: 20.0) + n * st)
+    fun setT(v0: Double) {
+        val v = ((v0 * 100).roundToInt() / 100.0).coerceIn(5.0, 30.0)
         tgt = v
         tgtT = System.currentTimeMillis()
         cmd.send("t", 400, verify = {
@@ -881,11 +927,21 @@ fun ThermoScreen(id: String) {
     val fr0 = remember { FocusRequester() }
     val fr1 = remember { FocusRequester() }
     LaunchedEffect(pager.currentPage) { try { (if (pager.currentPage == 0) fr0 else fr1).requestFocus() } catch (e: Exception) { } }
+    // popup del set (tocco sul valore): rotella a passi di 0,1° come + e −
+    var edit by remember { mutableStateOf<EditVal?>(null) }
+    val hapT = LocalHapticFeedback.current
     val (stato, col) = thermoState(d)
     // niente ora in alto: l'arco e' aperto in basso come sul termostato, l'ora va li'
     Scaffold {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { /* corona senza effetto: girata per sbaglio non cambia la temperatura */ }, contentAlignment = Alignment.Center) {
+            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { n ->
+                // rotella solo col popup aperto: senza, una girata per sbaglio non cambia niente
+                edit?.let { e ->
+                    val v = (((e.v + n * 0.1) * 100).roundToInt() / 100.0)
+                    if (v < 5.0 || v > 30.0) hapT.performHapticFeedback(HapticFeedbackType.LongPress)
+                    e.v = v.coerceIn(5.0, 30.0); e.t = System.currentTimeMillis()
+                }
+            }, contentAlignment = Alignment.Center) {
                 ThermoArc(cur ?: d.cur, shown)
                 // posizioni in proporzione al quadrante (anteprima: 248 dp, 45 mm):
                 // − e + dentro il bordo dell'arco anche nella parte bassa, stretta
@@ -908,8 +964,10 @@ fun ThermoScreen(id: String) {
                 // ora in basso, nell'apertura dell'arco
                 Clock(Modifier.at(0.5f, 0.935f), (12 * k).sp)
                 Box(Modifier.at(0.228f, 0.62f)) { RepeatKey("−", size = (48 * k).toInt()) { change(-1, 0.1) } }
-                Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
+                Text(f1(shown) + "°", color = col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.at(0.5f, 0.62f).clip(RoundedCornerShape(12.dp)).clickable { if (shown != null) edit = EditVal(shown!!) }.padding(horizontal = 6.dp))
                 Box(Modifier.at(0.772f, 0.62f)) { RepeatKey("+", size = (48 * k).toInt()) { change(1, 0.1) } }
+                edit?.let { e -> ValuePopup(e, f1(e.v) + "°", CYAN, onAccept = { edit = null; if (e.v != shown) setT(e.v) }, onDiscard = { edit = null }) }
             } else {
                 // tutto in una schermata, dentro il bordo del quadrante (anteprima 45 mm)
                 val k = LocalConfiguration.current.screenWidthDp / 248f
@@ -1129,9 +1187,10 @@ fun AcScreen(id: String, nav: NavHostController) {
         }
     }
     val a = ac
-    fun temp(n: Int) {
+    fun temp(n: Int) = a?.let { setTemp((it.target ?: 24.0) + n) }
+    fun setTemp(v0: Double) {
         val c = a ?: return
-        val v = ((c.target ?: 24.0) + n).coerceIn(16.0, 30.0)
+        val v = v0.coerceIn(16.0, 30.0)
         ac = c.copy(target = v)
         cmd.send("t", 500) { Api.acSet(ctx, id, "target_temperature=" + "%.1f".format(java.util.Locale.ROOT, v)) }
     }
@@ -1163,6 +1222,9 @@ fun AcScreen(id: String, nav: NavHostController) {
     val fr0 = remember { FocusRequester() }
     val fr1 = remember { FocusRequester() }
     LaunchedEffect(pager.currentPage) { try { (if (pager.currentPage == 0) fr0 else fr1).requestFocus() } catch (e: Exception) { } }
+    // popup della temperatura (tocco sul valore): rotella a passi di 1° come + e −
+    var edit by remember { mutableStateOf<EditVal?>(null) }
+    val hapA = LocalHapticFeedback.current
     val off = a == null || a.mode == "off"
     // ultimo modo usato: se non si conosce non si accende mai "a caso", si sceglie dall'elenco dei modi
     val lastKnown = Api.acLast(ctx, id, a)
@@ -1181,7 +1243,14 @@ fun AcScreen(id: String, nav: NavHostController) {
                 else -> d.name
             }
             val tcol = when { m == null -> GREY; m == "✓" -> GREEN; m == "invio…" -> GREY; else -> ORANGE }
-            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { /* corona senza effetto: girata per sbaglio non cambia la temperatura */ }) {
+            if (page == 0) Box(Modifier.fillMaxSize().crown(fr0) { n ->
+                // rotella solo col popup aperto: senza, una girata per sbaglio non cambia niente
+                edit?.let { e ->
+                    val v = e.v + n
+                    if (v < 16.0 || v > 30.0) hapA.performHapticFeedback(HapticFeedbackType.LongPress)
+                    e.v = v.coerceIn(16.0, 30.0); e.t = System.currentTimeMillis()
+                }
+            }) {
                 // arco come il termostato (16-30), colore del modo; misura = sensore scelto nell'app
                 ValueArc(room?.first ?: a.current, a.target, 16.0, 30.0,
                     if (off) Color(0xFF5A6266) else col, if (off) Color(0xFF3A4247) else androidx.compose.ui.graphics.lerp(col, Color.Black, 0.45f))
@@ -1194,7 +1263,8 @@ fun AcScreen(id: String, nav: NavHostController) {
                     (room?.second ?: d.hum)?.let { Text(d2(it) + "%", color = CYAN, fontSize = (16 * k).sp, modifier = Modifier.padding(bottom = (8 * k).dp)) }
                 }
                 Box(Modifier.at(0.228f, 0.62f)) { RepeatKey("−", size = (48 * k).toInt()) { temp(-1) } }
-                Text(d1(a.target) + "°", color = if (off) GREY else col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium, modifier = Modifier.at(0.5f, 0.62f))
+                Text(d1(a.target) + "°", color = if (off) GREY else col, fontSize = (24 * k).sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.at(0.5f, 0.62f).clip(RoundedCornerShape(12.dp)).clickable { edit = EditVal(a.target ?: 24.0) }.padding(horizontal = 6.dp))
                 Box(Modifier.at(0.772f, 0.62f)) { RepeatKey("+", size = (48 * k).toInt()) { temp(1) } }
                 // modo e accensione: rettangoli arrotondati, nel colore del modo (scuri da spento)
                 Row(Modifier.at(0.5f, 0.815f), horizontalArrangement = Arrangement.spacedBy((12 * k).dp)) {
@@ -1221,6 +1291,7 @@ fun AcScreen(id: String, nav: NavHostController) {
                 }
                 // ora in basso, nell'apertura dell'arco
                 Clock(Modifier.at(0.5f, 0.935f), (12 * k).sp)
+                edit?.let { e -> ValuePopup(e, d1(e.v) + "°", if (off) GREY else col, onAccept = { edit = null; if (e.v != a.target) setTemp(e.v) }, onDiscard = { edit = null }) }
             } else Box(Modifier.fillMaxSize().crown(fr1) { }) {
                 Text(if (m == null) "Aria e timer" else title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tcol, fontSize = (13 * k).sp,
                     modifier = Modifier.at(0.5f, 0.15f).widthIn(max = (150 * k).dp))
@@ -1275,8 +1346,9 @@ fun AcTimerScreen(id: String, nav: NavHostController) {
                             // parte solo col clima acceso (lo blocca il firmware)
                             if (a?.mode != null && a?.mode != "off") Api.acTimer(ctx, id, true)
                         }
-                        nav.popBackStack()
                     }
+                    // indietro subito e una volta sola (niente uscita dall'app se si era gia' tornati a mano)
+                    if (nav.currentDestination?.route == "actimer/{id}" && nav.previousBackStackEntry != null) nav.popBackStack()
                 }, modifier = Modifier.fillMaxWidth().rowH(), contentPadding = CPAD, label = { Text(durLabel(mn) + if (on) "  ✓" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = ChipDefaults.chipColors(backgroundColor = if (on) ORANGE else BG2, contentColor = if (on) Color(0xFF111111) else Color.White))
             }
