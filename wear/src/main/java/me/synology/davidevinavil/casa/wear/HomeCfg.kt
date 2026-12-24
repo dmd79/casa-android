@@ -371,7 +371,7 @@ fun homeCell(key: String, nav: NavHostController): (@Composable () -> Unit)? {
         "c" -> cams.firstOrNull { it.first == id }?.let { c -> @Composable {
             Cell(c.second, { nav.navigate("cam/" + c.first) }) { CamIcon(CYAN) }
         } }
-        "G" -> when (id) {
+        "G" -> { val r: (@Composable () -> Unit)? = when (id) {
             "g" -> if (gates.isEmpty()) null else @Composable {
                 val anyOpen = gates.any { it.stato == "aperto" }
                 Cell("Accessi", { nav.navigate("gates") }, border = if (anyOpen) YELLOW else null, labelColor = if (anyOpen) YELLOW else GREY) {
@@ -414,7 +414,7 @@ fun homeCell(key: String, nav: NavHostController): (@Composable () -> Unit)? {
                 }
             }
             else -> null
-        }
+        }; r }
         "U" -> HomeCfg.group(ctx, id)?.let { g -> @Composable {
             // bordo giallo se dentro c'e' un accesso aperto
             val anyOpen = g.items.any { k -> k.startsWith("g:") && gates.any { "g:" + it.key == k && it.stato == "aperto" } }
