@@ -355,7 +355,7 @@ fun Home(nav: NavHostController) {
                     label = { Text("Aggiornamento app", maxLines = 1) },
                     secondaryLabel = { Text(updMsg ?: "tocca per controllare", color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" } }
-                Text("Casa $ver", color = GREY, fontSize = 11.sp)
+                PageFoot { Text("Casa $ver", color = GREY, fontSize = 11.sp) }
             }
         }
     }
@@ -558,6 +558,7 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
             val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
             val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
             val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { gap.dp.roundToPx() }
+            val footPx = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() }
             androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { ms, c ->
                 val avail = hPx - topPx - botPx
                 val w = c.maxWidth
@@ -566,6 +567,8 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
                 for (m in ms) {
                     if (m.layoutId == "brk") { if (y > 0 || pos.isNotEmpty()) { pg++; y = 0 }; continue }
                     val pl = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = w))
+                    // piede: in fondo alla pagina in corso (nello spazio sotto gli elementi)
+                    if (m.layoutId == "foot") { pos += Triple(pl, (w - pl.width) / 2, pg * hPx + hPx - pl.height - footPx); continue }
                     if (y > 0 && y + pl.height > avail) { pg++; y = 0 }
                     pos += Triple(pl, (w - pl.width) / 2, pg * hPx + topPx + y)
                     y += pl.height + gapPx
@@ -584,6 +587,10 @@ fun CenterScroll(gap: Int = 5, bottom: Int = 36, more: Boolean = false, content:
         }
     }
 }
+
+/** Dentro CenterScroll: in fondo alla pagina in corso, fuori dal conteggio dello spazio. */
+@Composable
+fun PageFoot(content: @Composable () -> Unit) { Box(Modifier.layoutId("foot")) { content() } }
 
 /** Dentro CenterScroll: quello che segue va in cima alla pagina dopo. */
 @Composable
