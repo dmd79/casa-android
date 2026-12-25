@@ -93,9 +93,15 @@ fun Round(@DrawableRes icon: Int, desc: String, size: Dp, bg: Color = BG2, fg: C
 
 /** Voce di elenco: icona, testo, eventuale seconda riga e valore a destra. now = in riproduzione (verde pieno). */
 @Composable
-fun Item(text: String, sub: String? = null, @DrawableRes icon: Int? = null, value: String? = null, on: Boolean = false, center: Boolean = false, tint: Color = Color.White, now: Boolean = false, onClick: () -> Unit) {
+fun Item(text: String, sub: String? = null, @DrawableRes icon: Int? = null, value: String? = null, on: Boolean = false, center: Boolean = false, tint: Color = Color.White, now: Boolean = false,
+         onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val fg = if (now) INK else tint
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (now) TEAL else if (on) TEAL_D else BG2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+    val hap = LocalHapticFeedback.current
+    // tenendo premuto: l'azione in piu' (es. cartella → sostituisci / in cima / in fondo)
+    val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClick = onClick)
+        else Modifier.combinedClickable(role = Role.Button, onClick = onClick,
+            onLongClick = { if (Conf.vibra) hap.performHapticFeedback(HapticFeedbackType.LongPress); onHold() })
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (now) TEAL else if (on) TEAL_D else BG2).then(tap).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (now) INK else if (on) TEAL else tint); Spacer(Modifier.width(10.dp)) }
         Column(Modifier.weight(1f)) {

@@ -216,8 +216,11 @@ fun FolderScreen(path: String, nav: NavController) {
             d == null -> item { Info("leggo…") }
             d.first.isEmpty() && d.second.isEmpty() -> item { Info("cartella vuota") }
             else -> {
-                if (dir.isNotEmpty()) item { Item("Tutta la cartella", icon = R.drawable.ic_play, on = true) { Chosen.ask(nav, dir.substringAfterLast('/')) { m, how -> Cmd.folder(m, dir, how) } } }
-                items(d.first) { e -> Item(e.name, icon = R.drawable.ic_folder, now = Player.song?.file?.startsWith(e.path + "/") == true) { nav.navigate("folder/" + android.net.Uri.encode("/" + e.path)) } }
+                // tocco: entra nella cartella; tenendo premuto: sostituisci, aggiungi all'inizio o in coda
+                items(d.first) { e ->
+                    Item(e.name, icon = R.drawable.ic_folder, now = Player.song?.file?.startsWith(e.path + "/") == true,
+                        onHold = { Chosen.ask(nav, e.name) { m, how -> Cmd.folder(m, e.path, how) } }) { nav.navigate("folder/" + android.net.Uri.encode("/" + e.path)) }
+                }
                 items(d.second) { s ->
                     SongItem(s, s.file == Player.song?.file) {
                         // sostituendo suona la cartella da quel brano; aggiungendo entra solo il brano
