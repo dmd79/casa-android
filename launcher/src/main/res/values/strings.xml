@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">App Launcher</string>
+    <string name="tile_desc">Sei app da aprire con un tocco</string>
+    <color name="icon_bg">#111111</color>
+</resources>
