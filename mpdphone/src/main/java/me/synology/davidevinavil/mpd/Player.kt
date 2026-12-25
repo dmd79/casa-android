@@ -77,8 +77,15 @@ object Player {
         if (job?.isActive != true) job = scope.launch { loop() } else scope.launch { reread() }
     }
 
-    /** App non piu' a schermo: qualche secondo di margine, poi si chiude il collegamento. */
-    fun stop() { bye?.cancel(); bye = scope.launch { delay(8000); halt() } }
+    var visible = false; private set
+
+    fun shown(v: Boolean) { visible = v; if (v) start() else stop() }
+
+    /** App non piu' a schermo: qualche secondo di margine, poi si chiude il collegamento (non con la notifica accesa). */
+    fun stop() { bye?.cancel(); bye = scope.launch { delay(8000); if (!Notify.on) halt() } }
+
+    /** Notifica tolta: con l'app chiusa non serve piu' il collegamento. */
+    fun notifyGone() { if (!visible) halt() }
 
     private fun halt() { job?.cancel(); job = null; m?.close(); idle?.close(); m = null; idle = null }
 

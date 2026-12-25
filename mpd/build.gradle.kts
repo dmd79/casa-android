@@ -25,7 +25,7 @@ android {
         targetSdk = 34
         // da aumentare a ogni modifica dell'app MPD: e' il numero che l'orologio confronta
         // per proporre l'aggiornamento (le build nate da modifiche a Casa non contano)
-        versionCode = 9
+        versionCode = 10
         versionName = "1.$versionCode"
     }
 
@@ -64,6 +64,8 @@ dependencies {
     implementation("androidx.wear:wear-ongoing:1.0.0")
     implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.2.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // avviso dall'app MPD del telefono (PhoneNote.kt)
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

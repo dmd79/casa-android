@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -214,8 +216,15 @@ fun NowScreen(nav: Nav) {
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = fg, modifier = Modifier.size(40.dp)) }
                     IconButton(onClick = { Player.seekBy(-Conf.seek) }) { Icon(Icons.Filled.FastRewind, "Indietro di ${Conf.seek} secondi", tint = fg) }
-                    Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0x22FFFFFF)).clickable { Player.toggle() }, contentAlignment = Alignment.Center) {
-                        Icon(if (st.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = fg, modifier = Modifier.size(44.dp))
+                    // tenendo premuto (se scelto in Impostazioni): stop, con vibrazione e l'icona per un attimo
+                    val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    var held by remember { mutableStateOf(false) }
+                    LaunchedEffect(held) { if (held) { delay(900); held = false } }
+                    Box(Modifier.size(72.dp).clip(CircleShape).background(if (held) Color(0x47FFFFFF) else Color(0x22FFFFFF))
+                        .combinedClickable(onClick = { Player.toggle() },
+                            onLongClick = if (Conf.stopHold) ({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); held = true; Player.stopPlay() }) else null),
+                        contentAlignment = Alignment.Center) {
+                        Icon(if (held) Icons.Filled.Stop else if (st.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = fg, modifier = Modifier.size(44.dp))
                     }
                     IconButton(onClick = { Player.seekBy(Conf.seek) }) { Icon(Icons.Filled.FastForward, "Avanti di ${Conf.seek} secondi", tint = fg) }
                     IconButton(onClick = { Player.next() }) { Icon(Icons.Filled.SkipNext, "Successivo", tint = fg, modifier = Modifier.size(40.dp)) }
@@ -228,6 +237,7 @@ fun NowScreen(nav: Nav) {
                     Text(listOfNotNull(khz, bit, ch).joinToString(" · "), color = Color(0xFFBDB6B8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (Conf.stopKey) IconButton(onClick = { Player.stopPlay() }) { Icon(Icons.Filled.Stop, "Stop", tint = fg) }
                     Text(mmss(pos.toDouble()), color = Color(0xFFBDB6B8), fontSize = 13.sp)
                     Slider(pos, { dragging = true; pos = it }, onValueChangeFinished = { Player.seekTo(pos.toDouble()); dragging = false },
                         valueRange = 0f..(st.duration.toFloat().coerceAtLeast(1f)), modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -423,6 +433,18 @@ fun SettingsScreen(nav: Nav) {
             SetRow("Uscite audio") { nav.go("outputs") }
             SetRow("Tema", Conf.theme.label) { theme = true }
             SetRow("Avanti e indietro veloce", "${Conf.seek} s") { seek = true }
+            ListRow(onClick = { Conf.notify(!Conf.notify); if (!Conf.notify) Notify.stop(ctx) }) {
+                Two("Notifica come player", "tendina e schermata di blocco, con l'app chiusa")
+                Switch(Conf.notify, { Conf.notify(it); if (!it) Notify.stop(ctx) }, modifier = Modifier.padding(end = 14.dp))
+            }
+            ListRow(onClick = { Conf.stopKey(!Conf.stopKey) }) {
+                Two("Tasto stop", "in riproduzione, in basso a sinistra")
+                Switch(Conf.stopKey, { Conf.stopKey(it) }, modifier = Modifier.padding(end = 14.dp))
+            }
+            ListRow(onClick = { Conf.stopHold(!Conf.stopHold) }) {
+                Two("Stop tenendo premuto play", "in riproduzione, sul tasto grande")
+                Switch(Conf.stopHold, { Conf.stopHold(it) }, modifier = Modifier.padding(end = 14.dp))
+            }
             ListRow(onClick = { Conf.cover(!Conf.cover); if (!Conf.cover) Art.reset() }) {
                 Two("Copertine", "salvate sul telefono: $size")
                 Switch(Conf.cover, { Conf.cover(it); if (!it) Art.reset() }, modifier = Modifier.padding(end = 14.dp))

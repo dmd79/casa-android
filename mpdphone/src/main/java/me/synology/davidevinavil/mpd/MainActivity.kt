@@ -27,10 +27,18 @@ class MainActivity : ComponentActivity() {
         Player.init(this)
         setContent { MpdTheme { App(nav) { finish() } } }
         lifecycleScope.launch { Upd.auto(this@MainActivity) }
+        // permesso per la notifica come player (Android 13+): chiesto una volta
+        if (android.os.Build.VERSION.SDK_INT >= 33 && Conf.notify && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     }
 
-    override fun onStart() { super.onStart(); Player.start() }
-    override fun onStop() { super.onStop(); Player.stop() }
+    override fun onStart() { super.onStart(); Player.shown(true) }
+    override fun onStop() {
+        super.onStop()
+        // musica che suona: la notifica tiene il collegamento (si avvia ora, l'app e' appena stata a schermo)
+        if (Player.status.playing) Notify.start(this)
+        Player.shown(false)
+    }
     override fun onResume() { super.onResume(); Upd.resume(this) }
 }
 

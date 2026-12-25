@@ -23,6 +23,8 @@
         <uses-library android:name="com.google.android.wearable" android:required="false" />
         <!-- funziona da sola, senza app sul telefono -->
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+        <!-- la notifica di MPD del telefono non si copia qui: arriva un avviso (PhoneNote) e la notifica apre l'app dell'orologio -->
+        <meta-data android:name="com.google.android.wearable.notificationBridgeMode" android:value="NO_BRIDGING" />
 
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:theme="@android:style/Theme.DeviceDefault">
@@ -33,6 +35,14 @@
         </activity>
 
         <service android:name=".Live" android:exported="false" android:foregroundServiceType="connectedDevice" />
+
+        <!-- avviso dall'app MPD del telefono: la musica suona -->
+        <service android:name=".PhoneNote" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/mpd/phone" />
+            </intent-filter>
+        </service>
 
         <!-- complicazione del quadrante: un tocco apre il player -->
         <service android:name=".MpdComp" android:exported="true" android:label="@string/app_name" android:icon="@drawable/ic_note"

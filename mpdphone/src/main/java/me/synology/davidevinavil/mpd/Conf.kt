@@ -24,6 +24,11 @@ object Conf {
     var cover by mutableStateOf(true); private set
     /** passo dei tasti avanti/indietro veloce, in secondi */
     var seek by mutableStateOf(10); private set
+    /** stop nella schermata in riproduzione: tasto in basso e/o tenendo premuto play/pausa */
+    var stopKey by mutableStateOf(true); private set
+    var stopHold by mutableStateOf(true); private set
+    /** notifica come player con l'app chiusa */
+    var notify by mutableStateOf(true); private set
 
     val server get() = servers.firstOrNull { it.id == active } ?: servers.firstOrNull()
 
@@ -34,6 +39,7 @@ object Conf {
         active = p.getString("active", null)
         theme = Theme.entries.firstOrNull { it.name == p.getString("theme", null) } ?: Theme.SYSTEM
         cover = p.getBoolean("cover", true); seek = p.getInt("seek", 10)
+        stopKey = p.getBoolean("stopKey", true); stopHold = p.getBoolean("stopHold", true); notify = p.getBoolean("notify", true)
     }
 
     fun parse(s: String?): List<Server> = try {
@@ -50,4 +56,7 @@ object Conf {
     fun theme(v: Theme) { theme = v; p.edit().putString("theme", v.name).apply() }
     fun cover(v: Boolean) { cover = v; p.edit().putBoolean("cover", v).apply() }
     fun seek(v: Int) { seek = v; p.edit().putInt("seek", v).apply() }
+    fun stopKey(v: Boolean) { stopKey = v; p.edit().putBoolean("stopKey", v).apply() }
+    fun stopHold(v: Boolean) { stopHold = v; p.edit().putBoolean("stopHold", v).apply() }
+    fun notify(v: Boolean) { notify = v; p.edit().putBoolean("notify", v).apply() }
 }

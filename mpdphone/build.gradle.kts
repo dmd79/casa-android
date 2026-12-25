@@ -25,7 +25,7 @@ android {
         targetSdk = 35
         // da aumentare a ogni modifica dell'app MPD del telefono: e' il numero che l'app
         // confronta per proporre l'aggiornamento
-        versionCode = 2
+        versionCode = 4
         versionName = "1.$versionCode"
     }
 
@@ -58,4 +58,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // avviso all'orologio quando la musica suona (Notify.kt)
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
 }
