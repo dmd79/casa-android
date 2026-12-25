@@ -24,7 +24,7 @@ jobs:
         run: |
           # funziona sia con i file nella radice sia dentro la cartella Casa
           if [ -f Casa/settings.gradle.kts ]; then cd Casa; fi
-          gradle :app:assembleDebug :wear:assembleRelease :mpd:assembleRelease :launcher:assembleRelease --no-daemon
+          gradle :app:assembleDebug :wear:assembleRelease :mpd:assembleRelease :mpdphone:assembleRelease :launcher:assembleRelease --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Casa.apk"
           # app dell'orologio (Wear OS)
           cp wear/build/outputs/apk/release/wear-release.apk "$GITHUB_WORKSPACE/CasaWear.apk"
@@ -32,6 +32,10 @@ jobs:
           cp mpd/build/outputs/apk/release/mpd-release.apk "$GITHUB_WORKSPACE/MpdWear.apk"
           sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' mpd/build.gradle.kts > "$GITHUB_WORKSPACE/mpd-versione.txt"
           grep -q '^[0-9]' "$GITHUB_WORKSPACE/mpd-versione.txt"
+          # app MPD del telefono (modulo mpdphone)
+          cp mpdphone/build/outputs/apk/release/mpdphone-release.apk "$GITHUB_WORKSPACE/MpdPhone.apk"
+          sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' mpdphone/build.gradle.kts > "$GITHUB_WORKSPACE/mpdphone-versione.txt"
+          grep -q '^[0-9]' "$GITHUB_WORKSPACE/mpdphone-versione.txt"
           # App Launcher dell'orologio (modulo launcher)
           cp launcher/build/outputs/apk/release/launcher-release.apk "$GITHUB_WORKSPACE/AppLauncher.apk"
           sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' launcher/build.gradle.kts > "$GITHUB_WORKSPACE/launcher-versione.txt"
@@ -50,6 +54,10 @@ jobs:
           path: MpdWear.apk
       - uses: actions/upload-artifact@v4
         with:
+          name: MpdPhone-apk
+          path: MpdPhone.apk
+      - uses: actions/upload-artifact@v4
+        with:
           name: AppLauncher-apk
           path: AppLauncher.apk
       # Release con gli APK (non zippati): il relay con github_token la
@@ -61,7 +69,7 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
         run: |
           printf '%s\n' "${MSG:-build manuale}" > notes.txt
-          gh release create "b${{ github.run_number }}" Casa.apk CasaWear.apk MpdWear.apk mpd-versione.txt AppLauncher.apk launcher-versione.txt \
+          gh release create "b${{ github.run_number }}" Casa.apk CasaWear.apk MpdWear.apk mpd-versione.txt MpdPhone.apk mpdphone-versione.txt AppLauncher.apk launcher-versione.txt \
             --target "${{ github.sha }}" --title "Casa ${{ github.run_number }}" --notes-file notes.txt --latest
           gh release list --limit 100 --json tagName,createdAt -q 'sort_by(.createdAt) | reverse | .[5:][].tagName' \
             | xargs -r -n1 gh release delete --yes --cleanup-tag

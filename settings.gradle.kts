@@ -16,4 +16,5 @@ rootProject.name = "Casa"
 include(":app")
 include(":wear")
 include(":mpd")
+include(":mpdphone")
 include(":launcher")

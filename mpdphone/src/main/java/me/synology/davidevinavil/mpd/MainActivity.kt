@@ -1,0 +1,55 @@
+package me.synology.davidevinavil.mpd
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
+/** Pagine aperte, una sopra l'altra: "home", "now", "queue", "files:<cartella>", ... */
+class Nav {
+    val stack = mutableStateListOf("home")
+    val top get() = stack.last()
+    fun go(r: String) { if (top != r) stack += r }
+    fun back(): Boolean { if (stack.size <= 1) return false; stack.removeAt(stack.lastIndex); return true }
+}
+
+class MainActivity : ComponentActivity() {
+    private val nav = Nav()
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        enableEdgeToEdge()
+        Player.init(this)
+        setContent { MpdTheme { App(nav) { finish() } } }
+        lifecycleScope.launch { Upd.auto(this@MainActivity) }
+    }
+
+    override fun onStart() { super.onStart(); Player.start() }
+    override fun onStop() { super.onStop(); Player.stop() }
+    override fun onResume() { super.onResume(); Upd.resume(this) }
+}
+
+@Composable
+fun App(nav: Nav, exit: () -> Unit) {
+    BackHandler { if (!nav.back()) exit() }
+    val r = nav.top
+    when {
+        r == "home" -> HomeScreen(nav)
+        r == "now" -> NowScreen(nav)
+        r == "queue" -> QueueScreen(nav)
+        r.startsWith("files:") -> FilesScreen(r.removePrefix("files:"), nav)
+        r == "search" -> SearchScreen(nav)
+        r == "settings" -> SettingsScreen(nav)
+        r == "servers" -> ServersScreen(nav)
+        r == "scan" -> ScanScreen(nav)
+        r == "outputs" -> OutputsScreen(nav)
+        r.startsWith("newserver:") -> ServerScreen("", nav, r.removePrefix("newserver:"))
+        r.startsWith("server:") -> ServerScreen(r.removePrefix("server:"), nav)
+        else -> HomeScreen(nav)
+    }
+}
