@@ -29,6 +29,8 @@ object Conf {
     var max by mutableStateOf(100); private set
     var vibra by mutableStateOf(true); private set
     var cover by mutableStateOf(true); private set
+    /** copertine: false = all'apertura (si salvano quelle viste), true = tutte in cache (in sottofondo sul Wi-Fi) */
+    var coverAll by mutableStateOf(false); private set
     var screenOn by mutableStateOf(false); private set
     var replace by mutableStateOf(true); private set
     var live by mutableStateOf(Show.BOTH); private set
@@ -50,7 +52,7 @@ object Conf {
         active = p.getString("active", null)
         mode = en("mode", Mode.AUTO); crown = en("crown", Crown.VOLUME)
         step = p.getInt("step", 2); seek = p.getInt("seek", 10); max = p.getInt("max", 100)
-        vibra = p.getBoolean("vibra", true); cover = p.getBoolean("cover", true)
+        vibra = p.getBoolean("vibra", true); cover = p.getBoolean("cover", true); coverAll = p.getBoolean("coverAll", false)
         screenOn = p.getBoolean("screenOn", false); replace = p.getBoolean("replace", true)
         live = en("live", Show.BOTH); asked = p.getBoolean("asked", false)
         radioDir = p.getString("radioDir", "RADIO") ?: "RADIO"
@@ -73,6 +75,7 @@ object Conf {
     fun max(v: Int) { max = v; p.edit().putInt("max", v).apply() }
     fun vibra(v: Boolean) { vibra = v; p.edit().putBoolean("vibra", v).apply() }
     fun cover(v: Boolean) { cover = v; p.edit().putBoolean("cover", v).apply() }
+    fun coverAll(v: Boolean) { coverAll = v; p.edit().putBoolean("coverAll", v).apply() }
     fun screenOn(v: Boolean) { screenOn = v; p.edit().putBoolean("screenOn", v).apply() }
     fun replace(v: Boolean) { replace = v; p.edit().putBoolean("replace", v).apply() }
     fun live(v: Show) { live = v; p.edit().putString("live", v.name).apply() }

@@ -70,7 +70,7 @@ object Player {
     fun init(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext
-        Conf.init(app)
+        Conf.init(app); Covers.init(app); Covers.schedule(app)
         // avanzamento: si aspetta che la corona si fermi un attimo, poi si va all'ultimo punto scelto
         scope.launch {
             for (first in seeks) {
@@ -258,12 +258,16 @@ object Player {
         artJob?.cancel()
         arts.get(s.file)?.let { art = it; return }
         art = null
+        val album = s.file.substringBeforeLast('/', s.file)
         // su un collegamento a parte: i comandi non aspettano l'immagine
         artJob = scope.launch {
             val b = try {
                 withContext(Dispatchers.IO) {
-                    val m = l.openExtra()
-                    try { (m.picture("readpicture", s.file) ?: m.picture("albumart", s.file))?.let { shrink(it) } } finally { m.close() }
+                    // gia' sull'orologio: subito, senza rete
+                    Covers.big(album) ?: run {
+                        val m = l.openExtra()
+                        try { (m.picture("readpicture", s.file) ?: m.picture("albumart", s.file))?.let { d -> Covers.save(album, d); shrink(d) } } finally { m.close() }
+                    }
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             if (artFor == s.file) { art = b; if (b != null) arts.put(s.file, b) }

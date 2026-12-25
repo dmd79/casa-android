@@ -48,12 +48,22 @@ object Thumbs {
 
     fun get(file: String): Bitmap? = got[key(file)]
 
+    /** Gia' salvata sull'orologio (o nota senza copertina): letta in sottofondo, niente rete. */
+    private fun disk(k: String): Boolean {
+        if (Covers.isNone(k)) { none += k; return true }
+        if (!Covers.has(k)) return false
+        if (!asked.add(k)) return true
+        scope.launch { Covers.small(k)?.let { b -> synchronized(this@Thumbs) { cache.put(k, b); got[k] = b } } ?: synchronized(this@Thumbs) { asked.remove(k) } }
+        return true
+    }
+
     /** Da chiamare quando la voce compare: le ultime richieste passano davanti (quelle che si vedono adesso). */
     @Synchronized fun want(s: Song) {
         if (!Conf.cover || s.stream) return
         val k = key(s.file)
         if (got.containsKey(k) || k in none) return
         cache.get(k)?.let { got[k] = it; return }
+        if (disk(k)) return
         if (!asked.add(k)) { todo.removeIf { it.first == k }; todo.addFirst(k to s.file); return }
         todo.addFirst(k to s.file)
         if (running.compareAndSet(false, true)) scope.launch { work() }
@@ -65,6 +75,7 @@ object Thumbs {
         val k = path.trim('/')
         if (k.isEmpty() || got.containsKey(k) || k in none) return
         cache.get(k)?.let { got[k] = it; return }
+        if (disk(k)) return
         if (!asked.add(k)) { todo.removeIf { it.first == k }; todo.addFirst(k to "/"); return }
         todo.addFirst(k to "/")
         if (running.compareAndSet(false, true)) scope.launch { work() }
@@ -97,9 +108,9 @@ object Thumbs {
                     idle = 0
                     val b = try {
                         val file = if (f == "/") firstSong(m, k) else f
-                        file?.let { (m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { small(it) } }
+                        file?.let { (m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { d -> Covers.save(k, d) ?: small(d) } }
                     } catch (e: MpdError) { null }
-                    synchronized(this) { if (b != null) { cache.put(k, b); got[k] = b } else none += k }
+                    synchronized(this) { if (b != null) { cache.put(k, b); got[k] = b } else { none += k; Covers.none(k) } }
                 }
             }
         } finally {
