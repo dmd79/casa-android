@@ -99,3 +99,15 @@ accanto a Casa.
   massimo, notifica fissa, cartella delle radio).
 - **Aggiornamento**: l'orologio legge `mpd-versione.txt` dall'ultima release
   pubblica. A ogni modifica va aumentato `versionCode` in `mpd/build.gradle.kts`.
+
+## App Launcher (app per l'orologio, modulo `launcher`)
+
+Una scheda (riquadro) con sei icone per aprire le app scelte. Indipendente da
+Casa e da MPD (`AppLauncher.apk`).
+
+- Le app si scelgono dall'orologio: aprendo App Launcher, toccando un "+" della
+  scheda o tenendo premuta la scheda → modifica.
+- La scheda si ridisegna solo quando cambia un posto o una delle sue app.
+- **Aggiornamento**: come MPD, dall'ultima release pubblica
+  (`launcher-versione.txt`). A ogni modifica va aumentato `versionCode` in
+  `launcher/build.gradle.kts`.

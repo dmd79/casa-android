@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.type.watch" />
+    <!-- solo per l'aggiornamento dell'app da GitHub (Updater.kt) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- vedere le app installate che si possono aprire -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault">
+
+        <uses-library android:name="com.google.android.wearable" android:required="false" />
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+
+        <activity android:name=".MainActivity" android:exported="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- "Modifica" tenendo premuta la scheda -->
+            <intent-filter>
+                <action android:name="me.synology.davidevinavil.launcher.CONFIG" />
+                <category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- scelta per un posto vuoto, dalla scheda (exported: la apre il sistema) -->
+        <activity android:name=".PickActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity=".pick"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.DeviceDefault" />
+
+        <service android:name=".AppsTile" android:exported="true" android:label="@string/app_name" android:description="@string/tile_desc" android:icon="@mipmap/ic_launcher"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview" />
+            <meta-data android:name="com.google.android.clockwork.tiles.PROVIDER_CONFIG_ACTION" android:value="me.synology.davidevinavil.launcher.CONFIG" />
+        </service>
+    </application>
+</manifest>
