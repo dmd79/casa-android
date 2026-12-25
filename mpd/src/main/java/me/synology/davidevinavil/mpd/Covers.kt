@@ -37,8 +37,8 @@ object Covers {
     fun init(ctx: Context) { if (dirF == null) dirF = File(ctx.filesDir, "covers").apply { mkdirs() } }
     private fun srv() = Conf.server?.id ?: "x"
     private fun name(key: String) = MessageDigest.getInstance("SHA-1").digest((srv() + "|" + key.trim('/')).toByteArray()).joinToString("") { "%02x".format(it) }
-    private fun f(key: String, big: Boolean) = File(dirF ?: return File("/dev/null"), name(key) + if (big) "_b.jpg" else "_s.jpg")
-    private fun noneF(key: String) = File(dirF ?: return File("/dev/null"), name(key) + "_n")
+    private fun f(key: String, big: Boolean): File = File(dirF ?: File("/dev/null"), name(key) + if (big) "_b.jpg" else "_s.jpg")
+    private fun noneF(key: String): File = File(dirF ?: File("/dev/null"), name(key) + "_n")
 
     fun has(key: String) = f(key, false).exists()
     fun isNone(key: String) = noneF(key).exists()
