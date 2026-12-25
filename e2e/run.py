@@ -55,7 +55,7 @@ P={'1':(156,88),'2':(298,88),'3':(81,227),'4':(373,227),'5':(156,366),'6':(298,3
 def hit(n): x,y=P[n]; sh(f'adb shell input tap {x} {y}'); time.sleep(4)
 hit('1'); t=top(); say(t); ck('posto 1 apre Impostazioni','settings' in t.lower()); shot('aperta')
 show(); hit('4'); t=top(); say(t); ck('posto 4 apre Contatti','contacts' in t.lower())
-show(); hit('6'); say(top(),texts()); ck('posto vuoto apre la scelta','Posto 6' in texts()); shot('posto6'); tap('Stopwatch',14); time.sleep(4); shot('scheda-dopo'); say(top(),texts())
+show(); hit('5'); ck('posto 5 apre la scelta','Posto 5' in texts()); show(); hit('6'); say(top(),texts()); ck('posto vuoto apre la scelta','Posto 6' in texts()); shot('posto6'); tap('Stopwatch',14); time.sleep(4); shot('scheda-dopo'); say(top(),texts())
 show(); shot('scheda-6'); hit('6'); t=top(); say(t); ck('posto 6 apre il cronometro',PK not in t and 'home' not in t.lower())
 sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(3); pick(1,'Contacts'); t=texts(); [sh('adb shell input swipe 227 330 227 150 400') for _ in range(2)]; time.sleep(1.5); t+=texts(); say(t); ck('scambio','Settings' in t and 'Contacts' in t); [sh('adb shell input swipe 227 150 227 380 200') for _ in range(3)]; time.sleep(1); shot('scambio')
 pick(2,'Lascia vuoto'); say(texts()); ck('svuotato','Alarm' not in texts()); show(); shot('scheda-scambio')

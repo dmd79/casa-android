@@ -37,6 +37,10 @@
             </intent-filter>
         </activity>
 
+        <!-- scelta per un posto vuoto, dalla scheda (exported: la apre il sistema) -->
+        <activity android:name=".PickActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity=".pick"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.DeviceDefault" />
+
         <service android:name=".AppsTile" android:exported="true" android:label="@string/app_name" android:description="@string/tile_desc" android:icon="@mipmap/ic_launcher"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>

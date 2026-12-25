@@ -64,13 +64,10 @@ private val GREY = Color(0xFFB3B3B3)
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        // aperta da un "+" della scheda: direttamente la scelta per quel posto, poi si torna alla scheda
-        val slot = intent.getIntExtra("slot", -1).takeIf { it in 0 until SLOTS }
         setContent {
             MaterialTheme {
                 val nav = rememberSwipeDismissableNavController()
-                SwipeDismissableNavHost(navController = nav, startDestination = if (slot != null) "one" else "home") {
-                    composable("one") { Pick(slot ?: 0) { finish() } }
+                SwipeDismissableNavHost(navController = nav, startDestination = "home") {
                     composable("home") { Home { nav.navigate("pick/$it") } }
                     composable("pick/{i}") { Pick(it.arguments?.getString("i")?.toIntOrNull() ?: 0) { nav.popBackStack() } }
                 }
@@ -80,6 +77,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); lifecycleScope.launch { Upd.auto(applicationContext) } }
     override fun onResume() { super.onResume(); Upd.resume(this) }
+}
+
+/**
+ * Tocco su un "+" della scheda: la scelta per quel posto, poi si torna alla scheda.
+ * A parte, perche' MainActivity gia' aperta tornerebbe davanti senza dire quale posto.
+ */
+class PickActivity : ComponentActivity() {
+    private var slot by mutableIntStateOf(0)
+    private fun read(i: android.content.Intent) { slot = i.getIntExtra("slot", 0).coerceIn(0, SLOTS - 1) }
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        read(intent)
+        setContent { MaterialTheme { androidx.compose.runtime.key(slot) { Pick(slot) { finish() } } } }
+    }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); read(i) }
 }
 
 @Composable

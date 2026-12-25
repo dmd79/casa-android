@@ -43,7 +43,7 @@ class AppsTile : TileService() {
     private fun button(i: Int, app: App?, d: Float): L.LayoutElement {
         val act = ActionBuilders.AndroidActivity.Builder()
         if (app != null) act.setPackageName(app.comp.packageName).setClassName(app.comp.className)
-        else act.setPackageName(packageName).setClassName(MainActivity::class.java.name).addKeyToExtraMapping("slot", ActionBuilders.intExtra(i))
+        else act.setPackageName(packageName).setClassName(PickActivity::class.java.name).addKeyToExtraMapping("slot", ActionBuilders.intExtra(i))
         val m = M.Modifiers.Builder()
             .setClickable(M.Clickable.Builder().setId("s$i").setOnClick(ActionBuilders.LaunchAction.Builder().setAndroidActivity(act.build()).build()).build())
             .setSemantics(M.Semantics.Builder().setContentDescription(app?.label ?: "Scegli app").build())
