@@ -312,6 +312,7 @@ object GateUi {
     fun open(ctx: Context, g: Gate) {
         if (msg[g.key] == "invio…") return
         msg[g.key] = "invio…"
+        Diag.log(ctx, "tocco " + g.label + " (app)")
         scope.launch {
             val e = withContext(Dispatchers.IO) { Api.open(ctx, g) }
             Haptic.result(ctx, e)

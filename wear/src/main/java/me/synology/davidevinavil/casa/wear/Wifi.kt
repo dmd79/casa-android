@@ -47,7 +47,23 @@ class WifiLease(val net: Network, private val free: () -> Unit) {
 
 object Wifi {
     /** Chiede il Wi-Fi; null se non arriva entro [ms] (orologio senza rete nota, fuori casa...). */
-    suspend fun get(ctx: Context, ms: Long = 6000): WifiLease? {
+    suspend fun get(ctx: Context, ms: Long = 6000): WifiLease? = net(ctx, NetworkCapabilities.TRANSPORT_WIFI, ms)
+
+    /** Nome della rete che le app usano adesso ("Wi-Fi", "telefono", ...). */
+    fun now(ctx: Context): String = try {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val c = cm.getNetworkCapabilities(cm.activeNetwork)
+        when {
+            c == null -> "nessuna rete"
+            c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            c.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "telefono"
+            c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "rete mobile"
+            else -> "rete"
+        }
+    } catch (e: Exception) { "?" }
+
+    /** Una rete precisa (Wi-Fi o Bluetooth del telefono); null se non arriva entro [ms]. */
+    suspend fun net(ctx: Context, transport: Int, ms: Long): WifiLease? {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return null
         var cbRef: ConnectivityManager.NetworkCallback? = null
         val r = withTimeoutOrNull(ms) {
@@ -61,12 +77,69 @@ object Wifi {
                     override fun onUnavailable() { if (once.compareAndSet(false, true)) k.resume(null) }
                 }
                 cbRef = cb
-                val req = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                val req = NetworkRequest.Builder().addTransportType(transport)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
                 try { cm.requestNetwork(req, cb) } catch (e: Exception) { if (once.compareAndSet(false, true)) k.resume(null) }
             }
         }
         if (r == null) cbRef?.let { try { cm.unregisterNetworkCallback(it) } catch (_: Exception) { } }
         return r
+    }
+}
+
+/**
+ * Nome del relay che non si risolve (rete appena cambiata): si usa l'ultimo
+ * indirizzo IP visto, con il certificato verificato sempre sul nome vero
+ * (SNI e controllo del nome come per una richiesta normale).
+ */
+object LastIp {
+    private fun key(h: String) = "ip_$h"
+    @Volatile private var savedAt = 0L
+
+    /** Dopo una richiesta riuscita: si ricorda l'IP (al massimo ogni 10 minuti). */
+    fun remember(ctx: Context, url: String) {
+        val now = System.currentTimeMillis()
+        if (now - savedAt < 600_000) return
+        try {
+            val h = URL(url).host
+            val ip = java.net.InetAddress.getByName(h).hostAddress ?: return
+            Api.prefs(ctx).edit().putString(key(h), ip).apply()
+            savedAt = now
+        } catch (e: Exception) { }
+    }
+
+    /** Collegamento allo stesso indirizzo passando dall'IP ricordato; null se non c'e'. */
+    fun open(ctx: Context, url: String): HttpURLConnection? {
+        val u = URL(url)
+        val ip = Api.prefs(ctx).getString(key(u.host), null) ?: return null
+        val c = URL(u.protocol, ip, u.port, u.file).openConnection() as HttpURLConnection
+        val host = u.host
+        if (c is javax.net.ssl.HttpsURLConnection) {
+            val d = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()
+            c.sslSocketFactory = Sni(d, host)
+            val v = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+            c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, ses -> v.verify(host, ses) }
+        }
+        c.setRequestProperty("Host", if (u.port > 0) "$host:${u.port}" else host)
+        Diag.log(ctx, "nome del relay non trovato: provo con l'IP ricordato")
+        return c
+    }
+
+    private class Sni(private val d: javax.net.ssl.SSLSocketFactory, private val host: String) : javax.net.ssl.SSLSocketFactory() {
+        private fun fix(s: java.net.Socket): java.net.Socket {
+            (s as? javax.net.ssl.SSLSocket)?.let { t ->
+                val p = t.sslParameters
+                p.serverNames = listOf(javax.net.ssl.SNIHostName(host))
+                t.sslParameters = p
+            }
+            return s
+        }
+        override fun getDefaultCipherSuites(): Array<String> = d.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = d.supportedCipherSuites
+        override fun createSocket(s: java.net.Socket?, h: String?, port: Int, autoClose: Boolean) = fix(d.createSocket(s, host, port, autoClose))
+        override fun createSocket(h: String?, port: Int) = fix(d.createSocket(h, port))
+        override fun createSocket(h: String?, port: Int, la: java.net.InetAddress?, lp: Int) = fix(d.createSocket(h, port, la, lp))
+        override fun createSocket(a: java.net.InetAddress?, port: Int) = fix(d.createSocket(a, port))
+        override fun createSocket(a: java.net.InetAddress?, port: Int, la: java.net.InetAddress?, lp: Int) = fix(d.createSocket(a, port, la, lp))
     }
 }

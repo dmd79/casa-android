@@ -105,8 +105,12 @@ object Api {
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-    private fun conn(ctx: Context, path: String, dev: String?, method: String): HttpURLConnection {
-        val c = URL(base(ctx) + path).openConnection() as HttpURLConnection
+    private fun conn(ctx: Context, path: String, dev: String?, method: String, via: WifiLease? = null, byIp: Boolean = false): HttpURLConnection {
+        val c = when {
+            via != null -> via.open(ctx, path)
+            byIp -> LastIp.open(ctx, base(ctx) + path) ?: throw java.net.UnknownHostException()
+            else -> URL(base(ctx) + path).openConnection() as HttpURLConnection
+        }
         c.requestMethod = method
         c.connectTimeout = 6000      // dall'orologio passa spesso dal Bluetooth del telefono
         c.readTimeout = 10000
@@ -128,13 +132,21 @@ object Api {
         get1(ctx, path, dev) ?: get1(ctx, path, dev)
 
     private fun get1(ctx: Context, path: String, dev: String?): String? = try {
-        val c = conn(ctx, path, dev, "GET")
+        get2(ctx, path, dev, false)
+    } catch (e: java.net.UnknownHostException) {
+        // rete appena cambiata: il nome non si risolve, l'IP di prima di solito si'
+        try { get2(ctx, path, dev, true) } catch (e: Unauthorized) { throw e } catch (x: Exception) { Diag.log(ctx, "lettura $path non riuscita: " + x.javaClass.simpleName); null }
+    } catch (e: Unauthorized) { throw e } catch (e: Exception) { Diag.log(ctx, "lettura $path non riuscita: " + e.javaClass.simpleName); null }
+
+    private fun get2(ctx: Context, path: String, dev: String?, byIp: Boolean): String? {
+        val c = conn(ctx, path, dev, "GET", byIp = byIp)
         val code = c.responseCode
         if (code == 401) { c.errorStream?.close(); throw Unauthorized() }
         // letta tutta e chiusa (senza disconnect): il collegamento torna libero per la prossima
         val body = if (code in 200..299) c.inputStream.bufferedReader().use { it.readText() } else { c.errorStream?.use { it.readBytes() }; null }
-        body
-    } catch (e: Unauthorized) { throw e } catch (e: Exception) { Diag.log(ctx, "lettura $path non riuscita: " + e.javaClass.simpleName); null }
+        if (!byIp && body != null) LastIp.remember(ctx, base(ctx))
+        return body
+    }
 
     /**
      * Comando: null se riuscito, altrimenti il motivo. Se il collegamento
@@ -147,13 +159,30 @@ object Api {
      * arriva non si rimanda, perche' potrebbe essere gia' stato eseguito
      * (un cancello aperto due volte si richiude).
      */
-    fun post(ctx: Context, path: String, dev: String? = null): String? =
-        post1(ctx, path, dev).let { if (it == NOCONN) post1(ctx, path, dev) else it }?.let { if (it == NOCONN) "relay non raggiungibile" else it }
+    fun post(ctx: Context, path: String, dev: String? = null): String? {
+        val t0 = System.currentTimeMillis()
+        val net = Wifi.now(ctx)
+        var how = net
+        var r = post1(ctx, path, dev)
+        // non partito perche' il nome non si risolve: stesso relay, IP ricordato
+        if (r == NOHOST) { how = "$net, IP ricordato"; r = post1(ctx, path, dev, byIp = true) }
+        // non partito: l'altra strada (Wi-Fi dell'orologio se si era sul telefono, e viceversa)
+        if (r == NOCONN || r == NOHOST) {
+            val other = if (net == "Wi-Fi") android.net.NetworkCapabilities.TRANSPORT_BLUETOOTH else android.net.NetworkCapabilities.TRANSPORT_WIFI
+            val w = kotlinx.coroutines.runBlocking { Wifi.net(ctx, other, 3000) }
+            if (w != null) try { how = if (net == "Wi-Fi") "telefono (2° tentativo)" else "Wi-Fi (2° tentativo)"; r = post1(ctx, path, dev, via = w) } finally { w.release() }
+            else { how = "$net (2° tentativo)"; r = post1(ctx, path, dev) }
+        }
+        Diag.log(ctx, "comando $path via $how: " + (if (r == null) "ok" else if (r == NOCONN || r == NOHOST) "relay non raggiungibile" else r) + " (" + (System.currentTimeMillis() - t0) + " ms)")
+        return r?.let { if (it == NOCONN || it == NOHOST) "relay non raggiungibile" else it }
+    }
+
+    private const val NOHOST = "\u0000nohost"
 
     private const val NOCONN = "\u0000noconn"
 
-    private fun post1(ctx: Context, path: String, dev: String?): String? = try {
-        val c = conn(ctx, path, dev, "POST")
+    private fun post1(ctx: Context, path: String, dev: String?, via: WifiLease? = null, byIp: Boolean = false): String? = try {
+        val c = conn(ctx, path, dev, "POST", via, byIp)
         c.doOutput = true
         c.setFixedLengthStreamingMode(0)
         c.outputStream.close()
@@ -178,7 +207,8 @@ object Api {
     } catch (e: Exception) {
         Diag.log(ctx, "comando non riuscito: " + e.javaClass.simpleName)
         baseFailed()
-        if (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.NoRouteToHostException) NOCONN else "relay non raggiungibile"
+        if (e is java.net.UnknownHostException) NOHOST
+        else if (e is java.net.ConnectException || e is java.net.NoRouteToHostException) NOCONN else "relay non raggiungibile"
     }
 
     // ── letture ──────────────────────────────────────────────
