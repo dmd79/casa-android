@@ -104,7 +104,9 @@ fun QueueScreen() {
 /** Brano in un elenco; quello in corso e' in verde pieno. */
 @Composable
 private fun SongItem(s: Song, now: Boolean, onClick: () -> Unit) =
-    Item(s.title, s.sub, if (now) R.drawable.ic_volume else null, if (s.secs > 0) mmss(s.secs.toDouble()) else null, now = now, onClick = onClick)
+    // copertina dell'album a sinistra (se attiva in Impostazioni); altoparlante sopra quello in corso
+    Item(s.title, s.sub, if (now) R.drawable.ic_volume else null, if (s.secs > 0) mmss(s.secs.toDouble()) else null, now = now,
+        lead = if (Conf.cover) ({ Thumb(s, now) }) else null, onClick = onClick)
 
 @Composable
 fun MenuScreen(nav: NavController) = Page("Menu") {
@@ -259,7 +261,7 @@ fun SettingsScreen(nav: NavController) {
         item { Item("Passo avanzamento", value = "${Conf.seek} s") { nav.navigate("pick/seek") } }
         item { Item("Volume massimo", value = "${Conf.max}") { nav.navigate("pick/max") } }
         item { Item("Vibrazione", value = si(Conf.vibra)) { Conf.vibra(!Conf.vibra) } }
-        item { Item("Copertina", value = si(Conf.cover)) { Conf.cover(!Conf.cover); Player.coverChanged() } }
+        item { Item("Copertina", value = si(Conf.cover)) { Conf.cover(!Conf.cover); Player.coverChanged(); if (!Conf.cover) Thumbs.clear() } }
         item { Item("Schermo acceso", "con l'app aperta", value = si(Conf.screenOn)) { Conf.screenOn(!Conf.screenOn) } }
         item { Item("Notifica fissa", if (Conf.live != Show.NONE && !Live.allowed(ctx)) "manca il permesso: tocca" else Conf.live.label) {
             if (Conf.live != Show.NONE && !Live.allowed(ctx)) ask() else nav.navigate("pick/live")
