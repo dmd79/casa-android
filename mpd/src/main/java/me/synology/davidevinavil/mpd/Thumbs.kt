@@ -59,6 +59,28 @@ object Thumbs {
         if (running.compareAndSet(false, true)) scope.launch { work() }
     }
 
+    /** Cartella: la copertina del primo disco che contiene (chiave = la cartella stessa). */
+    @Synchronized fun wantDir(path: String) {
+        if (!Conf.cover) return
+        val k = path.trim('/')
+        if (k.isEmpty() || got.containsKey(k) || k in none) return
+        cache.get(k)?.let { got[k] = it; return }
+        if (!asked.add(k)) { todo.removeIf { it.first == k }; todo.addFirst(k to "/"); return }
+        todo.addFirst(k to "/")
+        if (running.compareAndSet(false, true)) scope.launch { work() }
+    }
+
+    fun getDir(path: String): Bitmap? = got[path.trim('/')]
+
+    /** Primo brano dentro la cartella (o nella prima sottocartella che ne ha, fino a 2 livelli). */
+    private fun firstSong(m: Mpd, dir: String, depth: Int = 0): String? {
+        val r = m.cmd("lsinfo", dir)
+        Parse.songs(r).firstOrNull { !it.stream }?.let { return it.file }
+        if (depth >= 2) return null
+        for (d in Parse.dirs(r).take(3)) firstSong(m, d.path, depth + 1)?.let { return it }
+        return null
+    }
+
     /** Elenco chiuso: le richieste non ancora fatte si lasciano perdere. */
     @Synchronized fun drop() { todo.forEach { asked.remove(it.first) }; todo.clear() }
 
@@ -73,7 +95,10 @@ object Thumbs {
                 while (idle < 30) {
                     val (k, f) = todo.pollFirst() ?: run { Thread.sleep(100); idle++; null } ?: continue
                     idle = 0
-                    val b = try { (m.picture("albumart", f) ?: m.picture("readpicture", f))?.let { small(it) } } catch (e: MpdError) { null }
+                    val b = try {
+                        val file = if (f == "/") firstSong(m, k) else f
+                        file?.let { (m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { small(it) } }
+                    } catch (e: MpdError) { null }
                     synchronized(this) { if (b != null) { cache.put(k, b); got[k] = b } else none += k }
                 }
             }
@@ -108,5 +133,16 @@ fun Thumb(s: Song, now: Boolean) {
         if (now) Box(Modifier.size(30.dp).background(Color(0x66000000)), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_volume), null, Modifier.size(16.dp), tint = Color.White)
         }
+    }
+}
+
+/** Miniatura di una cartella: la copertina del disco dentro, se c'e'; se no l'icona della cartella. */
+@Composable
+fun DirThumb(path: String, now: Boolean) {
+    LaunchedEffect(path, Conf.cover) { Thumbs.wantDir(path) }
+    val b = if (Conf.cover) Thumbs.getDir(path) else null
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(if (b == null) Color.Transparent else Color(0xFF2A3136)), contentAlignment = Alignment.Center) {
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.size(30.dp), contentScale = ContentScale.Crop)
+        else Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(20.dp), tint = if (now) INK else Color.White)
     }
 }

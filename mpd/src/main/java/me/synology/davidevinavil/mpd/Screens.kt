@@ -220,7 +220,8 @@ fun FolderScreen(path: String, nav: NavController) {
             else -> {
                 // tocco: entra nella cartella; tenendo premuto: sostituisci, aggiungi all'inizio o in coda
                 items(d.first) { e ->
-                    Item(e.name, icon = R.drawable.ic_folder, now = Player.song?.file?.startsWith(e.path + "/") == true,
+                    val inside = Player.song?.file?.startsWith(e.path + "/") == true
+                    Item(e.name, icon = R.drawable.ic_folder, now = inside, lead = if (Conf.cover) ({ DirThumb(e.path, inside) }) else null,
                         onHold = { Chosen.ask(nav, e.name) { m, how -> Cmd.folder(m, e.path, how) } }) { nav.navigate("folder/" + android.net.Uri.encode("/" + e.path)) }
                 }
                 items(d.second) { s ->
