@@ -45,12 +45,17 @@ object Covers {
     fun small(key: String): Bitmap? = f(key, false).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
     fun big(key: String): Bitmap? = f(key, true).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
-    /** Immagine originale da MPD: si salvano le due misure; torna la miniatura. */
-    fun save(key: String, data: ByteArray): Bitmap? {
+    /**
+     * Immagine originale da MPD: si salva la miniatura e, se [big], anche quella
+     * grande. Il caricamento di tutto l'archivio salva solo le miniature (con
+     * decine di migliaia di brani le grandi sarebbero centinaia di MB): le grandi
+     * restano per gli album ascoltati. Torna la miniatura.
+     */
+    fun save(key: String, data: ByteArray, big: Boolean = true): Bitmap? {
         val s = scaled(data, SMALL) ?: return null
         try {
             f(key, false).outputStream().use { s.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-            scaled(data, BIG)?.let { b -> f(key, true).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) } }
+            if (big) scaled(data, BIG)?.let { b -> f(key, true).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) } }
             noneF(key).delete()
         } catch (e: Exception) { }
         return s
@@ -133,7 +138,7 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                     if (Covers.has(k) || Covers.isNone(k)) continue
                     val f = first.getValue(k)
                     val data = try { m.picture("albumart", f) ?: m.picture("readpicture", f) } catch (e: MpdError) { null }
-                    if (data == null || Covers.save(k, data) == null) Covers.none(k)
+                    if (data == null || Covers.save(k, data, big = false) == null) Covers.none(k)
                     else {
                         // anche le cartelle sopra (artista...): la copertina del primo album dentro
                         var up = k.substringBeforeLast('/', "")

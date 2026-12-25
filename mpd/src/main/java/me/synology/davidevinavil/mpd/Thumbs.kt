@@ -108,7 +108,7 @@ object Thumbs {
                     idle = 0
                     val b = try {
                         val file = if (f == "/") firstSong(m, k) else f
-                        file?.let { (m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { d -> Covers.save(k, d) ?: small(d) } }
+                        file?.let { (m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { d -> Covers.save(k, d, big = false) ?: small(d) } }
                     } catch (e: MpdError) { null }
                     synchronized(this) { if (b != null) { cache.put(k, b); got[k] = b } else { none += k; Covers.none(k) } }
                 }
