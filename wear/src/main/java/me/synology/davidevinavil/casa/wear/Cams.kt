@@ -138,6 +138,24 @@ fun CamLiveScreen(start: String) {
         }
         mc.addListener(lis)
         val job = scope.launch {
+            // Wi-Fi dell'orologio: immagini dirette dal relay, grandi e veloci (niente giro dal telefono)
+            val wf = Wifi.get(ctx, 5000)
+            if (wf != null) {
+                try {
+                    var miss = 0
+                    while (miss < 5) {
+                        val t0 = System.currentTimeMillis()
+                        val b = withContext(Dispatchers.IO) {
+                            try { wf.open(ctx, "/frigate/api/" + Api.enc(cam) + "/latest.jpg?height=456", 3000, 4000).run { if (responseCode == 200) inputStream.use { it.readBytes() } else null } } catch (e: Exception) { null }
+                        }
+                        val bm = b?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+                        if (bm != null) { got(bm); miss = 0 } else miss++
+                        // al massimo ~12 immagini al secondo
+                        delay((83 - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
+                    }
+                } finally { wf.release() }
+                // il Wi-Fi non porta piu' immagini: si passa al telefono, come prima
+            }
             val node = try { Wearable.getNodeClient(ctx).connectedNodes.await().firstOrNull()?.id } catch (e: Exception) { null }
             if (node != null) try { mc.sendMessage(node, "/casa/cam/start", cam.toByteArray()).await() } catch (e: Exception) { }
             var k = 0

@@ -113,10 +113,14 @@ object Upd {
         if (busy.value) return
         if (!avail.value || want == null) { check(act, true); return }
         busy.value = true; busyT = System.currentTimeMillis()
+        // il file passa dal Wi-Fi dell'orologio se c'e' (dal Bluetooth del telefono e' lento)
+        msg.value = "scarico…"
+        val wf = Wifi.get(act, 6000)
         val f = withContext(Dispatchers.IO) {
             try {
                 val f = File(File(act.cacheDir, "upd").apply { mkdirs() }, "CasaWear.apk")
-                val c = conn(act, "/_app/casawear.apk")
+                val c = try { wf?.open(act, "/_app/casawear.apk", 6000, 50000)?.also { if (it.responseCode != 200) throw Exception() } } catch (e: Exception) { null }
+                    ?: conn(act, "/_app/casawear.apk")
                 if (c.responseCode != 200) throw Exception()
                 val tot = c.contentLengthLong
                 var got = 0L
@@ -133,6 +137,7 @@ object Upd {
                 if (sha(f) != want) throw Exception()
                 f
             } catch (e: Exception) { msg.value = "download non riuscito, riprova"; null }
+            finally { wf?.release() }
         }
         if (f == null) { busy.value = false; return }
         msg.value = "controllo il file…"
