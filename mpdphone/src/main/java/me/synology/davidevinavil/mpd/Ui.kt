@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -192,37 +195,75 @@ fun MiniBar(onOpen: () -> Unit, onTune: () -> Unit) {
     }
 }
 
-/** Dove va la musica scelta: sostituisci, all'inizio, in coda. */
+/** Voce di un pannello di scelta. */
+data class Act(val icon: ImageVector, val title: String, val sub: String? = null, val main: Boolean = false, val red: Boolean = false, val run: () -> Unit)
+
+/**
+ * Pannello Material che sale dal basso: in alto cosa si sta scegliendo
+ * (copertina, titolo, riga sotto), poi le voci con icona e spiegazione.
+ * Si chiude toccando fuori o trascinandolo in giu'.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun HowDialog(title: String, onPick: (How) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column {
-                listOf(How.REPLACE, How.START, How.END).forEach { h ->
-                    Text(h.label, fontSize = 17.sp, color = pal.text, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(h) }.padding(vertical = 14.dp, horizontal = 8.dp))
+fun ActionSheet(title: String, sub: String?, lead: (@Composable () -> Unit)?, acts: List<Act>, onDismiss: () -> Unit, extra: (@Composable () -> Unit)? = null) {
+    val st = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val close: (() -> Unit) -> Unit = { f -> scope.launch { st.hide() }.invokeOnCompletion { onDismiss(); f() } }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = st, containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = pal.text, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (!sub.isNullOrBlank()) Text(sub, color = pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-        }, confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } })
+            HorizontalDivider(color = pal.line, thickness = 0.5.dp)
+            extra?.let { Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) { it() } }
+            acts.forEach { a ->
+                Row(Modifier.fillMaxWidth().clickable { close(a.run) }.padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val bg = when { a.red -> Color(0x33D9534F); a.main -> if (pal.dark) Color(0xFF2A3A55) else Color(0xFFD8E2FF); else -> if (pal.dark) Color(0xFF2B2F35) else Color(0xFFE4E7EE) }
+                    val fg = when { a.red -> Color(0xFFE5675F); a.main -> if (pal.dark) Color(0xFFA9C7FF) else Color(0xFF0B3F86); else -> if (pal.dark) Color(0xFFCFD6D8) else Color(0xFF3B4250) }
+                    Box(Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape).background(bg), contentAlignment = Alignment.Center) { Icon(a.icon, null, tint = fg, modifier = Modifier.size(22.dp)) }
+                    Spacer(Modifier.width(18.dp))
+                    Column {
+                        Text(a.title, color = if (a.red) Color(0xFFE5675F) else pal.text, fontSize = 16.sp)
+                        if (a.sub != null) Text(a.sub, color = pal.sub, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
 }
+
+/** Testi delle tre scelte: cosa entra in coda in ogni caso. */
+data class HowText(val replace: String, val start: String, val end: String)
+val FOLDER_TXT = HowText("la coda diventa questa cartella", "prima dei brani in coda", "dopo l'ultimo brano")
+val SONG_IN_DIR_TXT = HowText("la cartella, da questo brano", "solo questo brano, prima della coda", "solo questo brano, dopo l'ultimo")
+val SONG_TXT = HowText("la coda diventa questo brano", "prima dei brani in coda", "dopo l'ultimo brano")
+
+/** Dove va la musica scelta: sostituisci, all'inizio, in coda. */
+@Composable
+fun HowDialog(title: String, sub: String?, lead: (@Composable () -> Unit)?, txt: HowText, onPick: (How) -> Unit, onDismiss: () -> Unit) =
+    ActionSheet(title, sub, lead, listOf(
+        Act(Icons.Filled.PlayArrow, "Sostituisci e suona", txt.replace, main = true) { onPick(How.REPLACE) },
+        Act(Icons.Filled.VerticalAlignTop, "Aggiungi all'inizio", txt.start) { onPick(How.START) },
+        Act(Icons.AutoMirrored.Filled.PlaylistAdd, "Aggiungi in coda", txt.end) { onPick(How.END) },
+    ), onDismiss)
 
 /** Volume, casuale e ripeti. */
 @Composable
 fun TuneDialog(onDismiss: () -> Unit) {
     val st = Player.status
     var v by remember { mutableFloatStateOf((Player.volAsk ?: st.volume ?: 0).toFloat()) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Volume ${v.toInt()}") }, text = {
-        Column {
-            if (st.volume == null) Text("questo player non ha il volume", color = pal.sub)
-            else Slider(v, { v = it; Player.volume(it.toInt()) }, valueRange = 0f..100f)
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(onClick = { Player.random() }) { Icon(Icons.Filled.Shuffle, null, tint = if (st.random) pal.accent else pal.sub); Text(" Casuale", color = if (st.random) pal.accent else pal.sub) }
-                TextButton(onClick = { Player.repeat() }) {
-                    Icon(if (st.repeat && st.single) Icons.Filled.RepeatOne else Icons.Filled.Repeat, null, tint = if (st.repeat) pal.accent else pal.sub)
-                    Text(if (!st.repeat) " Ripeti: no" else if (st.single) " Ripeti: brano" else " Ripeti: coda", color = if (st.repeat) pal.accent else pal.sub)
-                }
-            }
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Chiudi") } })
+    ActionSheet("Volume ${v.toInt()}", Player.song?.title, { Icon(Icons.Filled.Tune, null, tint = pal.accent, modifier = Modifier.size(28.dp)) }, listOf(
+        Act(Icons.Filled.Shuffle, if (st.random) "Casuale: sì" else "Casuale: no", "ordine dei brani in coda", main = st.random) { Player.random() },
+        Act(if (st.repeat && st.single) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+            if (!st.repeat) "Ripeti: no" else if (st.single) "Ripeti: brano" else "Ripeti: coda", "tocca per cambiare", main = st.repeat) { Player.repeat() },
+    ), onDismiss, extra = {
+        if (st.volume == null) Text("questo player non ha il volume", color = pal.sub)
+        else Slider(v, { v = it; Player.volume(it.toInt()) }, valueRange = 0f..100f)
+    })
 }
 
 /** Menu a tendina con le voci date (per "tieni premuto" e per i tre puntini). */

@@ -25,7 +25,7 @@ android {
         targetSdk = 35
         // da aumentare a ogni modifica dell'app MPD del telefono: e' il numero che l'app
         // confronta per proporre l'aggiornamento
-        versionCode = 1
+        versionCode = 2
         versionName = "1.$versionCode"
     }
 

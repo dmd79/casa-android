@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Folder
@@ -285,11 +286,13 @@ fun QueueScreen(nav: Nav) {
                                     }
                                 }
                             }
-                            Menu(hold, { hold = false }, listOfNotNull(
-                                s.id?.let { id -> "Suona adesso" to { Player.play(id) } },
-                                s.id?.let { id -> "Suona dopo quello in corso" to { Player.playNext(id) } },
-                                s.id?.let { id -> "Togli dalla coda" to { Player.remove(id) } },
-                            ))
+                            if (hold) s.id?.let { id ->
+                                ActionSheet(s.title, s.sub, { Thumb(s, 52.dp, 8.dp) }, listOf(
+                                    Act(Icons.Filled.PlayArrow, "Suona adesso", main = true) { Player.play(id) },
+                                    Act(Icons.Filled.SkipNext, "Suona dopo quello in corso", "si sposta subito dopo") { Player.playNext(id) },
+                                    Act(Icons.Filled.Delete, "Togli dalla coda", red = true) { Player.remove(id) },
+                                ), { hold = false })
+                            }
                         }
                     }
                 }
@@ -313,7 +316,7 @@ fun FilesScreen(path: String, nav: Nav) {
     val dir = path.trim('/')
     var data by remember(dir) { mutableStateOf<Pair<List<Entry>, List<Song>>?>(null) }
     var fail by remember(dir) { mutableStateOf(false) }
-    var how by remember { mutableStateOf<Pair<String, (Mpd, How) -> Int>?>(null) }
+    var how by remember { mutableStateOf<Pick?>(null) }
     LaunchedEffect(dir, Player.info == null) {
         val r = Player.big { m -> (if (dir.isEmpty()) m.cmd("lsinfo") else m.cmd("lsinfo", dir)).let { Parse.dirs(it) to Parse.songs(it) } }
         if (r == null) fail = Player.info == null else { data = r; fail = false }
@@ -339,12 +342,12 @@ fun FilesScreen(path: String, nav: Nav) {
                 else -> LazyColumn {
                     items(d.first, key = { "d" + it.path }) { e ->
                         // tocco: entra; tieni premuto: sostituisci, aggiungi all'inizio o in coda
-                        ListRow(onClick = { nav.go("files:" + e.path) }, onHold = { how = e.name to { m, h -> Cmd.folder(m, e.path, h) } }) {
+                        ListRow(onClick = { nav.go("files:" + e.path) }, onHold = { how = Pick(e.name, "cartella · " + (dir.substringAfterLast('/').ifEmpty { "Musica" }), { DirThumb(e.path, 52.dp) }, FOLDER_TXT) { m, h -> Cmd.folder(m, e.path, h) } }) {
                             Spacer(Modifier.width(10.dp)); DirThumb(e.path, 44.dp); Two(e.name, null)
                         }
                     }
                     items(d.second, key = { "f" + it.file }) { s ->
-                        val pick: () -> Unit = { how = s.title to { m, h -> if (h == How.REPLACE) Cmd.songs(m, d.second.map { it.file }, d.second.indexOf(s), h) else Cmd.songs(m, listOf(s.file), 0, h) } }
+                        val pick: () -> Unit = { how = Pick(s.title, "brano · " + s.sub, { Thumb(s, 52.dp, 8.dp) }, SONG_IN_DIR_TXT) { m, h -> if (h == How.REPLACE) Cmd.songs(m, d.second.map { it.file }, d.second.indexOf(s), h) else Cmd.songs(m, listOf(s.file), 0, h) } }
                         ListRow(onClick = pick, onHold = pick, bar = if (s.file == Player.song?.file) pal.now else null) {
                             Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp); Two(s.title, s.sub)
                             if (s.secs > 0) Text(mmss(s.secs.toDouble()), color = pal.sub, fontSize = 13.sp, modifier = Modifier.padding(end = 14.dp))
@@ -354,7 +357,7 @@ fun FilesScreen(path: String, nav: Nav) {
             }
         }
     }
-    how?.let { (t, f) -> HowDialog(t, { h -> how = null; Player.put(t, h, f) }, { how = null }) }
+    how?.let { p -> HowDialog(p.title, p.sub, p.lead, p.txt, { h -> Player.put(p.title, h, p.run) }, { how = null }) }
 }
 
 // ── cerca ─────────────────────────────────────────────────
@@ -395,7 +398,7 @@ fun SearchScreen(nav: Nav) {
             }
         }
     }
-    how?.let { s -> HowDialog(s.title, { h -> how = null; Player.put(s.title, h) { m, x -> Cmd.songs(m, listOf(s.file), 0, x) } }, { how = null }) }
+    how?.let { s -> HowDialog(s.title, "brano · " + s.sub, { Thumb(s, 52.dp, 8.dp) }, SONG_TXT, { h -> Player.put(s.title, h) { m, x -> Cmd.songs(m, listOf(s.file), 0, x) } }, { how = null }) }
 }
 
 // ── impostazioni ──────────────────────────────────────────
@@ -523,3 +526,6 @@ fun OutputsScreen(nav: Nav) {
         }
     }
 }
+
+/** Scelta in sospeso per il pannello "dove va la musica". */
+class Pick(val title: String, val sub: String?, val lead: @Composable () -> Unit, val txt: HowText, val run: (Mpd, How) -> Int)
