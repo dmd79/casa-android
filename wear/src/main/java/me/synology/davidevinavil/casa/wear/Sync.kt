@@ -34,7 +34,9 @@ class AuthListener : WearableListenerService() {
         // e un lavoro lasciato "in sottofondo" restava fermo fino all'apertura dell'app
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(15_000) {
-                if (!applied) {
+                // stato non contenuto nell'avviso: lo si richiede al relay solo con l'app aperta
+                // (a schermo spento ogni avviso accendeva la rete: si legge alla prossima apertura)
+                if (!applied && S.fg.value) {
                     S.load(ctx, withGates = true)
                     Rooms.load(ctx, S.devs.value)
                 }

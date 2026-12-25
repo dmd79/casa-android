@@ -265,7 +265,7 @@ fun SettingsScreen(nav: NavController) {
         item { Item("Copertine", value = si(Conf.cover)) { Conf.cover(!Conf.cover); Player.coverChanged(); if (!Conf.cover) Thumbs.clear(); Covers.schedule(ctx) } }
         if (Conf.cover) {
             // all'apertura: si caricano quando si vedono (e restano salvate); tutto: in sottofondo, solo sul Wi-Fi
-            item { Item("Caricamento", if (Conf.coverAll) "in sottofondo, solo Wi-Fi" else "quelle che vedi", value = if (Conf.coverAll) "tutto in cache" else "all'apertura") { Conf.coverAll(!Conf.coverAll); Covers.schedule(ctx); Covers.refresh(ctx) } }
+            item { Item("Caricamento", if (Conf.coverAll) "in sottofondo, solo Wi-Fi e in carica" else "quelle che vedi", value = if (Conf.coverAll) "tutto in cache" else "all'apertura") { Conf.coverAll(!Conf.coverAll); Covers.schedule(ctx); Covers.refresh(ctx) } }
             item { LaunchedEffect(Unit) { Covers.refresh(ctx) }; Info(Covers.info) }
             item { Item("Svuota cache copertine") { Covers.clear(ctx); Covers.schedule(ctx) } }
         }

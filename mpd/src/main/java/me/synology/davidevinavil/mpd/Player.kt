@@ -177,7 +177,8 @@ object Player {
                 } finally { l.close() }
             }
             // si accorge se la rete e' caduta senza avvisare (e tiene aperto il collegamento dei comandi)
-            launch { try { while (true) { delay(20_000); withContext(Dispatchers.IO) { l.m.cmd("ping") } } } finally { l.close() } }
+            // (con l'app chiusa e solo la notifica fissa, ogni minuto: meno risvegli della radio)
+            launch { try { while (true) { delay(if (visible) 20_000 else 60_000); withContext(Dispatchers.IO) { l.m.cmd("ping") } } } finally { l.close() } }
         }
     }
 

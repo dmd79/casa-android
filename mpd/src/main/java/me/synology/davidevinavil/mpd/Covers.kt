@@ -102,7 +102,8 @@ object Covers {
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         if (!Conf.cover || !Conf.coverAll) { wm.cancelUniqueWork("covers"); wm.cancelUniqueWork("covers_now"); return }
-        val c = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()
+        // solo sul Wi-Fi e con l'orologio in carica: con decine di migliaia di brani il primo giro e' lungo
+        val c = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).setRequiresCharging(true).build()
         wm.enqueueUniquePeriodicWork("covers", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<CoverWork>(12, TimeUnit.HOURS).setConstraints(c).build())
         wm.enqueueUniqueWork("covers_now", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<CoverWork>().setConstraints(c).build())
     }
