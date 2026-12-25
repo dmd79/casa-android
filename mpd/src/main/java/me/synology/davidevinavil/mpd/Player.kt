@@ -205,6 +205,13 @@ object Player {
         catch (e: IOException) { l.close(); say("comando non riuscito"); null }
     }
 
+    /** Letture lunghe (coda intera): su un collegamento a parte, cosi' i comandi non aspettano. */
+    suspend fun <T> big(block: (Mpd) -> T): T? {
+        val l = link.value ?: withTimeoutOrNull(10_000) { link.filterNotNull().first() } ?: return null
+        return try { withContext(Dispatchers.IO) { val m = l.openExtra(); try { m.light(); block(m) } finally { m.close() } } }
+        catch (e: MpdError) { null } catch (e: IOException) { null }
+    }
+
     /** I comandi si calcolano dallo stato letto in quel momento. */
     fun act(cmds: (Status) -> List<List<String>>) {
         scope.launch {

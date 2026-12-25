@@ -110,6 +110,9 @@ class Mpd private constructor(private val sock: Socket) {
         }
     }
 
+    /** Solo i dati che servono negli elenchi: una coda lunga pesa molto meno. MPD vecchi: si resta con tutti. */
+    fun light() { try { cmd("tagtypes", "clear"); cmd("tagtypes", "enable", "Title", "Name", "Artist", "AlbumArtist", "Album") } catch (e: MpdError) { } }
+
     /** Immagine a pezzi ("readpicture" = dentro il brano, "albumart" = file nella cartella). Null: non c'e'. */
     @Synchronized fun picture(kind: String, uri: String, max: Int = 6 * 1024 * 1024): ByteArray? {
         val o = ByteArrayOutputStream()

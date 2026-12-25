@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,59 +34,77 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Text
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 private fun si(b: Boolean) = if (b) "sì" else "no"
 
 // ── musica ─────────────────────────────────────────────────
 
-private const val WIN = 40
+/** Porta al centro una voce, aspettando che l'elenco appena letto (di "size" voci) sia davvero disegnato. */
+private suspend fun ScalingLazyListState.centerOn(i: Int, size: Int) {
+    withTimeoutOrNull(3000) { snapshotFlow { layoutInfo.totalItemsCount }.first { it >= size } }
+    // due volte: la prima fa entrare le voci, la seconda le centra con le altezze vere
+    repeat(2) { scrollToItem(i); withFrameNanos { } }
+}
 
-/** Coda: si legge a pezzi, intorno al brano in corso (puo' avere migliaia di brani). */
+/** Oltre questi brani la coda si mostra prima intorno a quello in corso, e intera un attimo dopo. */
+private const val FAST = 300
+
+/** Coda intera, con il brano in corso evidenziato e al centro. */
 @Composable
 fun QueueScreen() {
-    val st = Player.status
-    var from by remember { mutableIntStateOf((st.pos - 5).coerceAtLeast(0)) }
-    var to by remember { mutableIntStateOf((st.pos - 5).coerceAtLeast(0) + WIN) }
     var list by remember { mutableStateOf<List<Song>?>(null) }
-    var placed by remember { mutableStateOf(false) }
+    var fail by remember { mutableStateOf(false) }
     val state = rememberScalingLazyListState(0)
-    LaunchedEffect(from, to, Player.queueVer) {
-        Player.io { m ->
-            // gli estremi oltre la coda sono ammessi, l'inizio no
-            val n = Parse.status(m.cmd("status")).len
-            if (from >= n) emptyList() else Parse.songs(m.cmd("playlistinfo", "$from:${minOf(to, n)}"))
-        }?.let { list = it }
+    // posizione nell'elenco = titolo + indice
+    suspend fun center(id: String?, l: List<Song>, smooth: Boolean = false) {
+        val i = l.indexOfFirst { it.id == id }
+        if (i < 0) return
+        if (smooth) state.animateScrollToItem(i + 1) else state.centerOn(i + 1, l.size + 1)
     }
-    // la prima volta ci si porta sul brano in corso, quando le voci sono gia' nella pagina
-    LaunchedEffect(list != null) {
-        val l = list ?: return@LaunchedEffect
-        if (placed) return@LaunchedEffect
-        placed = true
-        val i = l.indexOfFirst { it.id == st.songId }
-        if (i >= 0) { androidx.compose.runtime.withFrameNanos { }; state.scrollToItem(i + 1 + (if (from > 0) 1 else 0)) }
+    LaunchedEffect(Player.queueVer) {
+        val first = list == null
+        val cur = Player.status
+        if (first && cur.len > FAST) {
+            val from = (cur.pos - 20).coerceAtLeast(0)
+            Player.io { Parse.songs(it.cmd("playlistinfo", "$from:${minOf(from + 50, cur.len)}")) }?.let { list = it; center(cur.songId, it) }
+        }
+        val all = Player.big { Parse.songs(it.cmd("playlistinfo")) }
+        if (all == null) { fail = list == null; return@LaunchedEffect }
+        // si resta sul brano che era al centro (la prima volta: quello in corso)
+        val keep = if (first) Player.status.songId else list?.getOrNull(state.centerItemIndex - 1)?.id
+        list = all; fail = false
+        center(keep, all)
+    }
+    // cambia il brano: lo si segue, ma solo se al centro c'era quello di prima
+    var last by remember { mutableStateOf(Player.status.songId) }
+    LaunchedEffect(Player.status.songId) {
+        val l = list; val old = last; last = Player.status.songId
+        if (l != null && old != last && !state.isScrollInProgress && l.getOrNull(state.centerItemIndex - 1)?.id == old) center(last, l, true)
     }
     Page("Coda", state) {
         val l = list
         when {
+            fail -> item { Info("coda non disponibile", RED) }
             l == null -> item { Info(Player.info ?: "leggo…") }
             l.isEmpty() -> item { Info("la coda è vuota") }
-            else -> {
-                if (from > 0) item(key = "su") { Item("Precedenti…", center = true) { from = (from - WIN).coerceAtLeast(0) } }
-                items(l, key = { it.id ?: it.pos }) { s ->
-                    val on = s.id == Player.status.songId
-                    Item(s.title, s.sub, if (on) R.drawable.ic_volume else null, if (s.secs > 0) mmss(s.secs.toDouble()) else null, on) { s.id?.let(Player::play) }
-                }
-                if (Player.status.len > to) item(key = "giu") { Item("Successivi…", center = true) { to += WIN } }
-            }
+            else -> items(l, key = { it.id ?: it.pos }) { s -> SongItem(s, s.id == Player.status.songId) { s.id?.let(Player::play) } }
         }
     }
 }
+
+/** Brano in un elenco; quello in corso e' in verde pieno. */
+@Composable
+private fun SongItem(s: Song, now: Boolean, onClick: () -> Unit) =
+    Item(s.title, s.sub, if (now) R.drawable.ic_volume else null, if (s.secs > 0) mmss(s.secs.toDouble()) else null, now = now, onClick = onClick)
 
 @Composable
 fun MenuScreen(nav: NavController) = Page("Menu") {
@@ -172,11 +192,24 @@ fun FolderScreen(path: String, nav: NavController) {
     val dir = path.trim('/')
     var data by remember { mutableStateOf<Pair<List<Entry>, List<Song>>?>(null) }
     var fail by remember { mutableStateOf(false) }
+    // una volta sola: tornando da una sottocartella si resta dov'era
+    var centered by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(dir) {
         val r = Player.io { m -> (if (dir.isEmpty()) m.cmd("lsinfo") else m.cmd("lsinfo", dir)).let { Parse.dirs(it) to Parse.songs(it) } }
         if (r == null) fail = true else data = r
     }
-    Page(if (dir.isEmpty()) "Cartelle" else dir.substringAfterLast('/')) {
+    // brano in corso al centro, se e' in questa cartella
+    val state = rememberScalingLazyListState(2)
+    LaunchedEffect(data != null) {
+        val d = data ?: return@LaunchedEffect
+        if (centered) return@LaunchedEffect
+        centered = true
+        val head = 1 + (if (dir.isEmpty()) 0 else 1)
+        val cur = Player.song?.file ?: return@LaunchedEffect
+        val i = d.second.indexOfFirst { it.file == cur }.let { if (it >= 0) head + d.first.size + it else d.first.indexOfFirst { e -> cur.startsWith(e.path + "/") }.let { f -> if (f >= 0) head + f else -1 } }
+        if (i >= 0) state.centerOn(i, head + d.first.size + d.second.size)
+    }
+    Page(if (dir.isEmpty()) "Cartelle" else dir.substringAfterLast('/'), state) {
         val d = data
         when {
             fail -> item { Info("cartella non disponibile", RED) }
@@ -184,9 +217,9 @@ fun FolderScreen(path: String, nav: NavController) {
             d.first.isEmpty() && d.second.isEmpty() -> item { Info("cartella vuota") }
             else -> {
                 if (dir.isNotEmpty()) item { Item("Tutta la cartella", icon = R.drawable.ic_play, on = true) { Chosen.ask(nav, dir.substringAfterLast('/')) { m, how -> Cmd.folder(m, dir, how) } } }
-                items(d.first) { e -> Item(e.name, icon = R.drawable.ic_folder) { nav.navigate("folder/" + android.net.Uri.encode("/" + e.path)) } }
+                items(d.first) { e -> Item(e.name, icon = R.drawable.ic_folder, now = Player.song?.file?.startsWith(e.path + "/") == true) { nav.navigate("folder/" + android.net.Uri.encode("/" + e.path)) } }
                 items(d.second) { s ->
-                    Item(s.title, s.sub, value = if (s.secs > 0) mmss(s.secs.toDouble()) else null) {
+                    SongItem(s, s.file == Player.song?.file) {
                         // sostituendo suona la cartella da quel brano; aggiungendo entra solo il brano
                         Chosen.ask(nav, s.title) { m, how -> if (how == How.REPLACE) Cmd.songs(m, d.second.map { it.file }, d.second.indexOf(s), how) else Cmd.songs(m, listOf(s.file), 0, how) }
                     }

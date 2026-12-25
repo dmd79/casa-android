@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
@@ -90,17 +91,19 @@ fun Round(@DrawableRes icon: Int, desc: String, size: Dp, bg: Color = BG2, fg: C
     }
 }
 
-/** Voce di elenco: icona, testo, eventuale seconda riga e valore a destra. */
+/** Voce di elenco: icona, testo, eventuale seconda riga e valore a destra. now = in riproduzione (verde pieno). */
 @Composable
-fun Item(text: String, sub: String? = null, @DrawableRes icon: Int? = null, value: String? = null, on: Boolean = false, center: Boolean = false, tint: Color = Color.White, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (on) TEAL_D else BG2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+fun Item(text: String, sub: String? = null, @DrawableRes icon: Int? = null, value: String? = null, on: Boolean = false, center: Boolean = false, tint: Color = Color.White, now: Boolean = false, onClick: () -> Unit) {
+    val fg = if (now) INK else tint
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (now) TEAL else if (on) TEAL_D else BG2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (on) TEAL else tint); Spacer(Modifier.width(10.dp)) }
+        if (icon != null) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (now) INK else if (on) TEAL else tint); Spacer(Modifier.width(10.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(text, Modifier.fillMaxWidth(), fontSize = 14.sp, color = tint, maxLines = if (sub == null) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else TextAlign.Start)
-            if (!sub.isNullOrBlank()) Text(sub, fontSize = 11.sp, color = GREY, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, Modifier.fillMaxWidth().then(if (now) Modifier.basicMarquee(Int.MAX_VALUE) else Modifier), fontSize = 14.sp, color = fg, fontWeight = if (now) FontWeight.Medium else FontWeight.Normal,
+                maxLines = if (sub == null && !now) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else TextAlign.Start)
+            if (!sub.isNullOrBlank()) Text(sub, fontSize = 11.sp, color = if (now) INK else GREY, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (value != null) Text(value, Modifier.padding(start = 8.dp), fontSize = 12.sp, color = TEAL, maxLines = 1)
+        if (value != null) Text(value, Modifier.padding(start = 8.dp), fontSize = 12.sp, color = if (now) INK else TEAL, maxLines = 1)
     }
 }
 
