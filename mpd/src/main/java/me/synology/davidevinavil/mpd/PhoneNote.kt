@@ -13,9 +13,16 @@ import com.google.android.gms.wearable.WearableListenerService
  * La notifica del telefono non viene copiata qui (notificationBridgeMode =
  * NO_BRIDGING nel manifest): al suo posto questa, che apre l'app dell'orologio.
  * Se l'app dell'orologio ha gia' la sua notifica fissa, questa non serve.
+ * Risponde anche alle richieste del registro (/mpd/diag/get, /mpd/diag/clear).
  */
 class PhoneNote : WearableListenerService() {
     override fun onMessageReceived(e: MessageEvent) {
+        if (e.path == "/mpd/diag/get" || e.path == "/mpd/diag/clear") {
+            if (e.path == "/mpd/diag/clear") Diag.clear(this)
+            val txt = Diag.text(this).toByteArray()
+            try { com.google.android.gms.tasks.Tasks.await(com.google.android.gms.wearable.Wearable.getMessageClient(this).sendMessage(e.sourceNodeId, "/mpd/diag", txt), 5, java.util.concurrent.TimeUnit.SECONDS) } catch (x: Exception) { }
+            return
+        }
         if (e.path != "/mpd/phone") return
         val nm = getSystemService(NotificationManager::class.java)
         val p = String(e.data).split('\n')

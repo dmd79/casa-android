@@ -56,6 +56,7 @@ fun App(nav: Nav, exit: () -> Unit) {
         r == "servers" -> ServersScreen(nav)
         r == "scan" -> ScanScreen(nav)
         r == "outputs" -> OutputsScreen(nav)
+        r == "watchlog" -> WatchLogScreen(nav)
         r.startsWith("newserver:") -> ServerScreen("", nav, r.removePrefix("newserver:"))
         r.startsWith("server:") -> ServerScreen(r.removePrefix("server:"), nav)
         else -> HomeScreen(nav)

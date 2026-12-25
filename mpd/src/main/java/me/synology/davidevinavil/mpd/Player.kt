@@ -101,7 +101,7 @@ object Player {
     }
 
     /** App non piu' a schermo: qualche secondo di margine (tastiera, polso abbassato un attimo). */
-    fun stop() { visible = false; bye?.cancel(); bye = scope.launch { delay(4000); if (!Live.on) halt() } }
+    fun stop() { visible = false; bye?.cancel(); bye = scope.launch { delay(4000); if (!Live.on) halt() else Diag.log(app, "app chiusa: resto collegato per la notifica fissa") } }
 
     // ── notifica fissa (Live.kt) ───────────────────────────
 
@@ -127,7 +127,7 @@ object Player {
     /** Notifica spenta: con l'app chiusa non serve piu' nemmeno il collegamento. */
     fun liveGone() { quiet?.cancel(); quiet = null; if (!visible) halt() }
 
-    private fun halt() { job?.cancel(); job = null; link.value?.close(); link.value = null }
+    private fun halt() { if (link.value != null) Diag.log(app, "player scollegato"); job?.cancel(); job = null; link.value?.close(); link.value = null }
 
     /** Server o strada cambiati: si ricomincia da capo. */
     fun restart() {
@@ -164,6 +164,7 @@ object Player {
     private suspend fun session(l: Link, ready: () -> Unit) {
         read(l)
         via = "${l.way.label}, ${l.ms} ms"
+        Diag.log(app, "player collegato via ${l.way.label}" + if (visible) " (app aperta)" else " (app chiusa)")
         info = null; failed = false; link.value = l; queueVer++
         live()
         ready()

@@ -47,7 +47,7 @@ class WifiLease(val net: Network, private val free: () -> Unit) {
 
 object Wifi {
     /** Chiede il Wi-Fi; null se non arriva entro [ms] (orologio senza rete nota, fuori casa...). */
-    suspend fun get(ctx: Context, ms: Long = 6000): WifiLease? = net(ctx, NetworkCapabilities.TRANSPORT_WIFI, ms)
+    suspend fun get(ctx: Context, why: String, ms: Long = 6000): WifiLease? = net(ctx, NetworkCapabilities.TRANSPORT_WIFI, ms, why)
 
     /** Nome della rete che le app usano adesso ("Wi-Fi", "telefono", ...). */
     fun now(ctx: Context): String = try {
@@ -63,26 +63,45 @@ object Wifi {
     } catch (e: Exception) { "?" }
 
     /** Una rete precisa (Wi-Fi o Bluetooth del telefono); null se non arriva entro [ms]. */
-    suspend fun net(ctx: Context, transport: Int, ms: Long): WifiLease? {
+    suspend fun net(ctx: Context, transport: Int, ms: Long, why: String): WifiLease? {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return null
+        val name = if (transport == NetworkCapabilities.TRANSPORT_WIFI) "Wi-Fi" else "telefono"
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        Diag.log(ctx, "$name chiesto ($why)")
         var cbRef: ConnectivityManager.NetworkCallback? = null
-        val r = withTimeoutOrNull(ms) {
-            suspendCancellableCoroutine<WifiLease?> { k ->
-                val once = AtomicBoolean(false)
-                val cb = object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) {
-                        val me = this
-                        if (once.compareAndSet(false, true)) k.resume(WifiLease(network) { try { cm.unregisterNetworkCallback(me) } catch (_: Exception) { } })
+        val drop = { cbRef?.let { try { cm.unregisterNetworkCallback(it) } catch (_: Exception) { } }; Unit }
+        val r = try {
+            withTimeoutOrNull(ms) {
+                suspendCancellableCoroutine<WifiLease?> { k ->
+                    val once = AtomicBoolean(false)
+                    val cb = object : ConnectivityManager.NetworkCallback() {
+                        override fun onAvailable(network: Network) {
+                            val me = this
+                            if (once.compareAndSet(false, true)) {
+                                val t1 = android.os.SystemClock.elapsedRealtime()
+                                Diag.log(ctx, "$name pronto in ${t1 - t0} ms ($why)")
+                                val lease = WifiLease(network) {
+                                    try { cm.unregisterNetworkCallback(me) } catch (_: Exception) { }
+                                    Diag.log(ctx, "$name lasciato dopo ${(android.os.SystemClock.elapsedRealtime() - t1) / 1000} s ($why)")
+                                }
+                                // arrivato proprio mentre chi l'ha chiesto ha rinunciato: si restituisce subito
+                                k.resume(lease) { lease.release() }
+                            }
+                        }
+                        override fun onUnavailable() { if (once.compareAndSet(false, true)) k.resume(null) }
                     }
-                    override fun onUnavailable() { if (once.compareAndSet(false, true)) k.resume(null) }
+                    cbRef = cb
+                    val req = NetworkRequest.Builder().addTransportType(transport)
+                        .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+                    try { cm.requestNetwork(req, cb) } catch (e: Exception) { if (once.compareAndSet(false, true)) k.resume(null) }
+                    // uscito dalla schermata mentre il Wi-Fi si accendeva: la richiesta va tolta
+                    k.invokeOnCancellation { if (once.compareAndSet(false, true)) drop() }
                 }
-                cbRef = cb
-                val req = NetworkRequest.Builder().addTransportType(transport)
-                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
-                try { cm.requestNetwork(req, cb) } catch (e: Exception) { if (once.compareAndSet(false, true)) k.resume(null) }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            drop(); Diag.log(ctx, "$name non piu' necessario ($why)"); throw e
         }
-        if (r == null) cbRef?.let { try { cm.unregisterNetworkCallback(it) } catch (_: Exception) { } }
+        if (r == null) { drop(); Diag.log(ctx, "$name non arrivato ($why)") }
         return r
     }
 }

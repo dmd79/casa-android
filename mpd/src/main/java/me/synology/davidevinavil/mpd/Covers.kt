@@ -118,7 +118,7 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         val s = Conf.server ?: return@withContext Result.success()
         val pr = ctx.getSharedPreferences("mpd", Context.MODE_PRIVATE)
         // solo il Wi-Fi dell'orologio (dal telefono via Bluetooth sarebbe lentissimo)
-        val w = try { Net.wifi(ctx) } catch (e: Exception) { return@withContext Result.retry() }
+        val w = try { Net.wifi(ctx, "copertine in carica") } catch (e: Exception) { return@withContext Result.retry() }
         try {
             val m = Net.mpd(w, s, 5000, 30000)
             try {

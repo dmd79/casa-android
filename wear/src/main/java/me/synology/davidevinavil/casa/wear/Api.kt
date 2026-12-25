@@ -169,7 +169,7 @@ object Api {
         // non partito: l'altra strada (Wi-Fi dell'orologio se si era sul telefono, e viceversa)
         if (r == NOCONN || r == NOHOST) {
             val other = if (net == "Wi-Fi") android.net.NetworkCapabilities.TRANSPORT_BLUETOOTH else android.net.NetworkCapabilities.TRANSPORT_WIFI
-            val w = kotlinx.coroutines.runBlocking { Wifi.net(ctx, other, 3000) }
+            val w = kotlinx.coroutines.runBlocking { Wifi.net(ctx, other, 3000, "comando $dev, 2° tentativo") }
             if (w != null) try { how = if (net == "Wi-Fi") "telefono (2° tentativo)" else "Wi-Fi (2° tentativo)"; r = post1(ctx, path, dev, via = w) } finally { w.release() }
             else { how = "$net (2° tentativo)"; r = post1(ctx, path, dev) }
         }

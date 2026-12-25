@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Delete
@@ -450,6 +451,7 @@ fun SettingsScreen(nav: Nav) {
                 Switch(Conf.cover, { Conf.cover(it); if (!it) Art.reset() }, modifier = Modifier.padding(end = 14.dp))
             }
             SetRow("Svuota cache copertine") { Art.clear(ctx); size = Art.size() }
+            SetRow("Registro orologio", sub = "quando l'app dell'orologio usa il Wi-Fi") { nav.go("watchlog") }
             SetRow("Aggiornamento app", sub = Upd.msg.value ?: "tocca per controllare") { act?.let { Upd.start(it) } }
             SetRow("Versione", BuildConfig.VERSION_NAME) { }
         }
@@ -551,3 +553,30 @@ fun OutputsScreen(nav: Nav) {
 
 /** Scelta in sospeso per il pannello "dove va la musica". */
 class Pick(val title: String, val sub: String?, val lead: @Composable () -> Unit, val txt: HowText, val run: (Mpd, How) -> Int)
+
+/** Registro dell'app MPD dell'orologio: arriva come messaggio "/mpd/diag". */
+@Composable
+fun WatchLogScreen(nav: Nav) {
+    val ctx = LocalContext.current
+    var txt by remember { mutableStateOf("chiedo all'orologio…") }
+    fun ask(clear: Boolean) {
+        com.google.android.gms.wearable.Wearable.getNodeClient(ctx).connectedNodes.addOnSuccessListener { l ->
+            if (l.isEmpty()) txt = "nessun orologio collegato"
+            l.forEach { n -> com.google.android.gms.wearable.Wearable.getMessageClient(ctx).sendMessage(n.id, if (clear) "/mpd/diag/clear" else "/mpd/diag/get", ByteArray(0)) }
+        }.addOnFailureListener { txt = "orologio non raggiungibile" }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val mc = com.google.android.gms.wearable.Wearable.getMessageClient(ctx)
+        val ls = com.google.android.gms.wearable.MessageClient.OnMessageReceivedListener { e -> if (e.path == "/mpd/diag") txt = String(e.data) }
+        mc.addListener(ls); ask(false)
+        onDispose { mc.removeListener(ls) }
+    }
+    Page({ Bar("Registro orologio", onBack = { nav.back() }) {
+        BarIcon(Icons.Filled.Refresh, "Aggiorna") { txt = "chiedo all'orologio…"; ask(false) }
+        BarIcon(Icons.Filled.Delete, "Cancella") { ask(true) }
+    } }, nav, mini = false) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Text(txt, color = pal.text, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        }
+    }
+}

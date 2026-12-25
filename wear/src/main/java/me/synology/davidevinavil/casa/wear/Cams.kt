@@ -139,7 +139,7 @@ fun CamLiveScreen(start: String) {
         mc.addListener(lis)
         val job = scope.launch {
             // Wi-Fi dell'orologio: immagini dirette dal relay, grandi e veloci (niente giro dal telefono)
-            val wf = Wifi.get(ctx, 5000)
+            val wf = Wifi.get(ctx, "telecamera", 5000)
             if (wf != null) {
                 try {
                     var miss = 0

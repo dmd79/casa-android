@@ -115,7 +115,7 @@ object Upd {
         busy.value = true; busyT = System.currentTimeMillis()
         // il file passa dal Wi-Fi dell'orologio se c'e' (dal Bluetooth del telefono e' lento)
         msg.value = "scarico…"
-        val wf = Wifi.get(act, 6000)
+        val wf = Wifi.get(act, "aggiornamento app", 6000)
         val f = withContext(Dispatchers.IO) {
             try {
                 val f = File(File(act.cacheDir, "upd").apply { mkdirs() }, "CasaWear.apk")

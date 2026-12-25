@@ -48,11 +48,11 @@ object HomeList {
 
 /** Registro dei comandi dai riquadri (⚙ → Registro comandi): orari al millesimo, ultime 80 righe. */
 object Diag {
-    private val fmt = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ITALY)
+    private val fmt = java.text.SimpleDateFormat("dd/MM HH:mm:ss.SSS", java.util.Locale.ITALY)
     @Synchronized fun log(ctx: Context, s: String) {
         try {
             val p = Api.prefs(ctx)
-            val l = (p.getString("diag", "") ?: "").split('\n').filter { it.isNotBlank() }.takeLast(79) + (fmt.format(java.util.Date()) + "  " + s)
+            val l = (p.getString("diag", "") ?: "").split('\n').filter { it.isNotBlank() }.takeLast(149) + (fmt.format(java.util.Date()) + "  " + s)
             p.edit().putString("diag", l.joinToString("\n")).apply()
         } catch (e: Exception) { }
     }

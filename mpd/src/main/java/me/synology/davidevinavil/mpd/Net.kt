@@ -58,25 +58,42 @@ object Net {
         }
     }
 
-    private suspend fun request(ctx: Context, transport: Int, timeoutMs: Int, name: String, missing: String): Way =
-        suspendCancellableCoroutine { k ->
-            val cm = cm(ctx)
-            val once = AtomicBoolean(false)
-            val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    val me = this
-                    if (once.compareAndSet(false, true)) k.resume(Way(network, name) { try { cm.unregisterNetworkCallback(me) } catch (_: Exception) { } })
+    private suspend fun request(ctx: Context, transport: Int, timeoutMs: Int, name: String, missing: String, why: String): Way {
+        val t0 = SystemClock.elapsedRealtime()
+        Diag.log(ctx, "$name chiesto ($why)")
+        return try {
+            suspendCancellableCoroutine { k ->
+                val cm = cm(ctx)
+                val once = AtomicBoolean(false)
+                val cb = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        val me = this
+                        if (once.compareAndSet(false, true)) {
+                            val t1 = SystemClock.elapsedRealtime()
+                            Diag.log(ctx, "$name pronto in ${Diag.dur(t1 - t0)} ($why)")
+                            val w = Way(network, name) {
+                                try { cm.unregisterNetworkCallback(me) } catch (_: Exception) { }
+                                Diag.log(ctx, "$name lasciato dopo ${Diag.dur(SystemClock.elapsedRealtime() - t1)} ($why)")
+                            }
+                            // arrivato proprio mentre chi l'ha chiesto ha rinunciato: si restituisce subito
+                            k.resume(w) { w.release() }
+                        }
+                    }
+                    override fun onUnavailable() { if (once.compareAndSet(false, true)) k.resumeWith(Result.failure(NoNet(missing))) }
                 }
-                override fun onUnavailable() { if (once.compareAndSet(false, true)) k.resumeWith(Result.failure(NoNet(missing))) }
+                // la rete di casa va bene anche se in quel momento non c'e' internet
+                val r = NetworkRequest.Builder().addTransportType(transport).removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+                try { cm.requestNetwork(r, cb, timeoutMs) } catch (e: Exception) { if (once.compareAndSet(false, true)) k.resumeWith(Result.failure(NoNet(missing))) }
+                k.invokeOnCancellation { once.set(true); try { cm.unregisterNetworkCallback(cb) } catch (_: Exception) { } }
             }
-            // la rete di casa va bene anche se in quel momento non c'e' internet
-            val r = NetworkRequest.Builder().addTransportType(transport).removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
-            try { cm.requestNetwork(r, cb, timeoutMs) } catch (e: Exception) { if (once.compareAndSet(false, true)) k.resumeWith(Result.failure(NoNet(missing))) }
-            k.invokeOnCancellation { once.set(true); try { cm.unregisterNetworkCallback(cb) } catch (_: Exception) { } }
+        } catch (e: Throwable) {
+            Diag.log(ctx, "$name non arrivato dopo ${Diag.dur(SystemClock.elapsedRealtime() - t0)} ($why)")
+            throw e
         }
+    }
 
-    suspend fun wifi(ctx: Context) = request(ctx, NetworkCapabilities.TRANSPORT_WIFI, 15000, "Wi-Fi", "Wi-Fi dell'orologio non disponibile")
-    private suspend fun phone(ctx: Context) = request(ctx, NetworkCapabilities.TRANSPORT_BLUETOOTH, 8000, "telefono", "telefono non collegato")
+    suspend fun wifi(ctx: Context, why: String) = request(ctx, NetworkCapabilities.TRANSPORT_WIFI, 15000, "Wi-Fi", "Wi-Fi dell'orologio non disponibile", why)
+    private suspend fun phone(ctx: Context) = request(ctx, NetworkCapabilities.TRANSPORT_BLUETOOTH, 8000, "telefono", "telefono non collegato", "player")
 
     fun mpd(w: Way, s: Server, connectMs: Int, readMs: Int): Mpd =
         Mpd.open(w.net.socketFactory.createSocket(), InetSocketAddress(w.net.getByName(s.host), s.port), s.pass, connectMs, readMs)
@@ -95,7 +112,7 @@ object Net {
     }
 
     suspend fun link(ctx: Context, mode: Mode, s: Server, step: (String) -> Unit = {}): Link = when (mode) {
-        Mode.WIFI -> { step("Wi-Fi…"); over(wifi(ctx), s, 5000) }
+        Mode.WIFI -> { step("Wi-Fi…"); over(wifi(ctx, "player"), s, 5000) }
         Mode.PHONE -> { step("telefono…"); over(phone(ctx), s, 6000) }
         Mode.AUTO -> {
             val n = cm(ctx).activeNetwork
@@ -106,7 +123,7 @@ object Net {
                 // era gia' il Wi-Fi: chiederlo di nuovo non cambierebbe nulla
                 if (bad != null && n != null && label(ctx, n) == "Wi-Fi") throw bad
                 step("accendo il Wi-Fi…")
-                val w = try { wifi(ctx) } catch (e: NoNet) { throw bad ?: e }
+                val w = try { wifi(ctx, "player, il telefono non arriva al player") } catch (e: NoNet) { throw bad ?: e }
                 over(w, s, 5000)
             }
         }
@@ -127,7 +144,7 @@ object Net {
      * della sottorete del Wi-Fi (non serve che il player si annunci).
      */
     suspend fun scan(ctx: Context, port: Int, progress: (Int) -> Unit, found: (String) -> Unit) {
-        val w = wifi(ctx)
+        val w = wifi(ctx, "ricerca player")
         try {
             val me = cm(ctx).getLinkProperties(w.net)?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()
                 ?: throw NoNet("indirizzo Wi-Fi non trovato")
