@@ -65,8 +65,10 @@ object Thumbs {
     fun clear() { synchronized(this) { todo.clear(); asked.clear(); none.clear() }; cache.evictAll(); got.clear() }
 
     private suspend fun work() {
+        var ran = false
         try {
             Player.big { m ->
+                ran = true
                 var idle = 0
                 while (idle < 30) {
                     val (k, f) = todo.pollFirst() ?: run { Thread.sleep(100); idle++; null } ?: continue
@@ -77,8 +79,10 @@ object Thumbs {
             }
         } finally {
             running.set(false)
+            // collegamento non riuscito: niente giri a vuoto, si richiederanno quando ricompaiono
+            if (!ran) drop()
             // arrivate mentre si chiudeva: si riparte
-            if (todo.isNotEmpty() && running.compareAndSet(false, true)) scope.launch { work() }
+            else if (todo.isNotEmpty() && running.compareAndSet(false, true)) scope.launch { work() }
         }
     }
 
