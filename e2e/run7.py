@@ -9,6 +9,6 @@ post('/play',{'ids':[106,108]}); time.sleep(12); t=[x for x in texts() if 'Riga'
 post('/command',{'cmd':'next'}); time.sleep(14); t=texts(); ck('Deezer senza tempi, presi da lrclib',not any('Riga' in x for x in t) and len(t)>3 and not any('testo' in x for x in t))
 [sh('adb shell input keyevent 4') or time.sleep(1.5) for _ in range(2)]; say(texts()); 
 if 'Menu' in texts() and 'Coda' in texts(): tap('Menu',1); time.sleep(1)
-tap('Deezer'); time.sleep(3); say(texts()); shot('sezione-mix'); ck('mix nella sezione','Avvia mix' in texts()); tap('Avvia mix'); time.sleep(3); ck('mix parte',blog()[-1][1].get('type')=='mix'); tap('Menu',1); time.sleep(1); tap('Testo'); time.sleep(3)
+tap('Deezer'); time.sleep(3); say(texts()); shot('sezione-mix'); ck('mix nella sezione','Avvia mix' in texts()); tap('Avvia mix'); time.sleep(3); ck('mix parte',blog()[-1][1].get('type')=='mix'); shot('home'); say(texts()); post('/command',{'cmd':'next'}); time.sleep(2); q=dz()['track']['id']; tap('Avvia mix',1); time.sleep(3); ck('mix dalla home',blog()[-1]==['/play',{'type':'mix','id':q}]); shot('home2'); tap('Menu',1); time.sleep(1); tap('Testo'); time.sleep(3)
 mpc('clear'); mpc('add vero.mp3'); mpc('play'); time.sleep(12); t=texts(); say(senza(),len(t)); ck('testo MPD da lrclib',len(t)>3 and 'testo non trovato' not in t and 'testo non raggiungibile' not in t); mpc('seek 180'); time.sleep(4); t2=texts(); ck('MPD segue',len(t2)>3 and t2!=t)
 say(sh('adb logcat -d -s AndroidRuntime:E'))
