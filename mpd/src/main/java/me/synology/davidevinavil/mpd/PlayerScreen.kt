@@ -135,7 +135,7 @@ fun PlayerScreen(nav: NavController) {
             Row(horizontalArrangement = Arrangement.spacedBy((if (mix != null) 8 else 14).dp * k), verticalAlignment = Alignment.CenterVertically) {
                 Round(R.drawable.ic_queue, "Coda", 40.dp * k, alpha = 0.85f) { nav.navigate("queue") }
                 // solo con Deezer: brani simili a quello in corso
-                if (mix != null) Round(R.drawable.ic_mix, "Avvia mix", 32.dp * k, Color(0xFF3C3489), Color(0xFFCECBF6), buzz = true) { Player.deezer("mix avviato") { Deezer.mix(mix) } }
+                if (mix != null) Round(R.drawable.ic_mix, "Avvia mix", 32.dp * k, Color(0xFF3C3489), Color(0xFFCECBF6), feel = true) { Player.deezer("mix avviato") { Deezer.mix(mix) } }
                 Round(R.drawable.ic_menu, "Menu", 40.dp * k, alpha = 0.85f) { nav.navigate("menu") }
             }
         }
