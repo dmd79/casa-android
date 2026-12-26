@@ -1,0 +1,87 @@
+Performing Streamed Install
+Success
+
+  tocco Indirizzo [48, 98, 406, 131]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco ⌫ [340, 111, 379, 157]
+  tocco 1 [85, 114, 106, 154]
+  tocco 0 [349, 194, 370, 234]
+  tocco . [354, 274, 365, 314]
+  tocco 0 [349, 194, 370, 234]
+  tocco . [354, 274, 365, 314]
+  tocco 2 [173, 114, 194, 154]
+  tocco . [354, 274, 365, 314]
+  tocco 2 [173, 114, 194, 154]
+  tocco OK [258, 354, 304, 394]
+['17:06', 'Un titolo molto lungo per vedere come scorre', 'Artista · Album', 'Brano precedente', 'Pausa', 'Brano successivo', '0:21 / 4:02', 'Coda', 'Menu']
+ok   MPD come prima
+ok   passa dal telefono
+canale
+canale
+fine canale
+
+  tocco Menu [262, 366, 302, 406]
+['Menu', 'Cartelle', 'Deezer', 'Playlist', 'Radio']
+ok   voce Deezer
+  tocco Deezer [108, 211, 406, 244]
+['Deezer', 'Flow', 'musica scelta per te', 'Preferiti', 'Lista Deezer 1', '12 brani', 'Lista Deezer 2', '12 brani']
+ok   playlist
+  tocco Lista Deezer 2 [145, 395, 376, 422]
+['Lista Deezer 2', 'Riproduci', 'Casuale', 'Aggiungi in coda', 'Canzone Deezer 2', 'Artista D · Album D0', '3:20']
+  tocco Riproduci [108, 132, 406, 165]
+['17:07', 'Deezer', 'Canzone Deezer 2', 'Artista D · Album D0', 'Brano precedente', 'Pausa', 'Brano successivo', '0:06 / 3:20', 'Coda', 'Avvia mix', 'Menu']
+ok   player mostra Deezer
+ok   MPD fermo
+ok   play giusto
+7.068697214126587 88.9886908531189
+ok   corona avanza
+ok   volume MPD intatto
+  tocco Pausa [195, 199, 259, 263]
+ok   pausa
+ok   icona play
+  tocco Riproduci [195, 199, 259, 263]
+ok   riprende
+  tocco Brano successivo [335, 207, 383, 255]
+ok   successivo
+ok   titolo nuovo
+ok   cambio da fuori
+  tocco Coda [119, 366, 159, 406]
+['Canzone Deezer 2', 'Artista D · Album D0', '3:20', 'Canzone Deezer 3', 'Artista D · Album D0', '3:20', 'Canzone Deezer 4', 'Artista D · Album D0', '3:20', 'Canzone Deezer 5', 'Artista D · Album D1', '3:20', 'Canzone Deezer 6', 'Artista D · Album D1', '3:20']
+ok   coda Deezer
+  tocco Canzone Deezer 5 [128, 298, 342, 331]
+ok   salta dalla coda
+  tocco Menu [295, 366, 335, 406]
+['Menu', 'Cartelle', 'Deezer', 'Playlist', 'Radio', 'Radio', 'Testo', 'Avvia mix', 'brani simili a quello in corso', 'Aggiungi a playlist', 'il brano in corso', 'Casuale', 'no']
+ok   niente Volume
+ok   ripeti
+  tocco Deezer [108, 311, 406, 344]
+  tocco Preferiti [108, 311, 406, 344]
+  tocco Aggiungi in coda [108, 332, 406, 365]
+ok   in coda
+  tocco Riproduci da qui [108, 111, 406, 144]
+['/play', {'ids': [100, 101, 102, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119], 'index': 1}]
+ok   da qui
+ok   notifica fissa
+ok   titolo notifica
+ok   passa a MPD in sottofondo
+ok   torna a Deezer in sottofondo
+ok   riaperta su Deezer
+  tocco Menu [295, 366, 335, 406]
+  tocco Deezer [108, 211, 406, 244]
+  tocco Flow [108, 198, 406, 231]
+ok   flow
+['17:10', 'Brano di prova numero 1', 'Artista · Album', 'Brano precedente', 'Riproduci', 'Brano successivo', '0:08 / 4:02', 'Coda', 'Menu']
+ok   Deezer spento: torna MPD
+  tocco Menu [262, 366, 302, 406]
+ok   senza ponte la voce sparisce
+  tocco Riproduci [195, 199, 259, 263]
+ok   MPD funziona senza ponte
+  tocco Menu [262, 366, 302, 406]
+ok   il ponte torna da solo
+

@@ -1,0 +1,7 @@
+canale
+ok   saluto
+ok   12 insieme, 700 kB ciascuno: 12
+FAIL porta chiusa: -2 null
+fine canale
+ok   canale caduto
+ok   nessuno risponde
