@@ -5,8 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,16 +45,37 @@ object Deezer {
     private var api: DzApi? = null
     private var queueIds: List<Long>? = null
     private val kick = Channel<Unit>(Channel.CONFLATED)
+    private val again = Channel<Unit>(Channel.CONFLATED)
+    /** il ponte che ha gia' risposto almeno una volta */
+    private var seen: DzApi? = null
 
     // ── stato ──────────────────────────────────────────────
 
-    /** App tornata a schermo, o MPD appena cambiato: si guarda subito. */
+    /** MPD appena cambiato: se si stava aspettando per riprovare, si guarda subito. */
     fun wake() { kick.trySend(Unit) }
+    /**
+     * App tornata a schermo: anche la richiesta in attesa si butta e si rilegge da
+     * capo. Con il telefono in tasca il collegamento puo' essere morto senza
+     * avvisare, e si vedrebbe (e comanderebbe) lo stato di prima.
+     */
+    fun reopen() { again.trySend(Unit); kick.trySend(Unit) }
+
+    /**
+     * Prima di un comando: chi sta suonando adesso? Il ponte lo dice in un attimo;
+     * senza, un "avanti" potrebbe finire a MPD mentre suona Deezer. Se il ponte non
+     * ha mai risposto non si aspetta nulla.
+     */
+    suspend fun check() {
+        val a = api ?: return
+        if (seen !== a) return
+        val ok = withTimeoutOrNull(1500) { try { apply(a.status(null, 0), false); true } catch (e: IOException) { null } catch (e: DzError) { null } }
+        if (ok == null) again.trySend(Unit)
+    }
 
     /** Prima lettura, prima di mostrare il player: se no il primo tocco andrebbe a MPD. Breve: se il ponte manca non si aspetta. */
     suspend fun first(a: DzApi) {
         api = a
-        withTimeoutOrNull(1200) { try { apply(a.status(null, 0), true) } catch (e: IOException) { } catch (e: DzError) { } }
+        withTimeoutOrNull(2500) { try { apply(a.status(null, 0), true) } catch (e: IOException) { } catch (e: DzError) { } }
     }
 
     /** Finche' il collegamento al player e' aperto: ogni richiesta resta in attesa del prossimo cambiamento. */
@@ -64,7 +88,12 @@ object Deezer {
                 if (!visible() && !active && fails == 0) kick.receive()
                 val t = SystemClock.elapsedRealtime()
                 try {
-                    val s = a.status(v, if (visible()) 25 else 50)
+                    while (again.tryReceive().isSuccess) v = null
+                    val s = coroutineScope {
+                        val r = async { a.status(v, if (visible()) 25 else 50) }
+                        select<DzState?> { r.onAwait { it }; again.onReceive { r.cancel(); null } }
+                    }
+                    if (s == null) { v = null; continue }
                     apply(s, true)
                     fails = 0
                     if (s.version == null) pause(10_000)
@@ -73,11 +102,20 @@ object Deezer {
                 } catch (e: CancellationException) { throw e
                 } catch (e: Exception) {
                     v = null; fails++
-                    if (fails >= 2 || !shown) hide()
+                    if (fails >= 2 || !shown) {
+                        if (shown && visible()) Player.say("Deezer non risponde: " + why(e))
+                        hide()
+                    }
                     pause((1000L shl fails.coerceAtMost(6)).coerceAtMost(if (visible()) 15_000 else 60_000))
                 }
             }
         } finally { if (api === a) { api = null; hide() } }
+    }
+
+    private fun why(e: Exception) = when (e) {
+        is java.net.SocketTimeoutException -> "tempo scaduto"
+        is java.net.ConnectException, is java.net.NoRouteToHostException -> "non raggiungibile"
+        else -> e.message?.take(60) ?: "errore di rete"
     }
 
     private suspend fun pause(ms: Long) { withTimeoutOrNull(ms) { kick.receive() } }
@@ -95,7 +133,7 @@ object Deezer {
         val old = st; val was = active
         if (!latest && old?.version != null && s.version != null && s.version < old.version) return
         at = SystemClock.elapsedRealtime()
-        st = s; shown = true
+        st = s; shown = true; seen = api
         status = Status(state = when (s.state) { "playing" -> "play"; "paused" -> "pause"; "loading" -> "load"; else -> "stop" }, volume = null,
             elapsed = s.elapsed, duration = s.duration, random = s.shuffle, repeat = s.repeat != "none", single = s.repeat == "one",
             pos = if (s.length > 0) s.index else -1, songId = "d${s.index}", len = s.length)

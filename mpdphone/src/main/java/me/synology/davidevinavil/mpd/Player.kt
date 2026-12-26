@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,10 +14,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -75,12 +78,12 @@ object Player {
     }
 
     private fun open(s: Server, readMs: Int): Mpd =
-        Mpd.open(Socket(), InetSocketAddress(s.host, s.port), s.pass, 4000, readMs)
+        Net.home(app).let { n -> Mpd.open(n?.socketFactory?.createSocket() ?: Socket(), InetSocketAddress(n?.getByName(s.host) ?: java.net.InetAddress.getByName(s.host), s.port), s.pass, 4000, readMs) }
 
     fun start() {
         bye?.cancel()
         if (job?.isActive != true) job = scope.launch { loop() } else scope.launch { reread() }
-        Deezer.wake()
+        Deezer.reopen()
     }
 
     var visible = false; private set
@@ -129,7 +132,7 @@ object Player {
     private suspend fun session(a: Mpd, b: Mpd) {
         read(a)
         val s = Conf.server
-        val dz = if (s != null && s.deezer) DzApi(s.host, s.dzPort) { it.openConnection() as java.net.HttpURLConnection } else null
+        val dz = if (s != null && s.deezer) DzApi(s.host, s.dzPort) { Net.http(app, it) } else null
         if (dz != null) Deezer.first(dz) else Deezer.hide()
         info = null; failed = false; mQueueVer++
         scope.launch { try { val st = withContext(Dispatchers.IO) { a.cmd("stats").toMap() }; stats = Stats(a.version, st["songs"]?.toIntOrNull() ?: 0, st["db_playtime"]?.toLongOrNull() ?: 0) } catch (e: Exception) { } }
@@ -180,8 +183,14 @@ object Player {
 
     private fun run(vararg c: List<String>) { scope.launch { io { it.batch(c.toList()) }; reread() } }
 
-    /** Comando a chi sta suonando: Deezer se e' attivo, se no MPD. */
-    private fun ctl(dz: suspend () -> Unit, vararg c: List<String>) { if (Deezer.active) scope.launch { dz() } else run(*c) }
+    /** Comando a chi sta suonando: Deezer se e' attivo, se no MPD. Appena aperta l'app si aspetta di saperlo, poi lo si chiede al ponte. */
+    private fun ctl(dz: suspend () -> Unit, mpd: () -> List<List<String>>) {
+        scope.launch {
+            if (info != null && !failed) withTimeoutOrNull(6000) { snapshotFlow { info == null || failed }.first { it } }
+            Deezer.check()
+            if (Deezer.active) dz() else run(*mpd().toTypedArray())
+        }
+    }
     /** Stato di Deezer cambiato: qui lo schermo si aggiorna da solo. */
     fun dzChanged() { }
     /** Azioni di Deezer che devono finire anche se si cambia pagina. */
@@ -190,15 +199,15 @@ object Player {
     /** La coda di chi sta suonando. */
     suspend fun queue(): List<Song>? = if (Deezer.active) Deezer.queue() else big { Parse.songs(it.cmd("playlistinfo")) }
 
-    fun toggle() = ctl({ Deezer.cmd("toggle") }, *Cmd.toggle(status, song?.stream == true).toTypedArray())
-    fun next() = ctl({ Deezer.cmd("next") }, listOf("next"))
-    fun prev() = ctl({ Deezer.cmd("previous") }, listOf("previous"))
-    fun stopPlay() = ctl({ Deezer.cmd("stop") }, listOf("stop"))
+    fun toggle() = ctl({ Deezer.cmd("toggle") }) { Cmd.toggle(status, song?.stream == true) }
+    fun next() = ctl({ Deezer.cmd("next") }) { listOf(listOf("next")) }
+    fun prev() = ctl({ Deezer.cmd("previous") }) { listOf(listOf("previous")) }
+    fun stopPlay() = ctl({ Deezer.cmd("stop") }) { listOf(listOf("stop")) }
     /** Brano della coda: quelli di Deezer hanno la posizione ("d12"), quelli di MPD il loro id. */
     fun play(id: String) { if (id.startsWith("d")) scope.launch { Deezer.cmd("jump", "index" to id.drop(1).toInt()) } else run(listOf("playid", id)) }
-    fun random() = ctl({ Deezer.shuffle() }, listOf("random", if (status.random) "0" else "1"))
-    fun repeat() = ctl({ Deezer.repeat() }, *Cmd.repeat(status).toTypedArray())
-    fun seekTo(t: Double) { val id = status.songId ?: return; ctl({ Deezer.cmd("seek", "seconds" to t.toInt()) }, listOf("seekid", id, "%.1f".format(java.util.Locale.ROOT, t))) }
+    fun random() = ctl({ Deezer.shuffle() }) { listOf(listOf("random", if (status.random) "0" else "1")) }
+    fun repeat() = ctl({ Deezer.repeat() }) { Cmd.repeat(status) }
+    fun seekTo(t: Double) { val id = status.songId ?: return; scope.launch { if (id.startsWith("d")) Deezer.cmd("seek", "seconds" to t.toInt()) else run(listOf("seekid", id, "%.1f".format(java.util.Locale.ROOT, t))) } }
     fun seekBy(d: Int) = seekTo(Cmd.seek(now(), d, status.duration))
     fun volume(v: Int) { volAsk = v; vols.trySend(v) }
     fun remove(id: String) = run(listOf("deleteid", id))

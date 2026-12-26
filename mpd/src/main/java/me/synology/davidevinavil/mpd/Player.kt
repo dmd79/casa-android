@@ -103,7 +103,7 @@ object Player {
         if (job?.isActive != true) job = scope.launch { loop() }
         // il collegamento tenuto in sottofondo puo' essere vecchio: si rilegge subito
         else link.value?.let { l -> scope.launch { try { read(l) } catch (e: IOException) { l.close() } catch (e: MpdError) { } } }
-        Deezer.wake()
+        Deezer.reopen()
         live()
     }
 
@@ -243,7 +243,7 @@ object Player {
 
     /** Comando a chi sta suonando: Deezer se e' attivo, se no MPD. Appena aperta l'app si aspetta di saperlo. */
     private fun ctl(dz: suspend () -> Unit, mpd: () -> Unit) {
-        scope.launch { if (link.value == null) withTimeoutOrNull(10_000) { link.filterNotNull().first() }; if (Deezer.active) dz() else mpd() }
+        scope.launch { if (link.value == null) withTimeoutOrNull(10_000) { link.filterNotNull().first() }; Deezer.check(); if (Deezer.active) dz() else mpd() }
     }
     /** Stato di Deezer cambiato: copertina, corona e notifica fissa. */
     fun dzChanged() {
