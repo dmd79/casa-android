@@ -122,9 +122,10 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         S.fg.value = true
+        Alone.start(this)
         // a ogni apertura: ultimi dati mandati dal telefono (accesso, sensori dei condizionatori)
         lifecycleScope.launch { AuthSync.pull(applicationContext) }
     }
     override fun onResume() { super.onResume(); Upd.resume(this) }
-    override fun onStop() { S.fg.value = false; super.onStop() }
+    override fun onStop() { S.fg.value = false; Alone.stop(); super.onStop() }
 }

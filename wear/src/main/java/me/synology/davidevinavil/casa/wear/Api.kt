@@ -131,9 +131,9 @@ object Api {
         // un secondo tentativo: il collegamento riusato puo' essere gia' chiuso
         get1(ctx, path, dev) ?: get1(ctx, path, dev)
 
-    private fun get1(ctx: Context, path: String, dev: String?): String? = Alone.get(ctx)?.let { w ->
+    private fun get1(ctx: Context, path: String, dev: String?): String? = Alone.get()?.let { w ->
         // senza telefono e senza rete: dal Wi-Fi chiesto apposta
-        try { get2(ctx, path, dev, false, w) } catch (e: Unauthorized) { throw e } catch (e: Exception) { Alone.drop(w); Diag.log(ctx, "lettura $path dal Wi-Fi non riuscita: " + e.javaClass.simpleName); null }
+        try { get2(ctx, path, dev, false, w) } catch (e: Unauthorized) { throw e } catch (e: Exception) { Diag.log(ctx, "lettura $path dal Wi-Fi non riuscita: " + e.javaClass.simpleName); null }
     } ?: try {
         get2(ctx, path, dev, false)
     } catch (e: java.net.UnknownHostException) {
@@ -166,11 +166,12 @@ object Api {
         val t0 = System.currentTimeMillis()
         val net = Wifi.now(ctx)
         var how = net
-        // senza telefono e senza rete: il Wi-Fi chiesto apposta (tenuto per un minuto)
-        val alone = Alone.get(ctx)
+        // senza telefono: il Wi-Fi chiesto apposta (se lo sta ancora cercando, al massimo 15 s:
+        // un comando non deve partire molto dopo il tocco)
+        if (Alone.searching && Alone.get() == null) { if (Alone.waitFor(15_000) == null) { Diag.log(ctx, "comando $path: Wi-Fi non ancora arrivato"); return "Wi-Fi non ancora arrivato" } }
+        val alone = Alone.get()
         if (alone != null) {
             val r = post1(ctx, path, dev, via = alone)
-            if (r == NOCONN || r == NOHOST) Alone.drop(alone)
             Diag.log(ctx, "comando $path via Wi-Fi (senza telefono): " + (if (r == null) "ok" else if (r == NOCONN || r == NOHOST) "relay non raggiungibile" else r) + " (" + (System.currentTimeMillis() - t0) + " ms)")
             return if (r == NOCONN || r == NOHOST) "relay non raggiungibile" else r
         }

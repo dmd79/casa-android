@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
@@ -107,39 +108,58 @@ object Wifi {
 }
 
 /**
- * Orologio senza telefono e senza rete: Wear OS accende il Wi-Fi solo se un'app
- * lo chiede. Lo chiede qui per stati e comandi e lo tiene finche' serve: lasciato
- * dopo un minuto senza richieste (o appena c'e' di nuovo un'altra rete).
+ * Orologio senza telefono: Wear OS accende il Wi-Fi solo se un'app lo chiede.
+ * Con l'app aperta e il Bluetooth del telefono assente lo si chiede e si aspetta
+ * senza limite di tempo, finche' arriva; poi lo si tiene per stati e comandi.
+ * Chiusa l'app (o tornato il telefono) si smette di cercarlo e si lascia.
  */
 object Alone {
-    private var lease: WifiLease? = null
-    @Volatile private var used = 0L
-    private var timer: Thread? = null
+    @Volatile private var lease: WifiLease? = null
+    @Volatile var searching = false; private set
+    private var job: kotlinx.coroutines.Job? = null
 
-    private fun none(ctx: Context) = try { ctx.getSystemService(ConnectivityManager::class.java).activeNetwork == null } catch (e: Exception) { false }
+    private fun bt(ctx: Context) = try {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION") cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) == true }
+    } catch (e: Exception) { false }
 
-    /** Wi-Fi da usare se non c'e' nessuna rete; null se c'e' gia' una rete (o il Wi-Fi non arriva). */
-    @Synchronized fun get(ctx: Context): WifiLease? {
-        lease?.let { used = System.currentTimeMillis(); return it }
-        if (!none(ctx)) return null
-        val l = kotlinx.coroutines.runBlocking { Wifi.get(ctx, "senza telefono", 10000) } ?: return null
-        lease = l; used = System.currentTimeMillis()
-        if (timer?.isAlive != true) timer = kotlin.concurrent.thread(isDaemon = true, name = "wifi-alone") {
-            while (true) {
-                Thread.sleep(15_000)
-                synchronized(this) {
-                    val old = System.currentTimeMillis() - used > 60_000
-                    // telefono tornato: la rete normale c'e' di nuovo (diversa dal nostro Wi-Fi)
-                    val other = try { val n = ctx.getSystemService(ConnectivityManager::class.java).activeNetwork; n != null && n != lease?.net } catch (e: Exception) { false }
-                    if (old || other) { lease?.release(); lease = null; timer = null; return@thread }
+    /** App aperta: controlla ogni 3 s se serve il Wi-Fi. */
+    @Synchronized fun start(ctx: Context) {
+        if (job?.isActive == true) return
+        val c = ctx.applicationContext
+        @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+        job = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                while (true) {
+                    // Wi-Fi perso (fuori portata): si lascia e si torna a cercarlo
+                    lease?.let { l -> if (c.getSystemService(ConnectivityManager::class.java)?.getNetworkCapabilities(l.net) == null) { Diag.log(c, "Wi-Fi perso, lo cerco di nuovo"); lease = null; l.release() } }
+                    if (bt(c)) { lease?.let { lease = null; it.release() }; searching = false }
+                    else if (lease == null) {
+                        searching = true
+                        // senza limite: si aspetta finche' arriva (o finche' l'app si chiude)
+                        val l = Wifi.net(c, NetworkCapabilities.TRANSPORT_WIFI, Long.MAX_VALUE, "senza telefono, app aperta")
+                        searching = false
+                        if (l != null) lease = l
+                    }
+                    kotlinx.coroutines.delay(3000)
                 }
-            }
+            } finally { searching = false; lease?.let { lease = null; it.release() } }
         }
-        return l
     }
 
-    /** Il collegamento sul Wi-Fi non va: si lascia, alla prossima si richiede. */
-    @Synchronized fun drop(l: WifiLease) { if (lease === l) { l.release(); lease = null } }
+    /** App chiusa: si smette di cercare e il Wi-Fi si lascia. */
+    @Synchronized fun stop() { job?.cancel(); job = null }
+
+    /** Il Wi-Fi chiesto, se c'e'. */
+    fun get(): WifiLease? = lease
+
+    /** Per un comando: se lo si sta ancora cercando, si aspetta un po' (il comando non parte in ritardo). */
+    fun waitFor(ms: Long): WifiLease? {
+        val end = System.currentTimeMillis() + ms
+        while (searching && lease == null && System.currentTimeMillis() < end) Thread.sleep(200)
+        return lease
+    }
+
 }
 
 /**
