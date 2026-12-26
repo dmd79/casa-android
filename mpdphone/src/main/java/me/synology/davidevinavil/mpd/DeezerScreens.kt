@@ -253,7 +253,7 @@ fun DzAddSheet() {
             Text("Aggiungi a playlist", color = pal.text, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp))
             Text(title, color = pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
             LazyColumn {
-                l?.let { all -> items(all) { p ->
+                l?.let { all -> itemsIndexed(all) { _, p ->
                     val s = remember(p) { Deezer.song(p) }
                     ListRow(onClick = { DzAdd.what = null; Player.deezer("aggiunto a ${p.title}") { Deezer.addTo(p, id) } }) { Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp); Two(p.title, count(p.tracks)) }
                 } } ?: item { Text(err ?: "leggo…", color = pal.sub, modifier = Modifier.padding(20.dp)) }
