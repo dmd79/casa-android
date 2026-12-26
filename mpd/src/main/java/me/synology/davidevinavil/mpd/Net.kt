@@ -27,7 +27,7 @@ import kotlin.coroutines.resume
 class NoNet(message: String) : IOException(message)
 
 /** Una rete da usare; se e' stata chiesta al sistema va restituita con release(). */
-class Way(private val net: Network?, val label: String, private val tunnel: Tunnel? = null, private val free: () -> Unit = {}) {
+class Way(val net: Network?, val label: String, private val tunnel: Tunnel? = null, private val free: () -> Unit = {}) {
     /** Collegamento per MPD, ancora da aprire, e il suo indirizzo. */
     fun socket(host: String, port: Int): Pair<java.net.Socket, InetSocketAddress> =
         if (tunnel != null) java.net.Socket() to InetSocketAddress("127.0.0.1", tunnel.port(host, port))
@@ -169,7 +169,7 @@ object Net {
     suspend fun scan(ctx: Context, port: Int, progress: (Int) -> Unit, found: (String) -> Unit) {
         val w = wifi(ctx, "ricerca player")
         try {
-            val me = cm(ctx).getLinkProperties(w.net)?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()
+            val me = cm(ctx).getLinkProperties(w.net!!)?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()
                 ?: throw NoNet("indirizzo Wi-Fi non trovato")
             val base = me.hostAddress!!.substringBeforeLast('.')
             val gate = Semaphore(40)
