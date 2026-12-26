@@ -219,6 +219,24 @@ object Deezer {
         } catch (e: DzError) { null } catch (e: IOException) { null }
     }
 
+    /** Le proprie playlist, lette adesso, o il testo da mostrare. */
+    suspend fun mine(): Pair<List<DzItem>?, String?> {
+        val (l, e) = list("/my/playlists")
+        if (l == null) return null to e
+        return l.filter { it.mine }.let { if (it.isEmpty()) null to "nessuna playlist tua, oppure il ponte sul Raspberry è da aggiornare" else it to null }
+    }
+
+    /** Mette un brano in fondo a una propria playlist; dice com'e' andata. */
+    suspend fun addTo(p: DzItem, track: Long): Boolean {
+        val a = api ?: run { Player.say("Deezer non risponde"); return false }
+        return try {
+            a.call("/playlist/add", JSONObject().put("playlist", p.id).put("track", track))
+            kept.remove(path("playlist", p.id)); kept.remove("/my/playlists")
+            true
+        } catch (e: DzError) { Player.say(e.message ?: "Deezer: comando rifiutato"); false }
+        catch (e: IOException) { Player.say("Deezer non risponde"); false }
+    }
+
     /** Coda di Deezer come elenco di brani dell'app. */
     suspend fun queue(): List<Song>? {
         val a = api ?: return null

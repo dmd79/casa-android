@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
@@ -115,6 +116,7 @@ private fun DzTrack(t: DzItem, all: List<DzItem>, cover: Boolean) {
         Act(Icons.Filled.PlayArrow, "Riproduci", if (all.size > 1) "da qui in poi, con tutto l'elenco" else "al posto della coda di Deezer", main = true) { Player.deezer("${t.title}: in riproduzione") { Deezer.playFrom(all, t) } },
         Act(Icons.Filled.AutoAwesome, "Avvia mix", "brani simili, a partire da questo") { Player.deezer("Mix da ${t.title}") { Deezer.mix(t.id) } },
         Act(Icons.AutoMirrored.Filled.PlaylistAdd, "Aggiungi in coda", "in fondo alla coda di Deezer") { Player.deezer("${t.title}: in coda") { Deezer.add("track", t.id) } },
+        Act(Icons.Filled.LibraryAdd, "Aggiungi a playlist", "una di quelle create da te") { DzAdd.what = t.id to t.title },
     ), { ask = false })
 }
 
@@ -231,6 +233,30 @@ fun DzSearchScreen(nav: Nav) {
                 r == null -> Text("scrivi almeno 2 lettere e premi cerca", color = pal.sub, modifier = Modifier.padding(20.dp))
                 r.isEmpty() -> Text("nessun risultato", color = pal.sub, modifier = Modifier.padding(20.dp))
                 else -> LazyColumn(state = DzKeep.pos.getOrPut("dzsearch") { LazyListState() }) { itemsIndexed(r) { _, i -> if (i.type == "track") DzTrack(i, listOf(i), true) else DzRow(i, nav) } }
+            }
+        }
+    }
+}
+
+/** Brano da mettere in una playlist: la scelta si apre sopra qualunque pagina. */
+object DzAdd { var what by mutableStateOf<Pair<Long, String>?>(null) }
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun DzAddSheet() {
+    val (id, title) = DzAdd.what ?: return
+    var l by remember { mutableStateOf<List<DzItem>?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(id) { val (a, e) = Deezer.mine(); l = a; err = e }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { DzAdd.what = null }, containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Text("Aggiungi a playlist", color = pal.text, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(title, color = pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
+            LazyColumn {
+                l?.let { all -> itemsIndexed(all) { _, p ->
+                    val s = remember(p) { Deezer.song(p) }
+                    ListRow(onClick = { DzAdd.what = null; Player.deezer("aggiunto a ${p.title}") { Deezer.addTo(p, id) } }) { Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp); Two(p.title, count(p.tracks)) }
+                } } ?: item { Text(err ?: "leggo…", color = pal.sub, modifier = Modifier.padding(20.dp)) }
             }
         }
     }

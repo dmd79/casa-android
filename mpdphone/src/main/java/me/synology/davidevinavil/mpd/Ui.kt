@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -265,6 +266,7 @@ fun TuneDialog(onDismiss: () -> Unit) {
             if (!st.repeat) "Ripeti: no" else if (st.single) "Ripeti: brano" else "Ripeti: coda", "tocca per cambiare", main = st.repeat) { Player.repeat() },
     ) + if (now == null) emptyList() else listOf(
         Act(androidx.compose.material.icons.Icons.Filled.AutoAwesome, "Avvia mix", "brani simili, a partire da questo") { Player.deezer("Mix avviato") { Deezer.mix(now) } },
+        Act(androidx.compose.material.icons.Icons.Filled.LibraryAdd, "Aggiungi a playlist", "una di quelle create da te") { DzAdd.what = now to (Player.song?.title ?: "") },
     ), onDismiss, extra = if (dz) null else ({
         if (st.volume == null) Text("questo player non ha il volume", color = pal.sub)
         else Slider(v, { v = it; Player.volume(it.toInt()) }, valueRange = 0f..100f)

@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(nav: Nav, exit: () -> Unit) {
     BackHandler { if (!nav.back()) exit() }
+    if (DzAdd.what != null) DzAddSheet()
     val r = nav.top
     when {
         r == "home" -> HomeScreen(nav)
