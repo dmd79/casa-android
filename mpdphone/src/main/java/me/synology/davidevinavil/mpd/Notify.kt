@@ -119,10 +119,11 @@ class Notify : Service() {
             .putLong(MediaMetadata.METADATA_KEY_DURATION, (st.duration * 1000).toLong())
         if (art != null) md.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
         ses.setMetadata(md.build())
+        // "load" e' il cambio brano: per il sistema non si e' mai fermato
         ses.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
                 PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO)
-            .setState(when { st.playing -> PlaybackState.STATE_PLAYING; st.state == "pause" -> PlaybackState.STATE_PAUSED; st.state == "load" -> PlaybackState.STATE_PLAYING   // cambio brano: per il sistema non si e' mai fermato; else -> PlaybackState.STATE_STOPPED },
+            .setState(when { st.playing -> PlaybackState.STATE_PLAYING; st.state == "pause" -> PlaybackState.STATE_PAUSED; st.state == "load" -> PlaybackState.STATE_PLAYING; else -> PlaybackState.STATE_STOPPED },
                 (Player.now() * 1000).toLong(), if (st.playing) 1f else 0f)
             .addCustomAction(PlaybackState.CustomAction.Builder("close", "Chiudi", android.R.drawable.ic_menu_close_clear_cancel).build())
             .build())
