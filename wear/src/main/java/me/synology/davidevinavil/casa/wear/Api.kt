@@ -131,20 +131,23 @@ object Api {
         // un secondo tentativo: il collegamento riusato puo' essere gia' chiuso
         get1(ctx, path, dev) ?: get1(ctx, path, dev)
 
-    private fun get1(ctx: Context, path: String, dev: String?): String? = try {
+    private fun get1(ctx: Context, path: String, dev: String?): String? = Alone.get(ctx)?.let { w ->
+        // senza telefono e senza rete: dal Wi-Fi chiesto apposta
+        try { get2(ctx, path, dev, false, w) } catch (e: Unauthorized) { throw e } catch (e: Exception) { Alone.drop(w); Diag.log(ctx, "lettura $path dal Wi-Fi non riuscita: " + e.javaClass.simpleName); null }
+    } ?: try {
         get2(ctx, path, dev, false)
     } catch (e: java.net.UnknownHostException) {
         // rete appena cambiata: il nome non si risolve, l'IP di prima di solito si'
         try { get2(ctx, path, dev, true) } catch (e: Unauthorized) { throw e } catch (x: Exception) { Diag.log(ctx, "lettura $path non riuscita: " + x.javaClass.simpleName); null }
     } catch (e: Unauthorized) { throw e } catch (e: Exception) { Diag.log(ctx, "lettura $path non riuscita: " + e.javaClass.simpleName); null }
 
-    private fun get2(ctx: Context, path: String, dev: String?, byIp: Boolean): String? {
-        val c = conn(ctx, path, dev, "GET", byIp = byIp)
+    private fun get2(ctx: Context, path: String, dev: String?, byIp: Boolean, via: WifiLease? = null): String? {
+        val c = conn(ctx, path, dev, "GET", via, byIp)
         val code = c.responseCode
         if (code == 401) { c.errorStream?.close(); throw Unauthorized() }
         // letta tutta e chiusa (senza disconnect): il collegamento torna libero per la prossima
         val body = if (code in 200..299) c.inputStream.bufferedReader().use { it.readText() } else { c.errorStream?.use { it.readBytes() }; null }
-        if (!byIp && body != null) LastIp.remember(ctx, base(ctx))
+        if (!byIp && via == null && body != null) LastIp.remember(ctx, base(ctx))
         return body
     }
 
@@ -163,13 +166,21 @@ object Api {
         val t0 = System.currentTimeMillis()
         val net = Wifi.now(ctx)
         var how = net
+        // senza telefono e senza rete: il Wi-Fi chiesto apposta (tenuto per un minuto)
+        val alone = Alone.get(ctx)
+        if (alone != null) {
+            val r = post1(ctx, path, dev, via = alone)
+            if (r == NOCONN || r == NOHOST) Alone.drop(alone)
+            Diag.log(ctx, "comando $path via Wi-Fi (senza telefono): " + (if (r == null) "ok" else if (r == NOCONN || r == NOHOST) "relay non raggiungibile" else r) + " (" + (System.currentTimeMillis() - t0) + " ms)")
+            return if (r == NOCONN || r == NOHOST) "relay non raggiungibile" else r
+        }
         var r = post1(ctx, path, dev)
         // non partito perche' il nome non si risolve: stesso relay, IP ricordato
         if (r == NOHOST) { how = "$net, IP ricordato"; r = post1(ctx, path, dev, byIp = true) }
         // non partito: l'altra strada (Wi-Fi dell'orologio se si era sul telefono, e viceversa)
         if (r == NOCONN || r == NOHOST) {
             val other = if (net == "Wi-Fi") android.net.NetworkCapabilities.TRANSPORT_BLUETOOTH else android.net.NetworkCapabilities.TRANSPORT_WIFI
-            val w = kotlinx.coroutines.runBlocking { Wifi.net(ctx, other, 3000, "comando $dev, 2° tentativo") }
+            val w = kotlinx.coroutines.runBlocking { Wifi.net(ctx, other, 6000, "comando $dev, 2° tentativo") }
             if (w != null) try { how = if (net == "Wi-Fi") "telefono (2° tentativo)" else "Wi-Fi (2° tentativo)"; r = post1(ctx, path, dev, via = w) } finally { w.release() }
             else { how = "$net (2° tentativo)"; r = post1(ctx, path, dev) }
         }

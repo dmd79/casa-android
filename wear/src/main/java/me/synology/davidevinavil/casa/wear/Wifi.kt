@@ -107,6 +107,42 @@ object Wifi {
 }
 
 /**
+ * Orologio senza telefono e senza rete: Wear OS accende il Wi-Fi solo se un'app
+ * lo chiede. Lo chiede qui per stati e comandi e lo tiene finche' serve: lasciato
+ * dopo un minuto senza richieste (o appena c'e' di nuovo un'altra rete).
+ */
+object Alone {
+    private var lease: WifiLease? = null
+    @Volatile private var used = 0L
+    private var timer: Thread? = null
+
+    private fun none(ctx: Context) = try { ctx.getSystemService(ConnectivityManager::class.java).activeNetwork == null } catch (e: Exception) { false }
+
+    /** Wi-Fi da usare se non c'e' nessuna rete; null se c'e' gia' una rete (o il Wi-Fi non arriva). */
+    @Synchronized fun get(ctx: Context): WifiLease? {
+        lease?.let { used = System.currentTimeMillis(); return it }
+        if (!none(ctx)) return null
+        val l = kotlinx.coroutines.runBlocking { Wifi.get(ctx, "senza telefono", 10000) } ?: return null
+        lease = l; used = System.currentTimeMillis()
+        if (timer?.isAlive != true) timer = kotlin.concurrent.thread(isDaemon = true, name = "wifi-alone") {
+            while (true) {
+                Thread.sleep(15_000)
+                synchronized(this) {
+                    val old = System.currentTimeMillis() - used > 60_000
+                    // telefono tornato: la rete normale c'e' di nuovo (diversa dal nostro Wi-Fi)
+                    val other = try { val n = ctx.getSystemService(ConnectivityManager::class.java).activeNetwork; n != null && n != lease?.net } catch (e: Exception) { false }
+                    if (old || other) { lease?.release(); lease = null; timer = null; return@thread }
+                }
+            }
+        }
+        return l
+    }
+
+    /** Il collegamento sul Wi-Fi non va: si lascia, alla prossima si richiede. */
+    @Synchronized fun drop(l: WifiLease) { if (lease === l) { l.release(); lease = null } }
+}
+
+/**
  * Nome del relay che non si risolve (rete appena cambiata): si usa l'ultimo
  * indirizzo IP visto, con il certificato verificato sempre sul nome vero
  * (SNI e controllo del nome come per una richiesta normale).
