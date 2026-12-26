@@ -49,6 +49,7 @@ fun App(nav: Nav, exit: () -> Unit) {
     when {
         r == "home" -> HomeScreen(nav)
         r == "now" -> NowScreen(nav)
+        r == "lyrics" -> LyricsScreen(nav)
         r == "queue" -> QueueScreen(nav)
         r.startsWith("files:") -> FilesScreen(r.removePrefix("files:"), nav)
         r == "search" -> SearchScreen(nav)

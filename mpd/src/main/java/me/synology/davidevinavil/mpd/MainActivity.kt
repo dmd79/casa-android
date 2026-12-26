@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
                     SwipeDismissableNavHost(navController = nav, startDestination = "player") {
                         composable("player") { PlayerScreen(nav) }
                         composable("volume") { VolumeScreen() }
+                        composable("lyrics") { LyricsScreen() }
                         composable("queue") { QueueScreen() }
                         composable("menu") { MenuScreen(nav) }
                         composable("playlists") { PlaylistsScreen(nav) }

@@ -196,6 +196,9 @@ object Player {
     /** Azioni di Deezer che devono finire anche se si cambia pagina. */
     fun deezer(done: String? = null, f: suspend () -> Boolean) { scope.launch { if (f() && done != null) say(done) } }
 
+    /** Collegamento a internet (testi). */
+    fun web(u: java.net.URL) = u.openConnection() as java.net.HttpURLConnection
+
     /** La coda di chi sta suonando. */
     suspend fun queue(): List<Song>? = if (Deezer.active) Deezer.queue() else big { Parse.songs(it.cmd("playlistinfo")) }
 

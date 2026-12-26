@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -206,6 +207,7 @@ fun NowScreen(nav: Nav) {
         Column(Modifier.fillMaxSize()) {
             Bar(Conf.server?.label ?: "MPD", onBack = { nav.back() }, bg = Color.Transparent, fg = fg) {
                 BarIcon(Icons.AutoMirrored.Filled.QueueMusic, "Coda", fg) { nav.go("queue") }
+                if (song != null) BarIcon(Icons.Filled.Lyrics, "Testo", fg) { nav.go("lyrics") }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0x33000000)), contentAlignment = Alignment.Center) {

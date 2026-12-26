@@ -150,7 +150,8 @@ data class Status(
     val going get() = playing || state == "load"
 }
 
-data class Song(val file: String, val title: String, val sub: String, val id: String? = null, val pos: Int = -1, val secs: Int = 0) {
+data class Song(val file: String, val title: String, val sub: String, val id: String? = null, val pos: Int = -1, val secs: Int = 0,
+                val artist: String = "", val album: String = "") {
     val stream get() = file.contains("://")
 }
 
@@ -186,7 +187,7 @@ object Parse {
         val title = m["Title"]?.ifBlank { null } ?: name ?: (if (f.contains("://")) f.substringAfter("://") else f.substringAfterLast('/').substringBeforeLast('.'))
         val artist = m["Artist"] ?: m["AlbumArtist"]
         val sub = listOfNotNull(artist, m["Album"] ?: name?.takeIf { it != title }).filter { it.isNotBlank() }.joinToString(" · ")
-        return Song(f, title, sub, m["Id"], m["Pos"]?.toIntOrNull() ?: -1, (m["duration"]?.toDoubleOrNull() ?: m["Time"]?.toDoubleOrNull() ?: 0.0).toInt())
+        return Song(f, title, sub, m["Id"], m["Pos"]?.toIntOrNull() ?: -1, (m["duration"]?.toDoubleOrNull() ?: m["Time"]?.toDoubleOrNull() ?: 0.0).toInt(), artist ?: "", m["Album"] ?: "")
     }
 
     fun playlists(p: Pairs) = p.filter { it.first == "playlist" }.map { Entry(it.second.substringAfterLast('/').removeSuffix(".pls").removeSuffix(".m3u").removeSuffix(".m3u8"), it.second) }
