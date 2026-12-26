@@ -66,5 +66,5 @@ sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(4); shot('riapert
 tap('Menu',1); tap('Deezer'); time.sleep(1); tap('Flow'); time.sleep(3); ck('flow',dz()['flow'])
 U.urlopen(B+'/offline').read(); time.sleep(4); shot('spento'); say(texts()); ck('Deezer spento: torna MPD','Deezer' not in texts()); U.urlopen(B+'/online').read()
 sh("pkill -f e2e/ponte.py"); time.sleep(12); tap('Menu',1); shot('menu-senza'); ck('senza ponte la voce sparisce','Deezer' not in texts()); sh('adb shell input keyevent 4'); time.sleep(1); mpc('stop'); time.sleep(2); tap('Riproduci',1); time.sleep(2); ck('MPD funziona senza ponte','[playing]' in mpc())
-sp.Popen('python3 e2e/ponte.py 10.0.2.2',shell=True); time.sleep(45); tap('Menu',1); ck('il ponte torna da solo','Deezer' in texts())
+sp.Popen('python3 e2e/ponte.py 10.0.2.2',shell=True); time.sleep(20); tap('Menu',1); ck('il ponte torna da solo','Deezer' in texts())
 say(sh('adb logcat -d -s AndroidRuntime:E'))

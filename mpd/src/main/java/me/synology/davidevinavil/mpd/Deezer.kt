@@ -74,7 +74,7 @@ object Deezer {
                 } catch (e: Exception) {
                     v = null; fails++
                     if (fails >= 2 || !shown) hide()
-                    pause((1000L shl fails.coerceAtMost(6)).coerceAtMost(60_000))
+                    pause((1000L shl fails.coerceAtMost(6)).coerceAtMost(if (visible()) 15_000 else 60_000))
                 }
             }
         } finally { if (api === a) { api = null; hide() } }
