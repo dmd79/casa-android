@@ -66,6 +66,9 @@ class R(BaseHTTPRequestHandler):
                 if mute[0]!=g: time.sleep(70); s.close_connection=True; return
             return s.out(200,st())
         if p=='/queue': return s.out(200,dict(st(),queue=Q))
+        if p.startswith('/lyrics/'):
+            if int(p[8:])%2: return s.out(404,dict(ok=False,error='Deezer non ha il testo di questo brano'))
+            v=[dict(ms=i*4000,text=f'Verso di prova numero {i} del testo finto') for i in range(1,45)]; return s.out(200,dict(ok=True,text='x',lines=v))
         if S['state']=='offline': return s.out(503,dict(ok=False,error='pleezer è spento'))
         if p=='/my/playlists': return s.out(200,dict(ok=True,items=PL))
         if p=='/my/albums': return s.out(200,dict(ok=True,items=AL))

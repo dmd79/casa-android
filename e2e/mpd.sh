@@ -2,6 +2,7 @@ mkdir -p /tmp/t/music/RADIO /tmp/t/pl; cd /tmp/t
 ffmpeg -v error -y -f lavfi -i "gradients=s=900x900:c0=0x993C1D:c1=0x3C3489:n=2" -frames:v 1 cover.jpg
 for i in $(seq 1 60); do ffmpeg -v error -y -f lavfi -i "sine=frequency=$((i*20+200)):duration=242" -ac 1 -b:a 32k -metadata title="Brano di prova numero $i" -metadata artist="Artista" -metadata album="Album" music/b$(printf %02d $i).mp3; done
 ffmpeg -v error -y -i music/b01.mp3 -i cover.jpg -map 0:a -map 1:v -c copy -disposition:v attached_pic -metadata title="Un titolo molto lungo per vedere come scorre" music/a.mp3
+ffmpeg -v error -y -f lavfi -i "sine=frequency=300:duration=355" -ac 1 -b:a 32k -metadata title="Bohemian Rhapsody - Remastered 2011" -metadata artist="Queen" -metadata album="A Night at the Opera" music/vero.mp3
 for n in "Radio Uno" "Radio Due"; do printf '[playlist]\nNumberOfEntries=1\nFile1=http://127.0.0.1:9/x\nTitle1=%s\nLength1=-1\nVersion=2\n' "$n" > "music/RADIO/$n.pls"; done
 printf 'b02.mp3\nb03.mp3\n' > "pl/Mia lista.m3u"; printf 'b04.mp3\n' > "pl/Altra lista.m3u"
 D="music/NAS/100% + album #1"; mkdir -p "$D/CD 2"; for i in 05 06 07; do cp music/b$i.mp3 "$D/"; done; cp music/b08.mp3 "$D/CD 2/"

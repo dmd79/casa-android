@@ -8,8 +8,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: android-wear, profile: wearos_large_round, py: run4, out: mpd-shots1, mod: mpd }
-          - { target: google_apis, profile: pixel_6, py: run5, out: mpd-shots2, mod: mpdphone }
+          - { target: android-wear, profile: wearos_large_round, py: run7, out: mpd-shots1, mod: mpd }
+          - { target: google_apis, profile: pixel_6, py: run6, out: mpd-shots2, mod: mpdphone }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

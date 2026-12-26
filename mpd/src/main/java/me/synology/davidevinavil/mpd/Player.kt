@@ -257,6 +257,9 @@ object Player {
     /** Copertina da internet, dalla stessa strada del player (chiamata bloccante). */
     fun dzCover(key: String): ByteArray? { val l = link.value ?: return null; return Deezer.download(key) { l.way.net.openConnection(it) as java.net.HttpURLConnection } }
 
+    /** Collegamento a internet (testi), dalla stessa strada del player. */
+    fun web(u: java.net.URL) = (link.value?.way?.net?.openConnection(u) ?: u.openConnection()) as java.net.HttpURLConnection
+
     /** La coda di chi sta suonando. */
     suspend fun queue(): List<Song>? = if (Deezer.active) Deezer.queue() else big { Parse.songs(it.cmd("playlistinfo")) }
 

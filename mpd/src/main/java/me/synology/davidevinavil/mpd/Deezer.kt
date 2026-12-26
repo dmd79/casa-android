@@ -201,6 +201,15 @@ object Deezer {
 
     fun path(type: String, id: Long) = when (type) { "favorites" -> "/my/tracks"; else -> "/$type/$id" }
 
+    /** Testo di un brano; null se Deezer non ce l'ha o il ponte e' di una versione vecchia. */
+    suspend fun lyrics(id: Long): Lyrics.Found? {
+        val a = api ?: return null
+        return try {
+            val j = a.call("/lyrics/$id"); val v = j.optJSONArray("lines") ?: JSONArray()
+            Lyrics.Found((0 until v.length()).map { v.getJSONObject(it) }.map { Lyrics.Line(it.optInt("ms"), it.optString("text")) }, j.optString("text"), "Deezer")
+        } catch (e: DzError) { null } catch (e: IOException) { null }
+    }
+
     /** Coda di Deezer come elenco di brani dell'app. */
     suspend fun queue(): List<Song>? {
         val a = api ?: return null
@@ -221,7 +230,7 @@ object Deezer {
     fun song(t: DzItem, index: Int = -1): Song {
         val k = "deezer:" + (t.cover?.let { java.util.UUID.nameUUIDFromBytes(it.toByteArray()).toString() } ?: "0")
         t.cover?.let { covers[k] = it }
-        return Song("$k/${t.id}", t.title, listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · "), if (index >= 0) "d$index" else null, index, t.secs)
+        return Song("$k/${t.id}", t.title, listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · "), if (index >= 0) "d$index" else null, index, t.secs.takeIf { it > 0 } ?: st?.duration?.toInt() ?: 0, t.artist, t.album)
     }
     fun mine(key: String) = key.startsWith("deezer:")
 
