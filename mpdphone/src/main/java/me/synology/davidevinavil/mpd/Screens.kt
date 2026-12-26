@@ -490,6 +490,7 @@ fun ServersScreen(nav: Nav) = Page({ Bar("Player", onBack = { nav.back() }) { Ba
 
 @Composable
 fun ServerScreen(id: String, nav: Nav, host0: String = "") {
+    val ctx = LocalContext.current
     val old = Conf.servers.firstOrNull { it.id == id }
     var name by remember { mutableStateOf(old?.name ?: "") }
     var host by remember { mutableStateOf(old?.host ?: host0) }
@@ -504,7 +505,7 @@ fun ServerScreen(id: String, nav: Nav, host0: String = "") {
         val n = dzPort.toIntOrNull()
         if (!dz || host.isBlank() || n == null) return@LaunchedEffect
         delay(600)
-        probe = try { val s = DzApi(host, n) { it.openConnection() as java.net.HttpURLConnection }.status(null, 0); true to if (s.state == "offline") "risponde, ma Deezer è spento sul player" else "risponde" }
+        probe = try { val s = DzApi(host, n) { Net.http(ctx, it) }.status(null, 0); true to if (s.state == "offline") "risponde, ma Deezer è spento sul player" else "risponde" }
             catch (e: DzError) { false to (e.message ?: "errore") } catch (e: java.io.IOException) { false to "non risponde: la sezione Deezer non compare" }
     }
     Page({ Bar(if (old == null) "Nuovo player" else old.label, onBack = { nav.back() }) }, nav, mini = false) {
@@ -541,14 +542,14 @@ fun ScanScreen(nav: Nav) {
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             val cm = ctx.getSystemService(ConnectivityManager::class.java)
-            val me = cm.getLinkProperties(cm.activeNetwork)?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()
+            val me = cm.getLinkProperties(Net.home(ctx))?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()
             if (me == null) { err = "collegati al Wi-Fi di casa e riprova"; return@withContext }
             val base = me.hostAddress!!.substringBeforeLast('.')
             val gate = Semaphore(40)
             kotlinx.coroutines.coroutineScope {
                 (1..254).map { i -> async { gate.withPermit {
                     val h = "$base.$i"
-                    try { Socket().use { s -> s.connect(InetSocketAddress(h, 6600), 400); s.soTimeout = 800; val l = s.getInputStream().bufferedReader().readLine() ?: ""; if (l.startsWith("OK MPD")) withContext(Dispatchers.Main) { found += h } } } catch (e: Exception) { }
+                    try { (Net.home(ctx)?.socketFactory?.createSocket() ?: Socket()).use { s -> s.connect(InetSocketAddress(h, 6600), 400); s.soTimeout = 800; val l = s.getInputStream().bufferedReader().readLine() ?: ""; if (l.startsWith("OK MPD")) withContext(Dispatchers.Main) { found += h } } } catch (e: Exception) { }
                     withContext(Dispatchers.Main) { prog++ }
                 } } }.awaitAll()
             }

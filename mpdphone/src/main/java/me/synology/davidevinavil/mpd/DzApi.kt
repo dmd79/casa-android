@@ -76,6 +76,8 @@ class DzApi(host: String, port: Int, private val open: (URL) -> HttpURLConnectio
     suspend fun call(path: String, body: JSONObject? = null, readMs: Int = 20_000): JSONObject = suspendCancellableCoroutine { k ->
         val c = try { open(URL(base + path)) } catch (e: Exception) { k.resumeWithException(e); return@suspendCancellableCoroutine }
         c.connectTimeout = 4000; c.readTimeout = readMs; c.useCaches = false
+        // niente collegamenti tenuti da parte: dopo una pausa del telefono possono essere morti e far scadere il tempo
+        c.setRequestProperty("Connection", "close")
         // chiudere il collegamento e' lavoro di rete: mai sul filo dello schermo
         k.invokeOnCancellation { io.launch { try { c.disconnect() } catch (e: Exception) { } } }
         io.launch { try { k.resume(read(c, body)) } catch (e: Throwable) { if (k.isActive) k.resumeWithException(e) } }

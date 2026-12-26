@@ -40,6 +40,7 @@ def watch():
             if mpdplaying():
                 with L: S.update(state='stopped'); bump()
 threading.Thread(target=watch,daemon=True).start()
+mute=[0]
 class R(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def log_message(s,*a): pass
@@ -51,6 +52,7 @@ class R(BaseHTTPRequestHandler):
         if p.startswith('/cover/'):
             return s.out(200,open('/tmp/t/c%d.png'%(int(p[7:-4])%8),'rb').read(),'image/png')
         if p=='/log': return s.out(200,log)
+        if p=='/mute': mute[0]+=1; return s.out(200,{})
         if p=='/offline':
             with L: S['state']='offline'; bump(); return s.out(200,{})
         if p=='/online':
@@ -58,7 +60,9 @@ class R(BaseHTTPRequestHandler):
         p=p.removeprefix('/api')
         if p=='/status':
             if 'version' in q:
+                g=mute[0]
                 with L: L.wait_for(lambda:S['version']!=int(q['version']),min(50,float(q.get('wait',25))))
+                if mute[0]!=g: time.sleep(70); s.close_connection=True; return
             return s.out(200,st())
         if p=='/queue': return s.out(200,dict(st(),queue=Q))
         if S['state']=='offline': return s.out(503,dict(ok=False,error='pleezer è spento'))
