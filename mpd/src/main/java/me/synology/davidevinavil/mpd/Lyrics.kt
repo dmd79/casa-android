@@ -27,32 +27,36 @@ object Lyrics {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Found?>?) = size > 30
     }
 
-    /** Null = nessuno ha il testo; IOException = rete assente (si puo' riprovare). */
-    suspend fun of(s: Song, open: (URL) -> HttpURLConnection): Found? {
+    /** secs = durata del brano, 0 se non si sa. Null = nessuno ha il testo; IOException = rete assente (si puo' riprovare). */
+    suspend fun of(s: Song, secs: Int, open: (URL) -> HttpURLConnection): Found? {
         val k = s.file + "|" + s.title
         synchronized(kept) { if (kept.containsKey(k)) return kept[k] }
         val dz = if (Deezer.mine(s.file)) s.file.substringAfterLast('/').toLongOrNull()?.let { Deezer.lyrics(it) } else null
-        val r = dz ?: withContext(Dispatchers.IO) { lrclib(s, open) }
+        // Deezer a volte ha solo il testo, senza i tempi: si cerca chi li ha
+        val r = if (dz != null && dz.lines.isNotEmpty()) dz else {
+            val web = try { withContext(Dispatchers.IO) { lrclib(s, secs, open) } } catch (e: IOException) { if (dz == null) throw e else return dz }
+            if (web != null && web.lines.isNotEmpty()) web else dz ?: web
+        }
         synchronized(kept) { kept[k] = r }
         return r
     }
 
-    private fun lrclib(s: Song, open: (URL) -> HttpURLConnection): Found? {
+    private fun lrclib(s: Song, secs: Int, open: (URL) -> HttpURLConnection): Found? {
         var title = s.title; var artist = s.artist.substringBefore(", ")
         // le radio mandano "Artista - Titolo" tutto insieme
         if (artist.isBlank() && " - " in title) { artist = title.substringBefore(" - "); title = title.substringAfter(" - ") }
         if (artist.isBlank() || title.isBlank()) return null
-        val secs = if (s.stream) 0 else s.secs
+        var plain: Found? = null   // senza tempi: si usa solo se non se ne trova uno migliore
         if (secs > 0) get("/get?" + q("track_name" to title, "artist_name" to artist, "album_name" to s.album, "duration" to "$secs"), open)
-            ?.let { found(JSONObject(it)) }?.let { return it }
+            ?.let { found(JSONObject(it)) }?.let { if (it.lines.isNotEmpty()) return it; plain = it }
         for (t in listOf(title, plainTitle(title)).distinct()) {
             val a = JSONArray(get("/search?" + q("track_name" to t, "artist_name" to artist), open) ?: continue)
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }
                 .filter { secs == 0 || abs(it.optDouble("duration", 0.0) - secs) <= 6 }
                 .sortedWith(compareBy({ it.isNull("syncedLyrics") }, { abs(it.optDouble("duration", 0.0) - secs) }))
-                .firstNotNullOfOrNull { found(it) }?.let { return it }
+                .firstNotNullOfOrNull { found(it) }?.let { if (it.lines.isNotEmpty()) return it; if (plain == null) plain = it }
         }
-        return null
+        return plain
     }
 
     /** Titolo senza le aggiunte dei dischi: "(feat. X)", "- 2011 Remaster". */
@@ -84,6 +88,9 @@ object Lyrics {
         val v = r.replace(TIME, "").trim()
         TIME.findAll(r).map { m -> val (a, b, c) = m.destructured; Line((a.toInt() * 60 + b.toInt()) * 1000 + c.padEnd(3, '0').take(3).toInt(), v) }.toList()
     }.sortedBy { it.ms }
+
+    /** Testo senza tempi: a che riga si e' piu' o meno, secondo l'avanzamento del brano. */
+    fun guess(rows: Int, secs: Double, duration: Double): Int = if (duration <= 0 || rows == 0) -1 else (rows * (secs / duration)).toInt().coerceIn(0, rows - 1)
 
     /** Verso in corso; -1 prima del primo. */
     fun at(l: List<Line>, secs: Double): Int { val ms = (secs * 1000).toInt() + 150; return l.indexOfLast { it.ms <= ms } }

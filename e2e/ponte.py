@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 H='http://'+(sys.argv[1] if len(sys.argv)>1 else '127.0.0.1')+':6611'; MPC=['mpc','-p',sys.argv[2] if len(sys.argv)>2 else '6600']
 T=[dict(type='track',id=100+i,title=f'Canzone Deezer {i}',artist='Artista D',album=f'Album D{i//5}',album_id=50+i//5,cover=f'{H}/cover/{i//5}.png',duration=200,available=i!=3) for i in range(40)]
+T[8].update(title='Bohemian Rhapsody',artist='Queen',album='A Night at the Opera')
 PL=[dict(type='playlist',id=i,title=f'Lista Deezer {i}',artist='io',cover=f'{H}/cover/{i}.png',tracks=12) for i in range(1,7)]
 AL=[dict(type='album',id=50+i,title=f'Album D{i}',artist='Artista D',cover=f'{H}/cover/{i}.png',tracks=5) for i in range(8)]
 L=threading.Condition(); S=dict(state='stopped',version=1,index=0,shuffle=False,repeat='none',flow=False,reason=None); Q=[]; pos=[0.0,time.time()]; log=[]
@@ -67,6 +68,7 @@ class R(BaseHTTPRequestHandler):
             return s.out(200,st())
         if p=='/queue': return s.out(200,dict(st(),queue=Q))
         if p.startswith('/lyrics/'):
+            if int(p[8:]) in (106,108): return s.out(200,dict(ok=True,text='\n'.join(f'Riga {i} senza tempi' for i in range(1,61)),lines=[]))
             if int(p[8:])%2: return s.out(404,dict(ok=False,error='Deezer non ha il testo di questo brano'))
             v=[dict(ms=i*4000,text=f'Verso di prova numero {i} del testo finto') for i in range(1,45)]; return s.out(200,dict(ok=True,text='x',lines=v))
         if S['state']=='offline': return s.out(503,dict(ok=False,error='pleezer è spento'))

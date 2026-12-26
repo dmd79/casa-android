@@ -63,5 +63,7 @@ mpc('stop'); home(); post('/play',{'ids':[102,104,105]}); time.sleep(3); tap('Ca
 time.sleep(30); shot('testo2'); b=[x for x in texts() if 'Verso' in x]; say(b); ck('segue il brano',a[0]!=b[0])
 v=[(t,c) for t,c in nodes() if 'Verso' in t][-1]; k=int(v[0].split()[4]); sh(f'adb shell input tap 400 {(v[1][1]+v[1][3])//2}'); time.sleep(1.5); e=dz()['elapsed']; say(k*4,e); ck('tocco sul verso',abs(e-k*4)<5); time.sleep(2); shot('toccato')
 post('/command',{'cmd':'jump','index':2}); time.sleep(10); say(senza()); ck('non trovato','testo non trovato' in texts()); shot('nontrovato')
+post('/play',{'ids':[106,108]}); time.sleep(12); t=[x for x in texts() if 'Riga' in x]; shot('senzatempi'); time.sleep(25); u=[x for x in texts() if 'Riga' in x]; say(t,u); ck('senza tempi scorre',t and u and t[0]!=u[0])
+post('/command',{'cmd':'next'}); time.sleep(14); t=texts(); ck('Deezer senza tempi, presi da lrclib',not any('Riga' in x for x in t) and len(t)>3 and not any('testo' in x for x in t))
 mpc('clear'); mpc('add vero.mp3'); mpc('play'); time.sleep(12); t=texts(); say(senza(),len(t)); ck('testo MPD da lrclib',any('lrclib' in x for x in t) or len(t)>9); mpc('seek 180'); time.sleep(4); t2=texts(); ck('MPD segue',len(t2)>9 and t2[4:8]!=t[4:8])
 say(sh('adb logcat -d -s AndroidRuntime:E'))
