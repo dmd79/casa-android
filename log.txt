@@ -1,0 +1,20 @@
+Performing Streamed Install
+Success
+
+  tocco Aggiungi un player [289, 468, 593, 521]
+  tocco Aggiungi [975, 176, 1038, 239]
+['Indietro', 'Nuovo player', 'moOde', 'Nome (es. Salotto)', '10.0.2.2', 'Indirizzo', '6600', 'Porta', "Password (se c'è)", 'Deezer', 'servizio deezer-ponte sul player', '6611', 'Porta Deezer', '✓ risponde', 'Salva e usa']
+ok   il ponte risponde
+  tocco Salva e usa [447, 1576, 633, 1629]
+=== vecchia
+ok   vecchia: Deezer all inizio
+[(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+FAIL vecchia: Deezer c e ancora
+Performing Streamed Install
+Success
+
+=== nuova
+ok   nuova: Deezer all inizio
+[(True, True), (True, True), (False, False), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+ok   nuova: Deezer c e ancora
+

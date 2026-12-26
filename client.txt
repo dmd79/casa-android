@@ -1,0 +1,14 @@
+DzState(state=stopped, version=1, elapsed=0.0, duration=0.0, index=0, length=0, shuffle=false, repeat=none, flow=false, reason=null, track=null, codec=null, bitrate=0, rate=0, bits=0)
+ok   fermo
+ok   playlist
+ok   cerca
+ok   non disponibile
+ok   errore con testo
+ok   play: carica
+ok   attesa sbloccata 512 ms
+DzState(state=playing, version=3, elapsed=1.0156631469726562E-4, duration=200.0, index=0, length=12, shuffle=false, repeat=none, flow=false, reason=null, track=DzItem(type=track, id=102, title=Canzone Deezer 2, artist=Artista D, album=Album D0, cover=http://127.0.0.1:6611/cover/0.png, secs=0, tracks=null, available=true), codec=flac, bitrate=900, rate=44100, bits=16)
+ok   suona
+ok   annullo subito 3 ms
+ok   coda
+ok   scade da solo
+ok   porta chiusa
