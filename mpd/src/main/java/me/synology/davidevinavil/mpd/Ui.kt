@@ -112,10 +112,9 @@ fun Item(text: String, sub: String? = null, @DrawableRes icon: Int? = null, valu
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // voce scelta: un colpetto; la pressione lunga vibra piu' forte
     val pick = { if (Conf.vibra) buzz(ctx, 25, 160); onClick() }
-    // tenendo premuto: l'azione in piu' (es. cartella → sostituisci / in cima / in fondo)
-    val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClick = pick)
-        else Modifier.combinedClickable(role = Role.Button, onClick = pick,
-            onLongClick = { if (Conf.vibra) buzz(ctx); onHold() })
+    // tenendo premuto si vibra subito, col dito ancora giu', e parte l'azione in piu' (es. cartella → sostituisci
+    // / in cima / in fondo). Dove non c'e' vale la scelta normale: se no si vibrerebbe solo al rilascio
+    val tap = Modifier.combinedClickable(role = Role.Button, onClick = pick, onLongClick = { if (Conf.vibra) buzz(ctx); (onHold ?: onClick)() })
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (now) TEAL else if (on) TEAL_D else BG2).then(tap).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (lead != null) { lead(); Spacer(Modifier.width(10.dp)) }
