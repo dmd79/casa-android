@@ -25,10 +25,7 @@ def tap(t,tries=5):
         sh('adb shell input swipe 540 1500 540 1100 300'); time.sleep(.8)
     say('NON TROVATO',t,[s for s,_ in nodes() if s]); shot('perso')
     global lost; lost+=1
-    if lost>6: post('/play',{'type':'playlist','id':2}); time.sleep(3); sh('adb shell input keyevent 3'); time.sleep(5); nt=sh('adb shell dumpsys notification --noredact'); ck('notifica sul telefono','Canzone Deezer' in nt); ck('sessione non attiva',not re.search(PK+r'[^\n]*\n(?:[^\n]*\n){0,8}?\s*active=true',sh('adb shell dumpsys media_session')))
-sh('adb shell cmd statusbar expand-notifications'); time.sleep(3); shot('tendina'); k=dz()['index']; say([x for x in texts() if x]); post('/command',{'cmd':'next'}); time.sleep(3); shot('tendina2'); ck('la tendina segue',any('Canzone Deezer 4' in x or 'Canzone Deezer 3' in x for x in texts()))
-[tap(x,1) for x in ('Pausa','Pause') if x in texts()][:1]; time.sleep(2); say(dz()['state']); ck('pausa dalla tendina',dz()['state']=='paused'); sh('adb shell cmd statusbar collapse')
-say(sh('adb logcat -d -s AndroidRuntime:E')); raise SystemExit(1)
+    if lost>6: say(sh('adb logcat -d -s AndroidRuntime:E')); raise SystemExit(1)
     return False
 def back(): sh('adb shell input keyevent 4'); time.sleep(1.2)
 def mpc(c=''): return sh('mpc '+c)
@@ -69,4 +66,7 @@ post('/command',{'cmd':'jump','index':2}); time.sleep(10); say(senza()); ck('non
 post('/play',{'ids':[106,108]}); time.sleep(12); t=[x for x in texts() if 'Riga' in x]; shot('senzatempi'); time.sleep(25); u=[x for x in texts() if 'Riga' in x]; say(t,u); ck('senza tempi scorre',t and u and t[0]!=u[0])
 post('/command',{'cmd':'next'}); time.sleep(14); t=texts(); ck('Deezer senza tempi, presi da lrclib',not any('Riga' in x for x in t) and len(t)>3 and not any('testo' in x for x in t))
 mpc('clear'); mpc('add vero.mp3'); mpc('play'); time.sleep(12); t=texts(); say(senza(),len(t)); ck('testo MPD da lrclib',any('lrclib' in x for x in t) or len(t)>9); mpc('seek 180'); time.sleep(4); t2=texts(); ck('MPD segue',len(t2)>9 and t2[4:8]!=t[4:8])
+post('/play',{'type':'playlist','id':2}); time.sleep(3); sh('adb shell input keyevent 3'); time.sleep(5); nt=sh('adb shell dumpsys notification --noredact'); ck('notifica sul telefono','Canzone Deezer' in nt); ck('sessione non attiva',not re.search(PK+r'[^\n]*\n(?:[^\n]*\n){0,8}?\s*active=true',sh('adb shell dumpsys media_session')))
+sh('adb shell cmd statusbar expand-notifications'); time.sleep(3); shot('tendina'); k=dz()['index']; say([x for x in texts() if x]); post('/command',{'cmd':'next'}); time.sleep(3); shot('tendina2'); ck('la tendina segue',any('Canzone Deezer 4' in x or 'Canzone Deezer 3' in x for x in texts()))
+[tap(x,1) for x in ('Pausa','Pause') if x in texts()][:1]; time.sleep(2); say(dz()['state']); ck('pausa dalla tendina',dz()['state']=='paused'); sh('adb shell cmd statusbar collapse')
 say(sh('adb logcat -d -s AndroidRuntime:E'))
