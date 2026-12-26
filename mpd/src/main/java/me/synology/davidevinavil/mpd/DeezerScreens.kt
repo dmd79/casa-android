@@ -48,6 +48,7 @@ fun DeezerScreen(nav: NavController) {
     val (busy, run) = rememberRun(nav)
     Page("Deezer") {
         if (!Deezer.shown || Deezer.offline) item { Info(if (Deezer.offline) "Deezer è spento sul player" else "Deezer non risponde", RED) }
+        Deezer.track?.let { t -> item { Item("Avvia mix", if (busy == "mix") "carico…" else "da: " + (Player.song?.title ?: "brano in corso"), R.drawable.ic_mix) { run("mix", true) { Deezer.mix(t) } } } }
         item { Item("Flow", if (busy == "flow") "carico…" else "musica scelta per te", R.drawable.ic_deezer, tint = Color.White) { run("flow", true) { Deezer.play("flow", 0) } } }
         item { Item("Preferiti", icon = R.drawable.ic_heart) { nav.navigate("dz/" + Deezer.keep(DzItem("favorites", 0, "Preferiti"))) } }
         if (l == null) wait(err, retry)
