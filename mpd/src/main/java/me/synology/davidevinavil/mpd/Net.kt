@@ -40,9 +40,12 @@ class Link(val server: Server, val way: Way, val m: Mpd, val idle: Mpd, val ms: 
 
 /**
  * Quale strada usare per arrivare al player:
- *  - Automatica: la rete gia' attiva (telefono via Bluetooth, o Wi-Fi); se il
- *    player non risponde, il Wi-Fi dell'orologio;
- *  - Solo Wi-Fi / Solo telefono: quella e basta.
+ *  - Automatica: il telefono via Bluetooth, o la rete che c'e' gia'. Non accende
+ *    mai il Wi-Fi;
+ *  - Solo telefono: Bluetooth e basta;
+ *  - Solo Wi-Fi: lo accende, per usare l'orologio senza telefono.
+ * Il Wi-Fi si accende solo per quest'ultima scelta, per "Cerca in rete" e per le
+ * copertine con l'orologio in carica (Covers.kt).
  */
 object Net {
     private fun cm(ctx: Context) = ctx.getSystemService(ConnectivityManager::class.java)
@@ -115,17 +118,18 @@ object Net {
         Mode.WIFI -> { step("Wi-Fi…"); over(wifi(ctx, "player"), s, 5000) }
         Mode.PHONE -> { step("telefono…"); over(phone(ctx), s, 6000) }
         Mode.AUTO -> {
-            val n = cm(ctx).activeNetwork
-            var bad: IOException? = null
-            var r: Link? = null
-            if (n != null) try { step("collegamento…"); r = over(Way(n, label(ctx, n)), s, 3500) } catch (e: IOException) { bad = e }
-            r ?: run {
-                // era gia' il Wi-Fi: chiederlo di nuovo non cambierebbe nulla
-                if (bad != null && n != null && label(ctx, n) == "Wi-Fi") throw bad
-                step("accendo il Wi-Fi…")
-                val w = try { wifi(ctx, "player, il telefono non arriva al player") } catch (e: NoNet) { throw bad ?: e }
-                over(w, s, 5000)
-            }
+            // telefono via Bluetooth; il Wi-Fi qui non si accende mai: chiesto anche una volta sola
+            // resterebbe acceso finche' dura il collegamento, notifica fissa compresa
+            val all = cm(ctx)
+            fun has(n: Network?, t: Int) = n != null && all.getNetworkCapabilities(n)?.hasTransport(t) == true
+            @Suppress("DEPRECATION") val bt = all.allNetworks.firstOrNull { has(it, NetworkCapabilities.TRANSPORT_BLUETOOTH) }
+            val now = all.activeNetwork
+            step("collegamento…")
+            if (bt != null) try { over(Way(bt, "telefono"), s, 6000) }
+                // la rete gia' accesa dal sistema (in carica) si puo' usare, senza chiederla
+                catch (e: IOException) { if (now == null || now == bt) throw e; over(Way(now, label(ctx, now)), s, 5000) }
+            else if (now != null) over(Way(now, label(ctx, now)), s, 5000)
+            else over(phone(ctx), s, 6000)
         }
     }
 

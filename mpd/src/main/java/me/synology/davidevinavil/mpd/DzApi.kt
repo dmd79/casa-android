@@ -25,10 +25,14 @@ data class DzItem(
     val mine: Boolean = false,
 )
 
+/** Coda da riprendere quando Deezer e' fermo (deezer-ponte 1.5: resta anche dopo un riavvio). */
+data class DzResume(val index: Int, val title: String)
+
 data class DzState(
     val state: String, val version: Long? = null, val elapsed: Double = 0.0, val duration: Double = 0.0,
     val index: Int = 0, val length: Int = 0, val shuffle: Boolean = false, val repeat: String = "none", val flow: Boolean = false,
     val reason: String? = null, val track: DzItem? = null, val codec: String? = null, val bitrate: Int = 0, val rate: Int = 0, val bits: Int = 0,
+    val resume: DzResume? = null,
 ) {
     /** Deezer e' il player attivo; se no lo e' MPD. */
     val active get() = state == "playing" || state == "paused" || state == "loading"
@@ -66,7 +70,8 @@ class DzApi(host: String, port: Int, private val open: (URL) -> HttpURLConnectio
             val t = j.optJSONObject("track")
             return DzState(j.str("state").ifEmpty { "offline" }, if (j.isNull("version")) null else j.optLong("version"), j.num("elapsed"), j.num("duration"),
                 j.optInt("index"), j.optInt("length"), j.optBoolean("shuffle"), j.str("repeat").ifEmpty { "none" }, j.optBoolean("flow"), j.str("reason").ifEmpty { null },
-                t?.let { item(it) }, t?.str("codec")?.ifEmpty { null }, t?.num("bitrate")?.toInt() ?: 0, t?.num("sample_rate")?.toInt() ?: 0, t?.num("bits")?.toInt() ?: 0)
+                t?.let { item(it) }, t?.str("codec")?.ifEmpty { null }, t?.num("bitrate")?.toInt() ?: 0, t?.num("sample_rate")?.toInt() ?: 0, t?.num("bits")?.toInt() ?: 0,
+                j.optJSONObject("resume")?.let { DzResume(it.optInt("index"), it.str("title")) })
         }
     }
 
