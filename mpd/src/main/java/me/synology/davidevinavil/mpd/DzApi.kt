@@ -33,6 +33,14 @@ data class DzState(
 }
 
 /**
+ * Indirizzo del player in numeri, IPv4 se c'e' (il ponte ascolta solo li'). Si
+ * trova una volta per collegamento: cercare il nome a ogni richiesta puo'
+ * fallire anche mentre MPD, che resta collegato, funziona. Chiamata bloccante.
+ */
+fun numeric(host: String, all: (String) -> Array<java.net.InetAddress>): java.net.InetAddress =
+    all(host).let { l -> l.firstOrNull { it is java.net.Inet4Address } ?: l.first() }
+
+/**
  * deezer-ponte: servizio HTTP/JSON sul Raspberry con moOde (API.md), stesso
  * indirizzo del player MPD. Qui solo le richieste, senza Android: si prova anche
  * sul PC. Le richieste si interrompono davvero quando la coroutine e' annullata.

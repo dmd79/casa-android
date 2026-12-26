@@ -77,8 +77,11 @@ object Player {
         }
     }
 
+    /** indirizzo in numeri a cui MPD ha risposto: il ponte Deezer si cerca li' */
+    @Volatile private var ip: String? = null
+
     private fun open(s: Server, readMs: Int): Mpd =
-        Net.home(app).let { n -> Mpd.open(n?.socketFactory?.createSocket() ?: Socket(), InetSocketAddress(n?.getByName(s.host) ?: java.net.InetAddress.getByName(s.host), s.port), s.pass, 4000, readMs) }
+        Net.home(app).let { n -> Mpd.open(n?.socketFactory?.createSocket() ?: Socket(), InetSocketAddress(Net.find(app, s.host).also { ip = it.hostAddress }, s.port), s.pass, 4000, readMs) }
 
     fun start() {
         bye?.cancel()
@@ -132,7 +135,7 @@ object Player {
     private suspend fun session(a: Mpd, b: Mpd) {
         read(a)
         val s = Conf.server
-        val dz = if (s != null && s.deezer) DzApi(s.host, s.dzPort) { Net.http(app, it) } else null
+        val dz = if (s != null && s.deezer) DzApi(ip ?: s.host, s.dzPort) { Net.http(app, it, Deezer.misses) } else null
         if (dz != null) Deezer.first(dz) else Deezer.hide()
         info = null; failed = false; mQueueVer++
         scope.launch { try { val st = withContext(Dispatchers.IO) { a.cmd("stats").toMap() }; stats = Stats(a.version, st["songs"]?.toIntOrNull() ?: 0, st["db_playtime"]?.toLongOrNull() ?: 0) } catch (e: Exception) { } }

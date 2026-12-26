@@ -507,8 +507,8 @@ fun ServerScreen(id: String, nav: Nav, host0: String = "") {
         val n = dzPort.toIntOrNull()
         if (!dz || host.isBlank() || n == null) return@LaunchedEffect
         delay(600)
-        probe = try { val s = DzApi(host, n) { Net.http(ctx, it) }.status(null, 0); true to if (s.state == "offline") "risponde, ma Deezer è spento sul player" else "risponde" }
-            catch (e: DzError) { false to (e.message ?: "errore") } catch (e: java.io.IOException) { false to "non risponde: la sezione Deezer non compare" }
+        probe = try { val s = DzApi(withContext(Dispatchers.IO) { Net.find(ctx, host).hostAddress } ?: host, n) { Net.http(ctx, it, Deezer.misses) }.status(null, 0); true to if (s.state == "offline") "risponde, ma Deezer è spento sul player" else "risponde" }
+            catch (e: DzError) { false to (e.message ?: "errore") } catch (e: java.io.IOException) { false to "non risponde: ${Deezer.why(e)}. La sezione Deezer non compare" }
     }
     Page({ Bar(if (old == null) "Nuovo player" else old.label, onBack = { nav.back() }) }, nav, mini = false) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -523,6 +523,7 @@ fun ServerScreen(id: String, nav: Nav, host0: String = "") {
             if (dz) {
                 OutlinedTextField(dzPort, { dzPort = it.filter(Char::isDigit).take(5) }, label = { Text("Porta Deezer") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 probe?.let { (ok, t) -> Text((if (ok) "✓ " else "") + t, color = if (ok) Color(0xFF1D9E75) else pal.sub, fontSize = 13.sp) }
+                if (old?.id != null && old.id == Conf.server?.id && Deezer.log.isNotEmpty()) Text("Ultimi problemi con Deezer:\n" + Deezer.log.joinToString("\n"), color = pal.sub, fontSize = 12.sp)
             }
             Button(onClick = {
                 if (host.isBlank()) return@Button

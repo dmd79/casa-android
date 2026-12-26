@@ -5,7 +5,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
+import java.net.UnknownHostException
 
 /**
  * La rete di casa. Android, se il Wi-Fi va male per un momento o non ha internet,
@@ -24,5 +26,23 @@ object Net {
         return cm.allNetworks.firstOrNull(::lan) ?: now
     }
 
-    fun http(ctx: Context, u: URL): HttpURLConnection = (home(ctx)?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+    /** Le strade possibili, la migliore per prima: Wi-Fi (o cavo), poi quella scelta dal sistema (anche una VPN). */
+    @Suppress("DEPRECATION")
+    private fun ways(ctx: Context): List<Network> {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val wifi = cm.allNetworks.filter { n -> cm.getNetworkCapabilities(n)?.let { (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true }
+        return (listOfNotNull(home(ctx)) + wifi + listOfNotNull(cm.activeNetwork)).distinct()
+    }
+
+    /** miss = tentativi andati male finora: a ogni errore si passa alla strada successiva, e si resta su quella che va. */
+    fun http(ctx: Context, u: URL, miss: Int = 0): HttpURLConnection = (ways(ctx).let { if (it.isEmpty()) null else it[miss % it.size] }?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+
+    /** Indirizzo del player; se adesso il nome non si trova, quello usato l'ultima volta. */
+    fun find(ctx: Context, host: String): InetAddress {
+        val p = ctx.getSharedPreferences("mpd", Context.MODE_PRIVATE)
+        return try {
+            val n = home(ctx)
+            numeric(host) { n?.getAllByName(it) ?: InetAddress.getAllByName(it) }.also { p.edit().putString("ip:$host", it.hostAddress).apply() }
+        } catch (e: UnknownHostException) { InetAddress.getByName(p.getString("ip:$host", null) ?: throw e) }
+    }
 }
