@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -257,10 +258,13 @@ fun TuneDialog(onDismiss: () -> Unit) {
     val st = Player.status
     var v by remember { mutableFloatStateOf((Player.volAsk ?: st.volume ?: 0).toFloat()) }
     val dz = Deezer.active
+    val now = Deezer.track
     ActionSheet(if (dz) "Opzioni" else "Volume ${v.toInt()}", Player.song?.title, { Icon(Icons.Filled.Tune, null, tint = pal.accent, modifier = Modifier.size(28.dp)) }, listOf(
         Act(Icons.Filled.Shuffle, if (st.random) "Casuale: sì" else "Casuale: no", "ordine dei brani in coda", main = st.random) { Player.random() },
         Act(if (st.repeat && st.single) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
             if (!st.repeat) "Ripeti: no" else if (st.single) "Ripeti: brano" else "Ripeti: coda", "tocca per cambiare", main = st.repeat) { Player.repeat() },
+    ) + if (now == null) emptyList() else listOf(
+        Act(androidx.compose.material.icons.Icons.Filled.AutoAwesome, "Avvia mix", "brani simili, a partire da questo") { Player.deezer("Mix avviato") { Deezer.mix(now) } },
     ), onDismiss, extra = if (dz) null else ({
         if (st.volume == null) Text("questo player non ha il volume", color = pal.sub)
         else Slider(v, { v = it; Player.volume(it.toInt()) }, valueRange = 0f..100f)

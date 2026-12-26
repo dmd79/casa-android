@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
@@ -112,6 +113,7 @@ private fun DzTrack(t: DzItem, all: List<DzItem>, cover: Boolean) {
     }
     if (ask) ActionSheet(t.title, s.sub, { Thumb(s, 52.dp, 8.dp) }, listOf(
         Act(Icons.Filled.PlayArrow, "Riproduci", if (all.size > 1) "da qui in poi, con tutto l'elenco" else "al posto della coda di Deezer", main = true) { Player.deezer("${t.title}: in riproduzione") { Deezer.playFrom(all, t) } },
+        Act(Icons.Filled.AutoAwesome, "Avvia mix", "brani simili, a partire da questo") { Player.deezer("Mix da ${t.title}") { Deezer.mix(t.id) } },
         Act(Icons.AutoMirrored.Filled.PlaylistAdd, "Aggiungi in coda", "in fondo alla coda di Deezer") { Player.deezer("${t.title}: in coda") { Deezer.add("track", t.id) } },
     ), { ask = false })
 }

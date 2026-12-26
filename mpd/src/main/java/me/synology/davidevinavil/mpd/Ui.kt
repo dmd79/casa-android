@@ -83,11 +83,11 @@ fun Modifier.crown(step: (Int) -> Boolean): Modifier {
  * Pressione lunga recepita: una vibrazione netta, chiesta direttamente al motorino.
  * Quella "di tocco" del sistema si perde se la pagina cambia subito, o se nell'orologio e' spenta.
  */
-private fun buzz(ctx: android.content.Context) {
+private fun buzz(ctx: android.content.Context, ms: Long = 60, force: Int = 255) {
     try {
         val v = (if (android.os.Build.VERSION.SDK_INT >= 31) ctx.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
             else @Suppress("DEPRECATION") ctx.getSystemService(android.os.Vibrator::class.java)) ?: return
-        val e = android.os.VibrationEffect.createOneShot(60, 255)
+        val e = android.os.VibrationEffect.createOneShot(ms, force)
         if (android.os.Build.VERSION.SDK_INT >= 33) v.vibrate(e, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_MEDIA)) else v.vibrate(e)
     } catch (e: Exception) { }
 }
@@ -110,9 +110,11 @@ fun Item(text: String, sub: String? = null, @DrawableRes icon: Int? = null, valu
          onHold: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val fg = if (now) INK else tint
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    // voce scelta: un colpetto; la pressione lunga vibra piu' forte
+    val pick = { if (Conf.vibra) buzz(ctx, 25, 160); onClick() }
     // tenendo premuto: l'azione in piu' (es. cartella → sostituisci / in cima / in fondo)
-    val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClick = onClick)
-        else Modifier.combinedClickable(role = Role.Button, onClick = onClick,
+    val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClick = pick)
+        else Modifier.combinedClickable(role = Role.Button, onClick = pick,
             onLongClick = { if (Conf.vibra) buzz(ctx); onHold() })
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (now) TEAL else if (on) TEAL_D else BG2).then(tap).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
