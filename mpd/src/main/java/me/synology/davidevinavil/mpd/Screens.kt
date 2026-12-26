@@ -117,6 +117,7 @@ fun MenuScreen(nav: NavController) = Page("Menu") {
     item { Item("Radio", icon = R.drawable.ic_radio) { nav.navigate("radio") } }
     if (Player.song != null) item { Item("Testo", icon = R.drawable.ic_lyrics) { nav.navigate("lyrics") } }
     Deezer.track?.let { t -> item { Item("Avvia mix", "brani simili a quello in corso", R.drawable.ic_mix) { Player.deezer("mix avviato") { Deezer.mix(t) }; nav.popBackStack("player", false) } } }
+    Deezer.track?.let { t -> item { Item("Aggiungi a playlist", "il brano in corso", R.drawable.ic_addlist) { DzAdd.id = t; nav.navigate("dzadd") } } }
     if (!Deezer.active) item { Item("Volume", icon = R.drawable.ic_volume, value = Player.status.volume?.toString() ?: "fisso") { nav.navigate("volume") } }
     item { Item("Casuale", icon = R.drawable.ic_shuffle, value = si(Player.status.random)) { Player.random() } }
     item { Item("Ripeti", icon = R.drawable.ic_repeat, value = Player.status.let { if (!it.repeat) "no" else if (it.single) "brano" else "coda" }) { Player.repeat() } }

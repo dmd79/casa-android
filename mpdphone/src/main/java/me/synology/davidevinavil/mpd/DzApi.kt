@@ -21,6 +21,8 @@ class DzError(message: String) : Exception(message)
 data class DzItem(
     val type: String, val id: Long, val title: String, val artist: String = "", val album: String = "",
     val cover: String? = null, val secs: Int = 0, val tracks: Int? = null, val available: Boolean = true,
+    /** playlist creata da chi usa l'app: si puo' cambiare (deezer-ponte 1.4) */
+    val mine: Boolean = false,
 )
 
 data class DzState(
@@ -56,7 +58,7 @@ class DzApi(host: String, port: Int, private val open: (URL) -> HttpURLConnectio
 
         fun item(j: JSONObject, type: String = "track") = DzItem(
             j.str("type").ifEmpty { type }, j.optLong("id"), j.str("title"), j.str("artist"), j.str("album"),
-            j.str("cover").ifEmpty { null }, j.num("duration").toInt(), if (j.isNull("tracks")) null else j.optInt("tracks"), j.optBoolean("available", true))
+            j.str("cover").ifEmpty { null }, j.num("duration").toInt(), if (j.isNull("tracks")) null else j.optInt("tracks"), j.optBoolean("available", true), j.optBoolean("mine"))
 
         fun items(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { item(it) }
 

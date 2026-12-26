@@ -92,5 +92,24 @@ fun DzSongScreen(nav: NavController) {
         item { Item("Riproduci da qui", if (busy == "play") "carico…" else null, R.drawable.ic_play, on = true) { run("play", true) { Deezer.playFrom(all, t) } } }
         item { Item("Avvia mix", if (busy == "mix") "carico…" else "brani simili a questo", R.drawable.ic_mix) { run("mix", true) { Deezer.mix(t.id) } } }
         item { Item("Aggiungi in coda", if (busy == "add") "carico…" else "solo questo brano", R.drawable.ic_add) { run("add", false) { Deezer.add("track", t.id) } } }
+        item { Item("Aggiungi a playlist", icon = R.drawable.ic_addlist) { DzAdd.id = t.id; nav.navigate("dzadd") } }
+    }
+}
+
+/** Brano da mettere in una delle proprie playlist. */
+object DzAdd { var id = 0L }
+
+@Composable
+fun DzAddScreen(nav: NavController) {
+    var l by remember { mutableStateOf<List<DzItem>?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { val (a, e) = Deezer.mine(); l = a; err = e }
+    Page("Aggiungi a…") {
+        val x = l
+        if (x == null) item { Info(err ?: "leggo…", if (err != null) RED else GREY) }
+        else itemsIndexed(x) { _, p ->
+            val s = remember(p) { Deezer.song(p) }
+            Item(p.title, count(p.tracks), R.drawable.ic_queue, lead = if (Conf.cover) ({ Thumb(s, false) }) else null) { Player.deezer("aggiunto a ${p.title}") { Deezer.addTo(p, DzAdd.id) }; nav.popBackStack() }
+        }
     }
 }

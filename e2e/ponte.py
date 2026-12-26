@@ -5,7 +5,7 @@ from urllib.parse import urlparse,parse_qs
 H='http://'+(sys.argv[1] if len(sys.argv)>1 else '127.0.0.1')+':6611'; MPC=['mpc','-p',sys.argv[2] if len(sys.argv)>2 else '6600']
 T=[dict(type='track',id=100+i,title=f'Canzone Deezer {i}',artist='Artista D',album=f'Album D{i//5}',album_id=50+i//5,cover=f'{H}/cover/{i//5}.png',duration=200,available=i!=3) for i in range(40)]
 T[8].update(title='Bohemian Rhapsody',artist='Queen',album='A Night at the Opera')
-PL=[dict(type='playlist',id=i,title=f'Lista Deezer {i}',artist='io',cover=f'{H}/cover/{i}.png',tracks=12) for i in range(1,7)]
+PL=[dict(type='playlist',id=i,title=f'Lista Deezer {i}',artist='io',cover=f'{H}/cover/{i}.png',tracks=12,mine=i!=2) for i in range(1,7)]
 AL=[dict(type='album',id=50+i,title=f'Album D{i}',artist='Artista D',cover=f'{H}/cover/{i}.png',tracks=5) for i in range(8)]
 L=threading.Condition(); S=dict(state='stopped',version=1,index=0,shuffle=False,repeat='none',flow=False,reason=None); Q=[]; pos=[0.0,time.time()]; log=[]
 def el(): return min(200,pos[0]+(time.time()-pos[1] if S['state']=='playing' else 0))
@@ -84,6 +84,7 @@ class R(BaseHTTPRequestHandler):
     def do_POST(s):
         b=json.loads(s.rfile.read(int(s.headers.get('Content-Length',0))) or '{}'); p=s.path.removeprefix('/api'); log.append([p,b])
         if s.headers.get('Content-Type')!='application/json': return s.out(415,dict(ok=False,error='serve application/json'))
+        if p=='/playlist/add': return s.out(200,dict(ok=True)) if b['playlist']!=3 else s.out(409,dict(ok=False,error="il brano c'è già in questa playlist"))
         with L:
             if p=='/play':
                 Q[:]=tracks(b); 
