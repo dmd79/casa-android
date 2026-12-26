@@ -123,8 +123,7 @@ object Player {
                 a = withContext(Dispatchers.IO) { open(s, 8000) }
                 b = withContext(Dispatchers.IO) { open(s, 0) }
                 m = a; idle = b
-                session(a, b)
-                wait = 1000
+                session(a, b) { wait = 100 }   // era collegato: se cade si riprova subito
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
                 // chiuso apposta (altro player, app chiusa): il suo errore non va mostrato
@@ -134,16 +133,17 @@ object Player {
                 a?.close(); b?.close()
                 if (m === a) { m = null; idle = null }   // potrebbe essercene gia' uno nuovo
             }
-            delay(wait); wait = (wait * 2).coerceAtMost(8000)
+            delay(wait); wait = (wait * 2).coerceIn(1000, 8000)
         }
     }
 
-    private suspend fun session(a: Mpd, b: Mpd) {
+    private suspend fun session(a: Mpd, b: Mpd, ready: () -> Unit) {
         read(a)
         val s = Conf.server
         val dz = if (s != null && s.deezer) DzApi(ip ?: s.host, s.dzPort) { Net.http(app, it, Deezer.misses) } else null
         if (dz != null) Deezer.first(dz) else Deezer.hide()
         info = null; failed = false; mQueueVer++
+        ready()
         scope.launch { try { val st = withContext(Dispatchers.IO) { a.cmd("stats").toMap() }; stats = Stats(a.version, st["songs"]?.toIntOrNull() ?: 0, st["db_playtime"]?.toLongOrNull() ?: 0) } catch (e: Exception) { } }
         coroutineScope {
             launch(Dispatchers.IO) {
