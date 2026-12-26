@@ -1,0 +1,73 @@
+Performing Streamed Install
+Success
+
+  tocco Aggiungi un player [289, 468, 593, 521]
+  tocco Aggiungi [975, 176, 1038, 239]
+['Indietro', 'Nuovo player', 'moOde', 'Nome (es. Salotto)', '10.0.2.2', 'Indirizzo', '6600', 'Porta', "Password (se c'è)", 'Deezer', 'servizio deezer-ponte sul player', '6611', 'Porta Deezer', '✓ risponde', 'Salva e usa']
+ok   il ponte risponde
+  tocco Salva e usa [447, 1576, 633, 1629]
+['moOde', 'Cerca', 'Impostazioni', 'Protocollo', '0.24.0', 'Indirizzo', '10.0.2.2:6600', 'Brani', '66', 'Durata', '4 ore', 'Un titolo molto lungo per vedere come scorre', 'Artista · Album', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni', 'Coda', 'Deezer', 'Cartelle', 'Cerca', 'Un titolo molto lungo per vedere come scorre', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+ok   voce Deezer in home
+  tocco Deezer [475, 1563, 605, 1626]
+['Indietro', 'Deezer', 'moOde', 'Cerca su Deezer', 'Flow', 'musica scelta per te: tocca per ascoltarla', 'Brani preferiti', 'Album', 'Le mie playlist', 'Lista Deezer 1', 'io · 12 brani', 'Lista Deezer 2', 'io · 12 brani', 'Lista Deezer 3', 'io · 12 brani', 'Lista Deezer 4', 'io · 12 brani', 'Lista Deezer 5', 'io · 12 brani', 'Lista Deezer 6', 'io · 12 brani', 'Un titolo molto lungo per vedere come scorre', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+ok   playlist
+  tocco Lista Deezer 2 [192, 1099, 481, 1162]
+['Indietro', 'Playlist', 'Deezer', 'Lista Deezer 2', 'io · 12 brani', ' Riproduci', ' Casuale', ' In coda', 'Canzone Deezer 2', 'Artista D · Album D0', '3:20', 'Canzone Deezer 3 (non disponibile)', 'Artista D · Album D0', '3:20', 'Canzone Deezer 4', 'Artista D · Album D0', '3:20', 'Canzone Deezer 5', 'Artista D · Album D1', '3:20', 'Canzone Deezer 6', 'Artista D · Album D1', '3:20', 'Canzone Deezer 7', 'Artista D · Album D1', '3:20', 'Bohemian Rhapsody', 'Queen · A Night at the Opera', '3:20', 'Canzone Deezer 9', 'Artista D · Album D1', '3:20', 'Canzone Deezer 10', '3:20', 'Un titolo molto lungo per vedere come scorre', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+['Indietro', 'Playlist', 'Deezer', 'Lista Deezer 2', 'io · 12 brani', ' Riproduci', ' Casuale', ' In coda', 'Canzone Deezer 2', 'Artista D · Album D0', '3:20', 'Canzone Deezer 3 (non disponibile)', 'Artista D · Album D0', '3:20', 'Canzone Deezer 4', 'Artista D · Album D0', '3:20', 'Canzone Deezer 5', 'Artista D · Album D1', '3:20', 'Canzone Deezer 6', 'Artista D · Album D1', '3:20', 'Canzone Deezer 7', 'Artista D · Album D1', '3:20', 'Bohemian Rhapsody', 'Queen · A Night at the Opera', '3:20', 'Canzone Deezer 9', 'Artista D · Album D1', '3:20', 'Canzone Deezer 10', '3:20', 'Canzone Deezer 2', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+ok   suona la playlist
+ok   MPD fermo
+  tocco Canzone Deezer 5 [192, 1254, 554, 1317]
+['Close sheet', 'Drag handle', 'Canzone Deezer 5', 'Artista D · Album D1', 'Riproduci', "da qui in poi, con tutto l'elenco", 'Avvia mix', 'brani simili, a partire da questo', 'Aggiungi in coda', 'in fondo alla coda di Deezer', 'Aggiungi a playlist', 'una di quelle create da te']
+  tocco Riproduci [215, 1577, 405, 1640]
+['/play', {'ids': [102, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113], 'index': 2}]
+ok   da qui
+  tocco Canzone Deezer 5 [68, 842, 472, 905]
+  tocco Canzone Deezer 5 [42, 2180, 319, 2306]
+['Indietro', 'moOde', 'Coda', 'Testo', 'Deezer', 'Brano 3 di 11', 'Artista D · Album D1', 'Canzone Deezer 5', 'Precedente', 'Indietro di 10 secondi', 'Play o pausa', 'Avanti di 10 secondi', 'Successivo', 'FLAC · 44,1 kHz · 16 bit · 900 kbit/s', 'Stop', '0:38', '−2:41', 'Volume e opzioni']
+ok   in riproduzione Deezer
+  tocco Play o pausa [483, 1964, 599, 2080]
+ok   pausa
+  tocco Play o pausa [483, 1964, 599, 2080]
+ok   riprende
+  tocco Avanti di 10 secondi [737, 1991, 800, 2054]
+ok   avanti 10
+  tocco Volume e opzioni [933, 2211, 996, 2274]
+['Close sheet', 'Drag handle', 'Opzioni', 'Canzone Deezer 5', 'Casuale: no', 'ordine dei brani in coda', 'Ripeti: no', 'tocca per cambiare', 'Avvia mix', 'brani simili, a partire da questo', 'Aggiungi a playlist', 'una di quelle create da te']
+ok   niente volume
+  tocco Casuale: no [215, 1577, 448, 1640]
+ok   casuale
+  tocco Coda [849, 176, 912, 239]
+['Indietro', 'Coda', 'Deezer', ' 11', ' 36:40', 'Canzone Deezer 2', 'Artista D · Album D0', 'Canzone Deezer 4', 'Artista D · Album D0', 'Canzone Deezer 5', 'Artista D · Album D1', 'Canzone Deezer 6', 'Artista D · Album D1', 'Canzone Deezer 7', 'Artista D · Album D1', 'Bohemian Rhapsody', 'Queen · A Night at the Opera', 'Canzone Deezer 9', 'Artista D · Album D1', 'Canzone Deezer 10', 'Artista D · Album D2', 'Canzone Deezer 11', 'Artista D · Album D2', 'Canzone Deezer 12', 'Artista D · Album D2', 'Canzone Deezer 13', 'Canzone Deezer 5', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+ok   coda Deezer
+  tocco Cerca su Deezer [975, 176, 1038, 239]
+['Indietro', 'prova', 'Cerca', 'Brani', 'Album', 'Artisti', 'Playlist', 'Canzone Deezer 0', 'Artista D · Album D0', '3:20', 'Canzone Deezer 1', 'Artista D · Album D0', '3:20', 'Canzone Deezer 2', 'Artista D · Album D0', '3:20', 'Canzone Deezer 3 (non disponibile)', 'Artista D · Album D0', '3:20', 'Canzone Deezer 4', 'Artista D · Album D0', '3:20', 'Canzone Deezer 5', 'Artista D · Album D1', '3:20', 'Canzone Deezer 6', 'Artista D · Album D1', '3:20', 'Canzone Deezer 7', 'Artista D · Album D1', '3:20', 'Bohemian Rhapsody', 'Queen · A Night at the Opera', '3:20', 'Canzone Deezer 9', 'Artista D · Album D1', '3:20', 'Canzone Deezer 5', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+ok   brani trovati
+  tocco Album [259, 355, 366, 408]
+ok   album trovati
+  tocco Album D1 [192, 648, 388, 711]
+['Indietro', 'Album', 'Deezer', 'Album D1', 'Artista D · 5 brani', ' Riproduci', ' Casuale', ' In coda', 'Canzone Deezer 5', 'Artista D · Album D1', '3:20', 'Canzone Deezer 6', 'Artista D · Album D1', '3:20', 'Canzone Deezer 7', 'Artista D · Album D1', '3:20', 'Bohemian Rhapsody', 'Queen · A Night at the Opera', '3:20', 'Canzone Deezer 9', 'Artista D · Album D1', '3:20', 'Canzone Deezer 5', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+  tocco  In coda [841, 599, 981, 662]
+['/add', {'type': 'album', 'id': 51}]
+ok   album in coda
+ok   ricerca ritrovata
+  tocco Artisti [471, 355, 573, 408]
+  tocco Artista D [192, 511, 370, 574]
+ok   artista
+['Indietro', 'errore', 'Cerca', 'Brani', 'Album', 'Artisti', 'Playlist', 'Deezer non risponde alla ricerca', 'Riprova', 'Canzone Deezer 5', 'Stop', 'Precedente', 'Play o pausa', 'Successivo', 'Volume e opzioni']
+ok   errore del ponte mostrato
+ok   notifica Deezer
+ok   notifica torna a MPD
+ok   Deezer fermato
+ok   senza ponte sparisce
+ok   MPD va avanti
+ok   il ponte torna da solo
+  tocco Impostazioni [975, 176, 1038, 239]
+  tocco Player [50, 339, 179, 402]
+  tocco Modifica [986, 339, 1049, 402]
+['Indietro', 'moOde', 'moOde', 'Nome (es. Salotto)', '10.0.2.2', 'Indirizzo', '6600', 'Porta', "Password (se c'è)", 'Deezer', 'servizio deezer-ponte sul player', '6611', 'Porta Deezer', '✓ risponde', 'Ultimi problemi con Deezer:\n26/12 17:09:30  risponde di nuovo\n26/12 17:09:14  non raggiungibile\n26/12 17:09:06  non raggiungibile\n26/12 17:09:02  non raggiungibile\n26/12 17:09:02  unexpected end of stream on com.android.okhttp.Address@6a0aa', 'Salva e usa', 'Elimina']
+ok   motivo visibile
+  tocco Impostazioni [975, 176, 1038, 239]
+ok   voce orologio
+  tocco Orologio senza Wi-Fi [50, 1492, 467, 1555]
+['Let app always run in background?', 'Allowing MPD to always run in the background may reduce battery life. \n\nYou can change this later from Settings > Apps.', 'Deny', 'Allow']
+
