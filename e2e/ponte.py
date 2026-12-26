@@ -21,6 +21,7 @@ def tracks(b):
     if t=='album': return [x for x in T if x['album_id']==b['id']]
     if t=='playlist': return T[b['id']:b['id']+12]
     if t=='favorites': return T[:20]
+    if t=='mix': return [x for x in T if x['id']==b['id']]+random.sample(T[20:],10)
     if t=='flow': return random.sample(T,10)
     raise ValueError('tipo non valido')
 def mpdplaying(): return '[playing]' in subprocess.run(MPC,capture_output=True,text=True).stdout

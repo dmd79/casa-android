@@ -163,6 +163,13 @@ object Deezer {
 
     /** Playlist, album, artista, preferiti ("favorites") o "flow". */
     suspend fun play(type: String, id: Long, shuffle: Boolean = false) = post("/play", src(type, id).put("shuffle", shuffle))
+    /** Brani simili a quello scelto, che suona per primo (deezer-ponte 1.3). */
+    suspend fun mix(id: Long): Boolean {
+        val a = api ?: run { Player.say("Deezer non risponde"); return false }
+        return try { apply(a.post("/play", src("mix", id)), false); true }
+        catch (e: DzError) { Player.say(e.message.orEmpty().let { if ("type deve essere" in it) "per il mix aggiorna il ponte sul Raspberry" else it.ifEmpty { "Deezer: comando rifiutato" } }); false }
+        catch (e: IOException) { Player.say("Deezer non risponde"); false }
+    }
     suspend fun add(type: String, id: Long) = post("/add", src(type, id))
     private fun src(type: String, id: Long) = JSONObject().put("type", type).apply { if (type != "favorites" && type != "flow") put("id", id) }
 

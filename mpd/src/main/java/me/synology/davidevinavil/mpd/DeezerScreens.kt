@@ -89,6 +89,7 @@ fun DzSongScreen(nav: NavController) {
     val (busy, run) = rememberRun(nav)
     Page(if (t.title.length > 22) t.title.take(21) + "…" else t.title) {
         item { Item("Riproduci da qui", if (busy == "play") "carico…" else null, R.drawable.ic_play, on = true) { run("play", true) { Deezer.playFrom(all, t) } } }
+        item { Item("Avvia mix", if (busy == "mix") "carico…" else "brani simili a questo", R.drawable.ic_mix) { run("mix", true) { Deezer.mix(t.id) } } }
         item { Item("Aggiungi in coda", if (busy == "add") "carico…" else "solo questo brano", R.drawable.ic_add) { run("add", false) { Deezer.add("track", t.id) } } }
     }
 }
