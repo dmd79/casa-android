@@ -1,0 +1,197 @@
+"""Pezzi dell'interfaccia: copertina, elenco, menu."""
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Graphene, Gsk, Gtk, Pango
+
+
+def clock(s):
+    s = int(max(0, s))
+    return f"{s // 3600}:{s % 3600 // 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def label(text="", *css, **p):
+    l = Gtk.Label(label=text, xalign=p.pop("xalign", 0), ellipsize=p.pop("ellipsize", Pango.EllipsizeMode.END), **p)
+    for c in css:
+        l.add_css_class(c)
+    return l
+
+
+def button(icon, tip, f, *css):
+    b = Gtk.Button(icon_name=icon, tooltip_text=tip, valign=Gtk.Align.CENTER)
+    b.connect("clicked", lambda w: f(w) if f.__code__.co_argcount > hasattr(f, "__self__") else f())
+    for c in css or ("flat",):
+        b.add_css_class(c)
+    return b
+
+
+def menu(widget, items, x=None, y=None):
+    """items = [(testo, funzione)]; None = riga di separazione."""
+    g, model, sec = Gio.SimpleActionGroup(), Gio.Menu(), Gio.Menu()
+    model.append_section(None, sec)
+    for i, it in enumerate(items):
+        if it is None:
+            sec = Gio.Menu()
+            model.append_section(None, sec)
+            continue
+        text, f, *on = it
+        a = Gio.SimpleAction.new_stateful(f"a{i}", None, GLib.Variant("b", on[0])) if on else Gio.SimpleAction.new(f"a{i}", None)
+        a.connect("activate", lambda *_, f=f: f())
+        g.add_action(a)
+        sec.append(text.replace("_", "__"), f"voce.a{i}")
+    p = Gtk.PopoverMenu.new_from_model(model)
+    p.insert_action_group("voce", g)
+    p.set_parent(widget)
+    if x is not None:
+        r = Gdk.Rectangle()
+        r.x, r.y, r.width, r.height = int(x), int(y), 1, 1
+        p.set_pointing_to(r)
+        p.set_has_arrow(False)
+        p.set_halign(Gtk.Align.START)
+    # si stacca dopo: l'azione scelta parte quando il menu e' gia' chiuso
+    p.connect("closed", lambda p: GLib.timeout_add(300, lambda: (p.unparent() if p.get_parent() else None, False)[1]))
+    p.popup()
+    return p
+
+
+class Cover(Adw.Bin):
+    """Copertina quadrata con gli angoli tondi; finche' non arriva mostra un'icona."""
+
+    def __init__(self, size, icon="folder-music-symbolic", css="", small=None, **p):
+        super().__init__(overflow=Gtk.Overflow.HIDDEN, **p)
+        self.size, self.small = size, small or size
+        self.pic = Gtk.Image(icon_name=icon, opacity=0.5)
+        self.set_child(self.pic)
+        self.set_layout_manager(None)  # misure e disegno sono qui sotto
+        self.tex = self.key = None
+        self.add_css_class("copertina")
+        if css:
+            self.add_css_class(css)
+
+    def set(self, art, key, src=None, big=False, icon=None):
+        if icon:
+            self.pic.set_from_icon_name(icon)
+        if key == self.key and (self.tex or key is None):
+            self.queue_draw()
+            return
+        self.key, self.tex = key, None
+        self.queue_draw()
+
+        def got(t):
+            if self.key == key:
+                self.tex = t
+                self.queue_draw()
+        art.want(key, src, big, got)
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.CONSTANT_SIZE
+
+    def do_measure(self, orientation, for_size):
+        return self.small, self.size, -1, -1
+
+    def do_snapshot(self, sn):
+        # angoli e sfondo vengono dallo stile (.copertina), che ritaglia anche l'immagine
+        w, h = self.get_width(), self.get_height()
+        if self.tex:
+            tw, th = self.tex.get_width(), self.tex.get_height()
+            z = max(w / tw, h / th)
+            sn.append_scaled_texture(self.tex, Gsk.ScalingFilter.TRILINEAR, Graphene.Rect().init((w - tw * z) / 2, (h - th * z) / 2, tw * z, th * z))
+            return
+        self.snapshot_child(self.pic, sn)
+
+    def do_size_allocate(self, w, h, baseline):
+        self.pic.set_pixel_size(max(16, min(96, int(min(w, h) * 0.42))))
+        self.pic.measure(Gtk.Orientation.HORIZONTAL, -1)
+        self.pic.allocate(w, h, -1, None)
+
+
+class Row(GObject.Object):
+    """Voce di un elenco. data = brano, cartella o voce di Deezer."""
+
+    def __init__(self, data, title, sub="", right="", key=None, src=None, icon="folder-music-symbolic", ident=None, dim=False):
+        super().__init__()
+        self.data, self.title, self.sub, self.right = data, title, sub, right
+        self.key, self.src, self.icon, self.ident, self.dim = key, src, icon, ident, dim
+
+
+class List(Gtk.ScrolledWindow):
+    """Elenco anche lunghissimo: esistono solo le righe a schermo."""
+
+    def __init__(self, art, activate, menu_of=None):
+        super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        self.art, self.activate, self.menu_of, self.current = art, activate, menu_of, None
+        self.store = Gio.ListStore(item_type=Row)
+        self.bound = {}
+        f = Gtk.SignalListItemFactory()
+        f.connect("setup", self._setup)
+        f.connect("bind", self._bind)
+        f.connect("unbind", self._unbind)
+        self.view = Gtk.ListView(model=Gtk.NoSelection(model=self.store), factory=f, single_click_activate=True)
+        self.view.add_css_class("elenco")
+        self.view.connect("activate", self._activate)
+        self.set_child(self.view)
+
+    def _setup(self, _, li):
+        b = Gtk.Box(spacing=12)
+        b.cover = Cover(44)
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER, spacing=1)
+        b.title, b.sub, b.right = label(), label("", "dim-label", "caption"), label("", "dim-label", "numeric")
+        t.append(b.title)
+        t.append(b.sub)
+        for w in (b.cover, t, b.right):
+            b.append(w)
+        if self.menu_of:
+            b.more = button("view-more-symbolic", "Altre azioni", lambda w: self._menu(li, w))
+            b.append(b.more)
+            g = Gtk.GestureClick(button=3)
+            g.connect("pressed", lambda g, n, x, y: self._menu(li, b, x, y))
+            b.add_controller(g)
+        li.set_child(b)
+
+    def _bind(self, _, li):
+        r, b = li.get_item(), li.get_child()
+        self.bound[li.get_position()] = b
+        b.row = r
+        b.title.set_label(r.title)
+        b.sub.set_label(r.sub)
+        b.sub.set_visible(bool(r.sub))
+        b.right.set_label(r.right)
+        b.cover.set(self.art, r.key, r.src, icon=r.icon)
+        b.set_opacity(0.45 if r.dim else 1)
+        self._mark(b)
+
+    def _unbind(self, _, li):
+        b = li.get_child()
+        for k in [k for k, v in self.bound.items() if v is b]:
+            del self.bound[k]
+
+    def _mark(self, b):
+        (b.title.add_css_class if self.current is not None and b.row.ident == self.current else b.title.remove_css_class)("in-corso")
+
+    def mark(self, ident):
+        self.current = ident
+        for b in self.bound.values():
+            self._mark(b)
+
+    def _menu(self, li, w, x=None, y=None):
+        items = li.get_item() and self.menu_of(li.get_item())
+        if items:
+            menu(w, items, x, y)
+
+    def _activate(self, _, pos):
+        self.activate(self.store.get_item(pos), self.bound.get(pos) or self.view)
+
+    def fill(self, rows):
+        v = self.get_vadjustment().get_value()
+        n = self.store.get_n_items()
+        self.store.splice(0, n, rows)
+        if n and v:
+            GLib.idle_add(lambda: (self.get_vadjustment().set_value(v), False)[1])
+
+    def center(self, pos):
+        """Porta la voce circa a meta' dell'elenco."""
+        def go():
+            a = self.get_vadjustment()
+            n = self.store.get_n_items()
+            if n and a.get_page_size() and 0 <= pos < n:
+                a.set_value(max(0, a.get_upper() / n * (pos + 0.5) - a.get_page_size() / 2))
+            return False
+        self.view.scroll_to(pos, Gtk.ListScrollFlags.NONE, None)
+        GLib.timeout_add(60, go)

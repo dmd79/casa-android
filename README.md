@@ -114,6 +114,22 @@ Casa e da MPD (`AppLauncher.apk`).
   (`launcher-versione.txt`). A ogni modifica va aumentato `versionCode` in
   `launcher/build.gradle.kts`.
 
+## MPD per Ubuntu (cartella `ubuntu`)
+
+La stessa app per il computer: coda, cartelle, playlist, radio, ricerca, volume,
+Deezer e testi. Finestra GTK4/libadwaita scritta in Python, pacchetto
+`MPD-Ubuntu.deb` (Ubuntu 24.04 o più recente).
+
+- **Installazione**: scaricare `MPD-Ubuntu.deb` dall'ultima release, aprirlo e
+  premere Installa; oppure `sudo apt install ./MPD-Ubuntu.deb`.
+- **Tasti**: spazio play/pausa, ← → avanti e indietro veloce, Ctrl+F cerca,
+  Ctrl+L testo, Ctrl+Q esce; tasti multimediali e menu di sistema (MPRIS)
+  finché l'app è aperta.
+- **Impostazioni** in `~/.config/mpd-casa`, copertine in `~/.cache/mpd-casa`.
+- **Aggiornamento**: l'app legge `mpd-ubuntu-versione.txt` dall'ultima release e
+  apre il download. A ogni modifica aumentare `VERSIONE` e `NOME` in
+  `ubuntu/mpdcasa/__init__.py`.
+
 ## Deezer nelle app MPD (telefono e orologio)
 
 Deezer lo suona il player (servizio `deezer-ponte` sul Raspberry con moOde, HTTP

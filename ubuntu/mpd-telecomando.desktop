@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MPD
+GenericName=Telecomando per MPD e Deezer
+Comment=Comanda il player di casa: coda, cartelle, radio e Deezer
+Exec=mpd-telecomando
+Icon=me.synology.davidevinavil.Mpd
+Categories=AudioVideo;Audio;Player;GTK;
+Keywords=musica;mpd;moode;deezer;radio;
+StartupNotify=true
+DBusActivatable=false
