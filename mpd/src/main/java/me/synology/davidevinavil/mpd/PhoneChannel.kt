@@ -19,3 +19,8 @@ fun phoneChannel(ctx: Context): Pipe {
     try { return Pipe(Tasks.await(cc.getInputStream(ch), 5, TimeUnit.SECONDS), Tasks.await(cc.getOutputStream(ch), 5, TimeUnit.SECONDS), end) }
     catch (e: Throwable) { end(); throw e }
 }
+
+/** Telefono collegato e vicino (chiamata bloccante). */
+fun phoneNear(ctx: Context): Boolean = try {
+    Tasks.await(Wearable.getNodeClient(ctx).connectedNodes, 5, TimeUnit.SECONDS).any { it.isNearby }
+} catch (e: Exception) { false }

@@ -196,6 +196,13 @@ object Player {
                 } finally { l.close() }
             }
             if (dz != null) launch { Deezer.run(dz) { visible } }
+            // Wi-Fi acceso perche' il telefono non c'era: appena torna si ripassa da lui
+            if (Conf.mode == Mode.AUTO && l.way.label == "Wi-Fi") launch {
+                while (true) {
+                    delay(30_000)
+                    if (withContext(Dispatchers.IO) { phoneNear(app) }) { Diag.log(app, "telefono tornato: lascio il Wi-Fi"); throw IOException("torno al telefono") }
+                }
+            }
             // si accorge se la rete e' caduta senza avvisare (e tiene aperto il collegamento dei comandi)
             // (con l'app chiusa e solo la notifica fissa, ogni minuto: meno risvegli della radio)
             launch { try { while (true) { delay(if (visible) 20_000 else 60_000); withContext(Dispatchers.IO) { l.m.cmd("ping") } } } finally { l.close() } }

@@ -57,7 +57,8 @@ class Link(val server: Server, val way: Way, val m: Mpd, val idle: Mpd, val ms: 
 /**
  * Quale strada usare per arrivare al player:
  *  - Automatica: il telefono via Bluetooth (Tunnel.kt); se non riesce, il Wi-Fi
- *    solo se e' gia' acceso;
+ *    se e' gia' acceso, oppure lo accende se il telefono non c'e' proprio
+ *    (e lo lascia appena il telefono torna);
  *  - Solo telefono: Bluetooth e basta;
  *  - Solo Wi-Fi: lo accende, per usare l'orologio senza telefono.
  * Il Wi-Fi si accende solo per quest'ultima scelta, per "Cerca in rete" e per le
@@ -146,8 +147,11 @@ object Net {
             try { over(phone(ctx), s, 8000) } catch (e: IOException) {
                 Diag.log(ctx, "telefono: ${why(e, s)}")
                 val n = cm(ctx).activeNetwork
-                if (n == null || label(ctx, n) != "Wi-Fi") throw e
-                step("Wi-Fi già acceso…"); over(Way(n, "Wi-Fi già acceso"), s, 5000)
+                if (n != null && label(ctx, n) == "Wi-Fi") { step("Wi-Fi già acceso…"); over(Way(n, "Wi-Fi già acceso"), s, 5000) }
+                // telefono proprio assente (fuori portata, spento): l'orologio da solo col suo Wi-Fi.
+                // Torna al telefono appena ricompare (Player.session)
+                else if (e is NoNet && !phoneNear(ctx)) { step("accendo il Wi-Fi…"); over(wifi(ctx, "player, telefono non collegato"), s, 5000) }
+                else throw e
             }
         }
     }
