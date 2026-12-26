@@ -69,9 +69,9 @@ fun LyricsScreen() {
                 item { Info(msg) }
                 if (msg == "testo non raggiungibile") item { Item("Riprova", center = true) { again++ } }
             } else {
-                if (lines.isEmpty()) itemsIndexed(rows) { _, t -> Text(t, Modifier.fillMaxWidth().padding(horizontal = 10.dp), fontSize = 18.sp, textAlign = TextAlign.Center) }
+                if (lines.isEmpty()) itemsIndexed(rows) { _, t -> Text(t, Modifier.fillMaxWidth().padding(horizontal = 10.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center) }
                 else itemsIndexed(lines) { i, l ->
-                    Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), fontSize = if (i == cur) 25.sp else 17.sp, textAlign = TextAlign.Center,
+                    Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), fontSize = if (i == cur) 25.sp else 17.sp, lineHeight = if (i == cur) 30.sp else 22.sp, textAlign = TextAlign.Center,
                         color = if (i == cur) TEAL else GREY, fontWeight = if (i == cur) FontWeight.Bold else FontWeight.Normal)
                 }
                 item { Info("testo da ${f.from}" + if (lines.isEmpty()) ", senza tempi" else "") }
