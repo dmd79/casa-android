@@ -40,6 +40,8 @@ object Deezer {
     val active get() = shown && st?.active == true
     /** il ponte c'e' ma il programma che suona Deezer e' spento */
     val offline get() = shown && st?.state == "offline"
+    /** "Titolo · 11 di 43" se c'e' una coda da riprendere, altrimenti null */
+    val toResume: String? get() = st?.takeIf { shown && !active }?.let { s -> s.resume?.let { "${it.title} · ${it.index + 1} di ${s.length}" } }
     val track: Long? get() = if (active) st?.track?.id else null
 
     private var api: DzApi? = null

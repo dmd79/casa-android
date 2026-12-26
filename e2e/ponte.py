@@ -12,7 +12,8 @@ def el(): return min(200,pos[0]+(time.time()-pos[1] if S['state']=='playing' els
 def st():
     if S['state']=='offline': return dict(ok=True,state='offline')
     t=Q[S['index']] if Q and S['state']!='stopped' else None
-    return dict(ok=True,**S,elapsed=el() if t else None,duration=200.0 if t else None,length=len(Q),track=t and dict(id=t['id'],title=t['title'],artist=t['artist'],album=t['album'],cover=t['cover'],codec='flac',bitrate=900,sample_rate=44100,bits=16))
+    res=dict(resume=dict(index=S['index'],elapsed=9,title=Q[S['index']]['title'],artist='x')) if Q and S['state']=='stopped' else {}
+    return dict(ok=True,**S,**res,elapsed=el() if t else None,duration=200.0 if t else None,length=len(Q),track=t and dict(id=t['id'],title=t['title'],artist=t['artist'],album=t['album'],cover=t['cover'],codec='flac',bitrate=900,sample_rate=44100,bits=16))
 def bump(): S['version']+=1; L.notify_all()
 def setp(s): pos[:]=[s,time.time()]
 def tracks(b):
@@ -95,6 +96,7 @@ class R(BaseHTTPRequestHandler):
                 c=b['cmd']
                 if c=='toggle': c='pause' if S['state']=='playing' else 'resume'
                 if c=='pause': setp(el()); S['state']='paused'; bump()
+                elif c=='resume' and S['state']=='stopped': start()
                 elif c=='resume': e=el(); S['state']='playing'; setp(e); bump()
                 elif c=='stop': S['state']='stopped'; bump()
                 elif c in('next','previous','jump'): S['index']=b['index'] if c=='jump' else max(0,min(len(Q)-1,S['index']+(1 if c=='next' else -1))); start()

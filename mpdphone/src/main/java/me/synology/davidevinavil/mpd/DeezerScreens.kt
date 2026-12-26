@@ -133,6 +133,7 @@ fun DeezerScreen(nav: Nav) = Page({ Bar("Deezer", sub = Conf.server?.label, onBa
     val (l, err, retry) = rememberDz("/my/playlists")
     LazyColumn(state = DzKeep.pos.getOrPut("dz") { LazyListState() }) {
         if (!Deezer.shown || Deezer.offline) item { Text(if (Deezer.offline) "Deezer è spento sul player" else "Deezer non risponde", color = Color(0xFFD9534F), modifier = Modifier.padding(20.dp)) }
+        Deezer.toResume?.let { r -> item { Entry(Icons.Filled.PlayArrow, Color(0xFF0F6E56), Color.White, "Riprendi", r) { Player.deezer("Deezer: riprende") { Deezer.cmd("resume") } } } }
         item { Entry(Icons.Filled.GraphicEq, Color(0xFF534AB7), Color.White, "Flow", "musica scelta per te: tocca per ascoltarla") { Player.deezer("Flow: in riproduzione") { Deezer.play("flow", 0) } } }
         item { Entry(Icons.Filled.Favorite, Color(0xFFFBEAF0), Color(0xFF993556), "Brani preferiti", null) { nav.go("dz:" + Deezer.keep(DzItem("favorites", 0, "Brani preferiti"))) } }
         item { Entry(Icons.Filled.Album, Color(0xFFE6F1FB), Color(0xFF185FA5), "Album", null) { nav.go("dzalbums") } }
