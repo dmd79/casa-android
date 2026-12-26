@@ -111,10 +111,10 @@ internal fun SongItem(s: Song, now: Boolean, onClick: () -> Unit) =
 @Composable
 fun MenuScreen(nav: NavController) = Page("Menu") {
     if (Upd.avail.value) item { Item("Versione nuova", "si installa da Impostazioni", on = true) { nav.navigate("settings") } }
+    item { Item("Cartelle", icon = R.drawable.ic_folder) { nav.navigate("folder/" + android.net.Uri.encode("/")) } }
     if (Deezer.shown) item { Item("Deezer", icon = R.drawable.ic_deezer) { nav.navigate("dz") } }
     item { Item("Playlist", icon = R.drawable.ic_queue) { nav.navigate("playlists") } }
     item { Item("Radio", icon = R.drawable.ic_radio) { nav.navigate("radio") } }
-    item { Item("Cartelle", icon = R.drawable.ic_folder) { nav.navigate("folder/" + android.net.Uri.encode("/")) } }
     if (!Deezer.active) item { Item("Volume", icon = R.drawable.ic_volume, value = Player.status.volume?.toString() ?: "fisso") { nav.navigate("volume") } }
     item { Item("Casuale", icon = R.drawable.ic_shuffle, value = si(Player.status.random)) { Player.random() } }
     item { Item("Ripeti", icon = R.drawable.ic_repeat, value = Player.status.let { if (!it.repeat) "no" else if (it.single) "brano" else "coda" }) { Player.repeat() } }

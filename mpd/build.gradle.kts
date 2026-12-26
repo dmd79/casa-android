@@ -25,7 +25,7 @@ android {
         targetSdk = 34
         // da aumentare a ogni modifica dell'app MPD: e' il numero che l'orologio confronta
         // per proporre l'aggiornamento (le build nate da modifiche a Casa non contano)
-        versionCode = 17
+        versionCode = 18
         versionName = "1.$versionCode"
     }
 

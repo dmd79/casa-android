@@ -79,13 +79,26 @@ fun Modifier.crown(step: (Int) -> Boolean): Modifier {
     }.focusRequester(fr).focusable()
 }
 
+/**
+ * Pressione lunga recepita: una vibrazione netta, chiesta direttamente al motorino.
+ * Quella "di tocco" del sistema si perde se la pagina cambia subito, o se nell'orologio e' spenta.
+ */
+private fun buzz(ctx: android.content.Context) {
+    try {
+        val v = (if (android.os.Build.VERSION.SDK_INT >= 31) ctx.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+            else @Suppress("DEPRECATION") ctx.getSystemService(android.os.Vibrator::class.java)) ?: return
+        val e = android.os.VibrationEffect.createOneShot(60, 255)
+        if (android.os.Build.VERSION.SDK_INT >= 33) v.vibrate(e, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_MEDIA)) else v.vibrate(e)
+    } catch (e: Exception) { }
+}
+
 /** Pulsante tondo; onHold = azione tenendolo premuto (con vibrazione se attiva). */
 @Composable
 fun Round(@DrawableRes icon: Int, desc: String, size: Dp, bg: Color = BG2, fg: Color = Color.White, alpha: Float = 1f, holdDesc: String? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
-    val hap = LocalHapticFeedback.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClickLabel = desc, onClick = onClick)
         else Modifier.combinedClickable(role = Role.Button, onClickLabel = desc, onLongClickLabel = holdDesc,
-            onLongClick = { if (Conf.vibra) hap.performHapticFeedback(HapticFeedbackType.LongPress); onHold() }, onClick = onClick)
+            onLongClick = { if (Conf.vibra) buzz(ctx); onHold() }, onClick = onClick)
     Box(Modifier.size(size).clip(CircleShape).background(bg.copy(alpha = alpha)).then(tap), Alignment.Center) {
         Icon(painterResource(icon), desc, Modifier.size(size * 0.5f), tint = fg)
     }
@@ -96,11 +109,11 @@ fun Round(@DrawableRes icon: Int, desc: String, size: Dp, bg: Color = BG2, fg: C
 fun Item(text: String, sub: String? = null, @DrawableRes icon: Int? = null, value: String? = null, on: Boolean = false, center: Boolean = false, tint: Color = Color.White, now: Boolean = false,
          onHold: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val fg = if (now) INK else tint
-    val hap = LocalHapticFeedback.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     // tenendo premuto: l'azione in piu' (es. cartella → sostituisci / in cima / in fondo)
     val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClick = onClick)
         else Modifier.combinedClickable(role = Role.Button, onClick = onClick,
-            onLongClick = { if (Conf.vibra) hap.performHapticFeedback(HapticFeedbackType.LongPress); onHold() })
+            onLongClick = { if (Conf.vibra) buzz(ctx); onHold() })
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (now) TEAL else if (on) TEAL_D else BG2).then(tap).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (lead != null) { lead(); Spacer(Modifier.width(10.dp)) }
