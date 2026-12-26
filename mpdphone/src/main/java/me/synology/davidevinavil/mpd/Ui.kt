@@ -177,7 +177,7 @@ fun Controls(tint: Color, onTune: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { Player.stopPlay() }) { Icon(Icons.Filled.Stop, "Stop", tint = tint) }
         IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = tint) }
-        IconButton(onClick = { Player.toggle() }) { Icon(if (st.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = tint, modifier = Modifier.size(32.dp)) }
+        IconButton(onClick = { Player.toggle() }) { Icon(if (st.going) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = tint, modifier = Modifier.size(32.dp)) }
         IconButton(onClick = { Player.next() }) { Icon(Icons.Filled.SkipNext, "Successivo", tint = tint) }
         IconButton(onClick = onTune) { Icon(Icons.Filled.Tune, "Volume e opzioni", tint = tint) }
     }
@@ -256,14 +256,15 @@ fun HowDialog(title: String, sub: String?, lead: (@Composable () -> Unit)?, txt:
 fun TuneDialog(onDismiss: () -> Unit) {
     val st = Player.status
     var v by remember { mutableFloatStateOf((Player.volAsk ?: st.volume ?: 0).toFloat()) }
-    ActionSheet("Volume ${v.toInt()}", Player.song?.title, { Icon(Icons.Filled.Tune, null, tint = pal.accent, modifier = Modifier.size(28.dp)) }, listOf(
+    val dz = Deezer.active
+    ActionSheet(if (dz) "Opzioni" else "Volume ${v.toInt()}", Player.song?.title, { Icon(Icons.Filled.Tune, null, tint = pal.accent, modifier = Modifier.size(28.dp)) }, listOf(
         Act(Icons.Filled.Shuffle, if (st.random) "Casuale: sì" else "Casuale: no", "ordine dei brani in coda", main = st.random) { Player.random() },
         Act(if (st.repeat && st.single) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
             if (!st.repeat) "Ripeti: no" else if (st.single) "Ripeti: brano" else "Ripeti: coda", "tocca per cambiare", main = st.repeat) { Player.repeat() },
-    ), onDismiss, extra = {
+    ), onDismiss, extra = if (dz) null else ({
         if (st.volume == null) Text("questo player non ha il volume", color = pal.sub)
         else Slider(v, { v = it; Player.volume(it.toInt()) }, valueRange = 0f..100f)
-    })
+    }))
 }
 
 /** Menu a tendina con le voci date (per "tieni premuto" e per i tre puntini). */
@@ -275,3 +276,8 @@ fun Menu(open: Boolean, onDismiss: () -> Unit, items: List<Pair<String, () -> Un
 }
 
 fun mmss(s: Double): String { val t = s.toInt().coerceAtLeast(0); return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
+
+/** Etichetta: chi sta suonando, quando non e' MPD. */
+@Composable
+fun DeezerTag() { if (Deezer.active) Text("Deezer", color = Color(0xFF3C3489), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFDCD9FA)).padding(horizontal = 9.dp, vertical = 1.dp)) }

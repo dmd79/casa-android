@@ -64,9 +64,22 @@ object Thumbs {
         if (got.containsKey(k) || k in none) return
         cache.get(k)?.let { got[k] = it; return }
         if (disk(k)) return
+        if (Deezer.mine(k)) { web(k); return }
         if (!asked.add(k)) { todo.removeIf { it.first == k }; todo.addFirst(k to s.file); return }
         todo.addFirst(k to s.file)
         if (running.compareAndSet(false, true)) scope.launch { work() }
+    }
+
+    private val gate = kotlinx.coroutines.sync.Semaphore(2)
+
+    /** Copertina di Deezer: da internet; se non riesce si riprova la prossima volta che compare. */
+    private fun web(k: String) {
+        if (!asked.add(k)) return
+        scope.launch {
+            gate.acquire()
+            val b = try { Player.dzCover(k)?.let { d -> Covers.save(k, d, big = false) } } catch (e: Exception) { null } finally { gate.release() }
+            synchronized(this@Thumbs) { asked.remove(k); if (b != null) { cache.put(k, b); got[k] = b } }
+        }
     }
 
     /** Cartella: la copertina del primo disco che contiene (chiave = la cartella stessa). */

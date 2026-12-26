@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // musica che suona: la notifica tiene il collegamento (si avvia ora, l'app e' appena stata a schermo)
-        if (Player.status.playing) Notify.start(this)
+        if (Player.status.going) Notify.start(this)
         Player.shown(false)
     }
     override fun onResume() { super.onResume(); Upd.resume(this) }
@@ -52,6 +52,10 @@ fun App(nav: Nav, exit: () -> Unit) {
         r == "queue" -> QueueScreen(nav)
         r.startsWith("files:") -> FilesScreen(r.removePrefix("files:"), nav)
         r == "search" -> SearchScreen(nav)
+        r == "dz" -> DeezerScreen(nav)
+        r == "dzalbums" -> DzAlbumsScreen(nav)
+        r == "dzsearch" -> DzSearchScreen(nav)
+        r.startsWith("dz:") -> DzListScreen(r.removePrefix("dz:"), nav)
         r == "settings" -> SettingsScreen(nav)
         r == "servers" -> ServersScreen(nav)
         r == "scan" -> ScanScreen(nav)

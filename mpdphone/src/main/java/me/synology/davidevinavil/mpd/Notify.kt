@@ -62,8 +62,8 @@ class Notify : Service() {
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "Player", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         ses = MediaSession(this, "mpd").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { if (!Player.status.playing) Player.toggle() }
-                override fun onPause() { if (Player.status.playing) Player.toggle() }
+                override fun onPlay() { if (!Player.status.going) Player.toggle() }
+                override fun onPause() { if (Player.status.going) Player.toggle() }
                 override fun onSkipToNext() = Player.next()
                 override fun onSkipToPrevious() = Player.prev()
                 override fun onStop() = Player.stopPlay()
@@ -79,8 +79,8 @@ class Notify : Service() {
             snapshotFlow { Triple(Player.status, Player.song, Player.song?.let { Art.big[Art.key(it.file)] ?: Art.small[Art.key(it.file)] }) }.collectLatest { (st, s, _) ->
                 s?.let { Art.want(it, large = true) }
                 update()
-                watch(st.playing, s)
-                if (st.playing) { idle?.cancel(); idle = null }
+                watch(st.going, s)
+                if (st.going) { idle?.cancel(); idle = null }
                 else if (idle == null) idle = scope.launch { delay(5 * 60_000); stopSelf() }
                 if (!Conf.notify) stopSelf()
             }
@@ -120,7 +120,7 @@ class Notify : Service() {
         ses.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
                 PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO)
-            .setState(when { st.playing -> PlaybackState.STATE_PLAYING; st.state == "pause" -> PlaybackState.STATE_PAUSED; else -> PlaybackState.STATE_STOPPED },
+            .setState(when { st.playing -> PlaybackState.STATE_PLAYING; st.state == "pause" -> PlaybackState.STATE_PAUSED; st.state == "load" -> PlaybackState.STATE_BUFFERING; else -> PlaybackState.STATE_STOPPED },
                 (Player.now() * 1000).toLong(), if (st.playing) 1f else 0f)
             .addCustomAction(PlaybackState.CustomAction.Builder("close", "Chiudi", android.R.drawable.ic_menu_close_clear_cancel).build())
             .build())
@@ -130,15 +130,15 @@ class Notify : Service() {
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(s?.title ?: "MPD")
             .setContentText(s?.sub ?: (Player.info ?: Conf.server?.label ?: ""))
-            .setSubText(Conf.server?.label)
+            .setSubText(listOfNotNull(Conf.server?.label, if (Deezer.active) "Deezer" else null).joinToString(" · "))
             .setLargeIcon(art)
             .setContentIntent(open)
             .setDeleteIntent(act("close", 9))
-            .setOngoing(st.playing)
+            .setOngoing(st.going)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(a(R.drawable.n_stop, "Stop", "stop", 1))
             .addAction(a(R.drawable.n_prev, "Precedente", "prev", 2))
-            .addAction(if (st.playing) a(R.drawable.n_pause, "Pausa", "toggle", 3) else a(R.drawable.n_play, "Play", "toggle", 3))
+            .addAction(if (st.going) a(R.drawable.n_pause, "Pausa", "toggle", 3) else a(R.drawable.n_play, "Play", "toggle", 3))
             .addAction(a(R.drawable.n_next, "Successivo", "next", 4))
             .addAction(a(R.drawable.n_close, "Chiudi", "close", 5))
             .setStyle(Notification.MediaStyle().setMediaSession(ses.sessionToken).setShowActionsInCompactView(1, 2, 3))

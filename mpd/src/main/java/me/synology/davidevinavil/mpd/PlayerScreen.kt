@@ -66,7 +66,7 @@ fun PlayerScreen(nav: NavController) {
     // il permesso della notifica fissa si chiede una volta sola, quando la musica suona
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val ask = rememberAskNotify()
-    LaunchedEffect(Player.status.playing) { if (Player.status.playing && Conf.live != Show.NONE && !Conf.asked && !Live.allowed(ctx)) { Conf.asked(); ask() } }
+    LaunchedEffect(Player.status.going) { if (Player.status.going && Conf.live != Show.NONE && !Conf.asked && !Live.allowed(ctx)) { Conf.asked(); ask() } }
     val st = Player.status; val song = Player.song; val info = Player.info
     var turn by remember { mutableStateOf(0) }          // ultimo scatto: il volume resta in vista un momento
     var showVol by remember { mutableStateOf(false) }
@@ -88,7 +88,8 @@ fun PlayerScreen(nav: NavController) {
     val clock = remember(tick) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).crown { n ->
-        if (seeking) seek(n) else when (Conf.crown) {
+        // con Deezer il volume e' fisso: la corona manda avanti e indietro
+        if (seeking) seek(n) else if (Deezer.active && Conf.crown == Crown.VOLUME) { if (info != null) false else seek(n) } else when (Conf.crown) {
             Crown.SEEK -> if (info != null) false else seek(n)
             Crown.VOLUME -> if (info != null) false else if (Player.volume(n * Conf.step)) { turn++; true } else { Player.say("il volume di questo player è fisso"); false }
             // un gesto = un brano, anche se la corona gira molto
@@ -103,22 +104,25 @@ fun PlayerScreen(nav: NavController) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
         }
         if (seeking && info == null && st.duration > 0) { SeekFace(seekSum) { seeking = false; seekSum = 0 }; return@BoxWithConstraints }
-        if (showVol && Conf.crown == Crown.VOLUME) { Box(Modifier.fillMaxSize().background(Color.Black)); VolumeFace(); return@BoxWithConstraints }
+        if (showVol && Conf.crown == Crown.VOLUME && !Deezer.active) { Box(Modifier.fillMaxSize().background(Color.Black)); VolumeFace(); return@BoxWithConstraints }
 
         if (st.duration > 0) Arc((now / st.duration).toFloat(), 5f, -90f, 360f)
         Column(Modifier.fillMaxSize().padding(top = 15.dp * k), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(clock, fontSize = 12.sp, color = GREY)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(clock, fontSize = 12.sp, color = GREY)
+                if (Deezer.active) Text("Deezer", Modifier.padding(start = 6.dp).clip(CircleShape).background(Color(0xFF3C3489)).padding(horizontal = 7.dp), fontSize = 11.sp, color = Color(0xFFCECBF6))
+            }
             Spacer(Modifier.height(4.dp * k))
             Text(song?.title ?: if (info == null) (if (st.len == 0) "Coda vuota" else "Fermo") else Conf.server?.label ?: "", Modifier.padding(horizontal = 34.dp * k).basicMarquee(Int.MAX_VALUE),
                 fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             val err = st.error?.takeIf { info == null }
-            Text(info ?: err ?: song?.sub?.ifBlank { null } ?: Conf.server?.label ?: "", Modifier.padding(horizontal = 26.dp * k).then(if (info != null) Modifier else Modifier.basicMarquee(Int.MAX_VALUE)),
+            Text(info ?: err ?: (if (st.state == "load") "carico…" else null) ?: song?.sub?.ifBlank { null } ?: Conf.server?.label ?: "", Modifier.padding(horizontal = 26.dp * k).then(if (info != null) Modifier else Modifier.basicMarquee(Int.MAX_VALUE)),
                 fontSize = 12.sp, color = if (Player.failed && info != null || err != null) RED else GREY, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
         val a = if (info == null) 1f else 0.45f
         Row(Modifier.align(Alignment.Center).offset(y = 2.dp * k), horizontalArrangement = Arrangement.spacedBy(10.dp * k), verticalAlignment = Alignment.CenterVertically) {
             Round(R.drawable.ic_prev, "Brano precedente", 48.dp * k, alpha = 0.85f * a) { Player.prev() }
-            Round(if (!st.playing) R.drawable.ic_play else R.drawable.ic_pause, if (st.playing) "Pausa" else "Riproduci", 64.dp * k, TEAL, INK, a, "Ferma", { Player.stopPlay() }) { Player.toggle() }
+            Round(if (!st.going) R.drawable.ic_play else R.drawable.ic_pause, if (st.going) "Pausa" else "Riproduci", 64.dp * k, TEAL, INK, a, "Ferma", { Player.stopPlay() }) { Player.toggle() }
             Round(R.drawable.ic_next, "Brano successivo", 48.dp * k, alpha = 0.85f * a) { Player.next() }
         }
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp * k), horizontalAlignment = Alignment.CenterHorizontally) {

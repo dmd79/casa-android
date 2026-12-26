@@ -9,7 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Un player MPD in rete. */
-data class Server(val id: String, val name: String = "", val host: String = "", val port: Int = 6600, val pass: String = "") {
+data class Server(val id: String, val name: String = "", val host: String = "", val port: Int = 6600, val pass: String = "",
+                  val deezer: Boolean = true, val dzPort: Int = 6611) {
     val label get() = name.ifBlank { host.ifBlank { "Nuovo player" } }
 }
 
@@ -44,10 +45,11 @@ object Conf {
 
     fun parse(s: String?): List<Server> = try {
         val a = JSONArray(s ?: "[]")
-        (0 until a.length()).map { i -> a.getJSONObject(i).let { Server(it.getString("id"), it.optString("name"), it.optString("host"), it.optInt("port", 6600), it.optString("pass")) } }
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Server(it.getString("id"), it.optString("name"), it.optString("host"), it.optInt("port", 6600), it.optString("pass"),
+                it.optBoolean("deezer", true), it.optInt("dzPort", 6611)) } }
     } catch (e: Exception) { emptyList() }
 
-    fun json(l: List<Server>) = JSONArray(l.map { JSONObject().put("id", it.id).put("name", it.name).put("host", it.host).put("port", it.port).put("pass", it.pass) }).toString()
+    fun json(l: List<Server>) = JSONArray(l.map { JSONObject().put("id", it.id).put("name", it.name).put("host", it.host).put("port", it.port).put("pass", it.pass).put("deezer", it.deezer).put("dzPort", it.dzPort) }).toString()
 
     private fun store(l: List<Server>) { servers = l; p.edit().putString("servers", json(l)).apply() }
     fun save(s: Server) { store(if (servers.any { it.id == s.id }) servers.map { if (it.id == s.id) s else it } else servers + s); use(s.id) }

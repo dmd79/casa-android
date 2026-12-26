@@ -33,6 +33,9 @@ class MainActivity : ComponentActivity() {
                         composable("radio") { RadioScreen(nav) }
                         composable("how") { HowScreen(nav) }
                         composable("folder/{d}") { FolderScreen(it.arguments?.getString("d") ?: "/", nav) }
+                        composable("dz") { DeezerScreen(nav) }
+                        composable("dz/{t}/{i}") { DzListScreen((it.arguments?.getString("t") ?: "") + "/" + (it.arguments?.getString("i") ?: "0"), nav) }
+                        composable("dzsong") { DzSongScreen(nav) }
                         composable("outputs") { OutputsScreen() }
                         composable("settings") { SettingsScreen(nav) }
                         composable("servers") { ServersScreen(nav) }

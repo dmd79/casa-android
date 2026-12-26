@@ -73,11 +73,11 @@ fun QueueScreen() {
     LaunchedEffect(Player.queueVer) {
         val first = list == null
         val cur = Player.status
-        if (first && cur.len > FAST) {
+        if (first && cur.len > FAST && !Deezer.active) {
             val from = (cur.pos - 20).coerceAtLeast(0)
             Player.io { Parse.songs(it.cmd("playlistinfo", "$from:${minOf(from + 50, cur.len)}")) }?.let { list = it; center(cur.songId, it) }
         }
-        val all = Player.big { Parse.songs(it.cmd("playlistinfo")) }
+        val all = Player.queue()
         if (all == null) { fail = list == null; return@LaunchedEffect }
         // si resta sul brano che era al centro (la prima volta: quello in corso)
         val keep = if (first) Player.status.songId else list?.getOrNull(state.centerItemIndex - 1)?.id
@@ -103,7 +103,7 @@ fun QueueScreen() {
 
 /** Brano in un elenco; quello in corso e' in verde pieno. */
 @Composable
-private fun SongItem(s: Song, now: Boolean, onClick: () -> Unit) =
+internal fun SongItem(s: Song, now: Boolean, onClick: () -> Unit) =
     // copertina dell'album a sinistra (se attiva in Impostazioni); altoparlante sopra quello in corso
     Item(s.title, s.sub, if (now) R.drawable.ic_volume else null, if (s.secs > 0) mmss(s.secs.toDouble()) else null, now = now,
         lead = if (Conf.cover) ({ Thumb(s, now) }) else null, onClick = onClick)
@@ -111,10 +111,11 @@ private fun SongItem(s: Song, now: Boolean, onClick: () -> Unit) =
 @Composable
 fun MenuScreen(nav: NavController) = Page("Menu") {
     if (Upd.avail.value) item { Item("Versione nuova", "si installa da Impostazioni", on = true) { nav.navigate("settings") } }
+    if (Deezer.shown) item { Item("Deezer", icon = R.drawable.ic_deezer) { nav.navigate("dz") } }
     item { Item("Playlist", icon = R.drawable.ic_queue) { nav.navigate("playlists") } }
     item { Item("Radio", icon = R.drawable.ic_radio) { nav.navigate("radio") } }
     item { Item("Cartelle", icon = R.drawable.ic_folder) { nav.navigate("folder/" + android.net.Uri.encode("/")) } }
-    item { Item("Volume", icon = R.drawable.ic_volume, value = Player.status.volume?.toString() ?: "fisso") { nav.navigate("volume") } }
+    if (!Deezer.active) item { Item("Volume", icon = R.drawable.ic_volume, value = Player.status.volume?.toString() ?: "fisso") { nav.navigate("volume") } }
     item { Item("Casuale", icon = R.drawable.ic_shuffle, value = si(Player.status.random)) { Player.random() } }
     item { Item("Ripeti", icon = R.drawable.ic_repeat, value = Player.status.let { if (!it.repeat) "no" else if (it.single) "brano" else "coda" }) { Player.repeat() } }
     item { Item("Uscite audio", icon = R.drawable.ic_volume) { nav.navigate("outputs") } }
@@ -338,6 +339,12 @@ fun ServerScreen(nav: NavController) {
             item { Item("Usa questo", icon = R.drawable.ic_check, on = true) { Conf.use(d.id); Player.restart(); nav.popBackStack("player", false) } }
         item { Item("Indirizzo", d.host.ifBlank { "da inserire" }) { nav.navigate("pad/host") } }
         item { Item("Porta", value = "${d.port}") { nav.navigate("pad/port") } }
+        item {
+            // la risposta si conosce solo per il player in uso
+            val use = d.id == Conf.server?.id && d.deezer && d == Conf.server && Player.info == null
+            Item("Deezer", if (!d.deezer) "non si usa" else if (!use) "servizio sul player" else if (Deezer.offline) "spento sul player" else if (Deezer.shown) "risponde" else "non risponde", value = si(d.deezer), on = d.deezer) { Draft.set(d.copy(deezer = !d.deezer)) }
+        }
+        if (d.deezer) item { Item("Porta Deezer", value = "${d.dzPort}") { nav.navigate("pad/dz") } }
         item { Item("Nome", d.name.ifBlank { "facoltativo" }) { name() } }
         item { Item("Password", if (d.pass.isBlank()) "nessuna" else "impostata: tocca per toglierla") { if (d.pass.isBlank()) pass() else Draft.set(d.copy(pass = "")) } }
         item {
@@ -388,11 +395,11 @@ fun ScanScreen(nav: NavController) {
 fun PadScreen(kind: String, nav: NavController) {
     val ctx = LocalContext.current
     val host = kind == "host"
-    var t by rememberSaveable { mutableStateOf(if (host) Draft.s.host.ifBlank { Net.prefix(ctx) } else "${Draft.s.port}") }
+    var t by rememberSaveable { mutableStateOf(if (host) Draft.s.host.ifBlank { Net.prefix(ctx) } else if (kind == "dz") "${Draft.s.dzPort}" else "${Draft.s.port}") }
     val text = rememberTextInput("Indirizzo") { if (it.isNotBlank()) { Draft.set(Draft.s.copy(host = it.replace(" ", ""))); nav.popBackStack() } }
     fun ok() {
         if (host) { if (t.isBlank() || t.endsWith(".")) { Player.say("indirizzo incompleto"); return }; Draft.set(Draft.s.copy(host = t)) }
-        else { val p = t.toIntOrNull(); if (p == null || p !in 1..65535) { Player.say("porta da 1 a 65535"); return }; Draft.set(Draft.s.copy(port = p)) }
+        else { val p = t.toIntOrNull(); if (p == null || p !in 1..65535) { Player.say("porta da 1 a 65535"); return }; Draft.set(if (kind == "dz") Draft.s.copy(dzPort = p) else Draft.s.copy(port = p)) }
         nav.popBackStack()
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {

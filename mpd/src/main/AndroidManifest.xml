@@ -14,10 +14,12 @@
     <!-- aggiornamento dell'app da GitHub (Updater.kt) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- usesCleartextTraffic: Deezer sul player (deezer-ponte) e' HTTP in chiaro sulla rete di casa, a un indirizzo scelto da chi usa l'app -->
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault">
 
         <uses-library android:name="com.google.android.wearable" android:required="false" />
