@@ -29,3 +29,8 @@ kotlinc -cp /tmp/j.jar:/tmp/c.jar mpd/src/main/java/me/synology/davidevinavil/mp
 mkdir -p shots; java -cp /tmp/d.jar:/tmp/j.jar:/tmp/c.jar DKt | tee shots/client.txt; pkill -f /tmp/p2.py
 nohup python3 e2e/ponte.py 10.0.2.2 >/tmp/ponte.log 2>&1 &
 sleep 1; curl -s http://127.0.0.1:6611/api/status
+# passaggio dal telefono: prova del Mux, poi il lato telefono per l'orologio simulato
+kotlinc mpdphone/src/main/java/me/synology/davidevinavil/mpd/Mux.kt e2e/M.kt -include-runtime -d /tmp/m.jar 2>&1 | grep -i error
+java -cp /tmp/m.jar MKt prova | tee shots/mux.txt
+nohup java -cp /tmp/m.jar MKt >/tmp/peer.log 2>&1 &
+sleep 1

@@ -117,11 +117,10 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         if (!Conf.cover || !Conf.coverAll) return@withContext Result.success()
         val s = Conf.server ?: return@withContext Result.success()
         val pr = ctx.getSharedPreferences("mpd", Context.MODE_PRIVATE)
-        // prima una domanda piccola sulla rete che c'e' gia' (anche il telefono):
+        // prima una domanda piccola passando dal telefono:
         // libreria uguale e copertine tutte salvate = il Wi-Fi non serve
         if (pr.getInt("cv_tot", 0) > 0 && pr.getInt("cv_done", 0) >= pr.getInt("cv_tot", 0)) {
-            val n = ctx.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork
-            val db = n?.let { try { Net.mpd(Way(it, "rete"), s, 5000, 8000).let { m -> try { m.cmd("stats").toMap()["db_update"] } finally { m.close() } } } catch (e: Exception) { null } }
+            val db = try { val w = Net.phone(ctx); try { Net.mpd(w, s, 8000, 8000).let { m -> try { m.cmd("stats").toMap()["db_update"] } finally { m.close() } } } finally { w.release() } } catch (e: Exception) { null }
             if (db != null && db == pr.getString("cv_db", null)) { Diag.log(ctx, "copertine: niente di nuovo, Wi-Fi non acceso"); return@withContext Result.success() }
         }
         // da scaricare: solo il Wi-Fi dell'orologio (dal telefono via Bluetooth sarebbe lentissimo)

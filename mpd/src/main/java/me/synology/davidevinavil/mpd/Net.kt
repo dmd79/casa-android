@@ -27,7 +27,23 @@ import kotlin.coroutines.resume
 class NoNet(message: String) : IOException(message)
 
 /** Una rete da usare; se e' stata chiesta al sistema va restituita con release(). */
-class Way(val net: Network, val label: String, private val free: () -> Unit = {}) {
+class Way(private val net: Network?, val label: String, private val tunnel: Tunnel? = null, private val free: () -> Unit = {}) {
+    /** Collegamento per MPD, ancora da aprire, e il suo indirizzo. */
+    fun socket(host: String, port: Int): Pair<java.net.Socket, InetSocketAddress> =
+        if (tunnel != null) java.net.Socket() to InetSocketAddress("127.0.0.1", tunnel.port(host, port))
+        else net!!.socketFactory.createSocket() to InetSocketAddress(numeric(host) { net.getAllByName(it) }, port)
+
+    /** deezer-ponte sul player (chiamata bloccante). */
+    fun ponte(host: String, port: Int): DzApi =
+        if (tunnel != null) DzApi("127.0.0.1", tunnel.port(host, port)) { it.openConnection() as java.net.HttpURLConnection }
+        else DzApi(try { numeric(host) { net!!.getAllByName(it) }.hostAddress ?: host } catch (e: IOException) { host }, port) { web(it) }
+
+    /** Internet (copertine, testi): dal telefono va bene la rete di Wear OS. */
+    fun web(u: java.net.URL) = (net?.openConnection(u) ?: u.openConnection()) as java.net.HttpURLConnection
+
+    /** Perche' il telefono non arriva al player, se lo ha detto. */
+    val why get() = tunnel?.error
+
     private val done = AtomicBoolean(false)
     fun release() { if (done.compareAndSet(false, true)) free() }
 }
@@ -40,8 +56,8 @@ class Link(val server: Server, val way: Way, val m: Mpd, val idle: Mpd, val ms: 
 
 /**
  * Quale strada usare per arrivare al player:
- *  - Automatica: il telefono via Bluetooth, o la rete che c'e' gia'. Non accende
- *    mai il Wi-Fi;
+ *  - Automatica: il telefono via Bluetooth (Tunnel.kt); se non riesce, il Wi-Fi
+ *    solo se e' gia' acceso;
  *  - Solo telefono: Bluetooth e basta;
  *  - Solo Wi-Fi: lo accende, per usare l'orologio senza telefono.
  * Il Wi-Fi si accende solo per quest'ultima scelta, per "Cerca in rete" e per le
@@ -96,10 +112,12 @@ object Net {
     }
 
     suspend fun wifi(ctx: Context, why: String) = request(ctx, NetworkCapabilities.TRANSPORT_WIFI, 15000, "Wi-Fi", "Wi-Fi dell'orologio non disponibile", why)
-    private suspend fun phone(ctx: Context) = request(ctx, NetworkCapabilities.TRANSPORT_BLUETOOTH, 8000, "telefono", "telefono non collegato", "player")
 
     fun mpd(w: Way, s: Server, connectMs: Int, readMs: Int): Mpd =
-        Mpd.open(w.net.socketFactory.createSocket(), InetSocketAddress(w.net.getByName(s.host), s.port), s.pass, connectMs, readMs)
+        w.socket(s.host, s.port).let { (sock, addr) -> Mpd.open(sock, addr, s.pass, connectMs, readMs) }
+
+    /** Il player passando dal telefono, via Bluetooth. */
+    suspend fun phone(ctx: Context): Way { val t = Tunnel.open(ctx); return Way(null, "telefono", t) { t.close() } }
 
     private suspend fun over(w: Way, s: Server, ms: Int): Link {
         var m: Mpd? = null; var idle: Mpd? = null
@@ -111,25 +129,26 @@ object Net {
                 val b = mpd(w, s, ms, 0); idle = b
                 Link(s, w, a, b, dt)
             }
-        } catch (e: Throwable) { m?.close(); idle?.close(); w.release(); throw e }   // anche se annullato a meta'
+        } catch (e: Throwable) {   // anche se annullato a meta'
+            m?.close(); idle?.close(); w.release()
+            val y = w.why
+            throw if (y != null && e is IOException) NoNet(y) else e
+        }
     }
 
     suspend fun link(ctx: Context, mode: Mode, s: Server, step: (String) -> Unit = {}): Link = when (mode) {
         Mode.WIFI -> { step("Wi-Fi…"); over(wifi(ctx, "player"), s, 5000) }
-        Mode.PHONE -> { step("telefono…"); over(phone(ctx), s, 6000) }
+        Mode.PHONE -> { step("telefono…"); over(phone(ctx), s, 8000) }
         Mode.AUTO -> {
-            // telefono via Bluetooth; il Wi-Fi qui non si accende mai: chiesto anche una volta sola
-            // resterebbe acceso finche' dura il collegamento, notifica fissa compresa
-            val all = cm(ctx)
-            fun has(n: Network?, t: Int) = n != null && all.getNetworkCapabilities(n)?.hasTransport(t) == true
-            @Suppress("DEPRECATION") val bt = all.allNetworks.firstOrNull { has(it, NetworkCapabilities.TRANSPORT_BLUETOOTH) }
-            val now = all.activeNetwork
-            step("collegamento…")
-            if (bt != null) try { over(Way(bt, "telefono"), s, 6000) }
-                // la rete gia' accesa dal sistema (in carica) si puo' usare, senza chiederla
-                catch (e: IOException) { if (now == null || now == bt) throw e; over(Way(now, label(ctx, now)), s, 5000) }
-            else if (now != null) over(Way(now, label(ctx, now)), s, 5000)
-            else over(phone(ctx), s, 6000)
+            // il Wi-Fi qui non si accende mai: chiesto anche una volta sola resterebbe
+            // acceso finche' dura il collegamento, notifica fissa compresa
+            step("telefono…")
+            try { over(phone(ctx), s, 8000) } catch (e: IOException) {
+                Diag.log(ctx, "telefono: ${why(e, s)}")
+                val n = cm(ctx).activeNetwork
+                if (n == null || label(ctx, n) != "Wi-Fi") throw e
+                step("Wi-Fi già acceso…"); over(Way(n, "Wi-Fi già acceso"), s, 5000)
+            }
         }
     }
 

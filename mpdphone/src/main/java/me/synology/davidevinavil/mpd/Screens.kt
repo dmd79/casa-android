@@ -461,7 +461,10 @@ fun SettingsScreen(nav: Nav) {
                 Switch(Conf.cover, { Conf.cover(it); if (!it) Art.reset() }, modifier = Modifier.padding(end = 14.dp))
             }
             SetRow("Svuota cache copertine") { Art.clear(ctx); size = Art.size() }
-            SetRow("Registro orologio", sub = "quando l'app dell'orologio usa il Wi-Fi") { nav.go("watchlog") }
+            var free by remember { mutableStateOf(Tunnel.free(ctx)) }
+            LaunchedEffect(Unit) { while (true) { delay(1500); free = Tunnel.free(ctx) } }
+            SetRow("Orologio senza Wi-Fi", sub = if (free) "attivo: l'orologio passa da questo telefono" else "tocca per permetterlo anche a schermo spento") { if (!free) act?.let { askFree(it) } }
+            SetRow("Registro orologio", sub = "come si collega l'orologio") { nav.go("watchlog") }
             SetRow("Aggiornamento app", sub = Upd.msg.value ?: "tocca per controllare") { act?.let { Upd.start(it) } }
             SetRow("Versione", BuildConfig.VERSION_NAME) { }
         }
@@ -608,7 +611,15 @@ fun WatchLogScreen(nav: Nav) {
         BarIcon(Icons.Filled.Delete, "Cancella") { ask(true) }
     } }, nav, mini = false) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            val here = remember(txt) { Tunnel.lines(ctx) }
+            if (here.isNotEmpty()) Text("SUL TELEFONO\n" + here.take(20).joinToString("\n") + "\n\nSULL'OROLOGIO", color = pal.text, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             Text(txt, color = pal.text, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         }
     }
+}
+
+/** Domanda di Android: lavorare anche a schermo spento, per far passare l'orologio. */
+@android.annotation.SuppressLint("BatteryLife")
+fun askFree(a: Activity) {
+    try { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + a.packageName))) } catch (e: Exception) { }
 }

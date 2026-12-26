@@ -39,7 +39,12 @@ class MainActivity : ComponentActivity() {
         if (Player.status.going) Notify.start(this)
         Player.shown(false)
     }
-    override fun onResume() { super.onResume(); Upd.resume(this) }
+    override fun onResume() {
+        super.onResume(); Upd.resume(this)
+        // l'orologio e' gia' passato di qui: una volta sola si chiede di poter lavorare a schermo spento
+        val p = getSharedPreferences("tunnel", MODE_PRIVATE)
+        if (!p.getBoolean("asked", false) && Tunnel.lines(this).isNotEmpty() && !Tunnel.free(this)) { p.edit().putBoolean("asked", true).apply(); askFree(this) }
+    }
 }
 
 @Composable

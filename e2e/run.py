@@ -45,7 +45,7 @@ for _ in range(40):
     time.sleep(3)
 tap('Aggiungi a mano'); time.sleep(1); tap('Indirizzo')
 for c in '⌫'*8+'10.0.2.2': tap(c,1)
-tap('OK'); mpc('play 1'); mpc('volume 42'); tap('Prova e salva',8); time.sleep(6); shot('mpd'); say(texts()); ck('MPD come prima','Pausa' in texts() and 'Deezer' not in texts())
+tap('OK'); mpc('play 1'); mpc('volume 42'); tap('Prova e salva',8); time.sleep(6); shot('mpd'); say(texts()); ck('MPD come prima','Pausa' in texts() and 'Deezer' not in texts()); ck('passa dal telefono',open('/tmp/peer.log').read().count('canale')>0); say(open('/tmp/peer.log').read()[-200:])
 tap('Menu',1); shot('menu'); say(texts()); ck('voce Deezer','Deezer' in texts()); tap('Deezer'); time.sleep(3); shot('sezione'); say(texts()); ck('playlist',any('Lista Deezer' in t for t in texts()))
 tap('Lista Deezer 2',6); time.sleep(2); shot('lista'); say(texts()); tap('Riproduci',3); time.sleep(4); shot('player-dz'); t=texts(); say(t)
 ck('player mostra Deezer','Deezer' in t and 'Canzone Deezer 2' in t and 'Pausa' in t); ck('MPD fermo','[playing]' not in mpc()); ck('play giusto',blog()[-1]==['/play',{'type':'playlist','id':2,'shuffle':False}])

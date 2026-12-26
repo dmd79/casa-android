@@ -8,8 +8,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: android-wear, profile: wearos_large_round, py: run14, out: mpd-shots1, mod: mpd }
-          - { target: google_apis, profile: pixel_6, py: run13, out: mpd-shots2, mod: mpdphone }
+          - { target: android-wear, profile: wearos_large_round, py: run, out: mpd-shots1, mod: mpd }
+          - { target: google_apis, profile: pixel_6, py: run2, out: mpd-shots2, mod: mpdphone }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +17,9 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      - run: gradle :${{ matrix.mod }}:assembleRelease --no-daemon
+      - run: gradle :mpd:assembleRelease :mpdphone:assembleRelease --no-daemon   # il codice vero deve compilarsi
+      - if: matrix.mod == 'mpd'
+        run: cp e2e/PhoneChannel.kt mpd/src/main/java/me/synology/davidevinavil/mpd/PhoneChannel.kt; gradle :mpd:assembleRelease --no-daemon
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -34,7 +36,7 @@ jobs:
           script: timeout 1500 python3 e2e/${{ matrix.py }}.py; pkill mpd; true
       - if: always()
         run: |
-          mkdir -p shots; cp ${{ matrix.mod }}/build/outputs/apk/release/*.apk shots/ || true
+          mkdir -p shots; cp /tmp/peer.log shots/ || true; cp ${{ matrix.mod }}/build/outputs/apk/release/*.apk shots/ || true
           cd shots && git init -q -b s && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm schermate
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:${{ matrix.out }}
