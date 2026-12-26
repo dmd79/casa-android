@@ -179,8 +179,7 @@ object Player {
     private suspend fun session(l: Link, ready: () -> Unit) {
         read(l)
         // Deezer sul player: stessa strada di MPD (telefono o Wi-Fi)
-        val ip = withContext(Dispatchers.IO) { try { numeric(l.server.host) { l.way.net.getAllByName(it) }.hostAddress } catch (e: IOException) { null } } ?: l.server.host
-        val dz = if (l.server.deezer) DzApi(ip, l.server.dzPort) { l.way.net.openConnection(it) as java.net.HttpURLConnection } else null
+        val dz = if (l.server.deezer) withContext(Dispatchers.IO) { l.way.ponte(l.server.host, l.server.dzPort) } else null
         if (dz != null) Deezer.first(dz) else Deezer.hide()
         via = "${l.way.label}, ${l.ms} ms"
         Diag.log(app, "player collegato via ${l.way.label}" + if (visible) " (app aperta)" else " (app chiusa)")
@@ -256,10 +255,10 @@ object Player {
     /** Azioni di Deezer che devono finire anche se si cambia pagina. */
     fun deezer(done: String? = null, f: suspend () -> Boolean) { scope.launch { if (f() && done != null) say(done, true) } }
     /** Copertina da internet, dalla stessa strada del player (chiamata bloccante). */
-    fun dzCover(key: String): ByteArray? { val l = link.value ?: return null; return Deezer.download(key) { l.way.net.openConnection(it) as java.net.HttpURLConnection } }
+    fun dzCover(key: String): ByteArray? { val l = link.value ?: return null; return Deezer.download(key) { l.way.web(it) } }
 
     /** Collegamento a internet (testi), dalla stessa strada del player. */
-    fun web(u: java.net.URL) = (link.value?.way?.net?.openConnection(u) ?: u.openConnection()) as java.net.HttpURLConnection
+    fun web(u: java.net.URL) = link.value?.way?.web(u) ?: u.openConnection() as java.net.HttpURLConnection
 
     /** La coda di chi sta suonando. */
     suspend fun queue(): List<Song>? = if (Deezer.active) Deezer.queue() else big { Parse.songs(it.cmd("playlistinfo")) }

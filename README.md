@@ -91,9 +91,10 @@ Comanda un player MPD (per esempio moOde) direttamente dall'orologio: niente
 telefono, relay o Home Assistant. È un'app a sé (`MpdWear.apk`), si installa
 accanto a Casa.
 
-- **Collegamento**: in automatico passa dal telefono via Bluetooth e non
-  accende mai il Wi-Fi, che serve solo per le copertine con l'orologio in
-  carica. Senza telefono: Impostazioni → Connessione → Solo Wi-Fi orologio.
+- **Collegamento**: in automatico passa dall'app MPD del telefono via
+  Bluetooth e non accende mai il Wi-Fi, che serve solo per le copertine con
+  l'orologio in carica. Sul telefono va permesso in Impostazioni → Orologio
+  senza Wi-Fi. Senza telefono: Impostazioni → Connessione → Solo Wi-Fi orologio.
 - **Player**: tieni premuto play/pausa per fermare; tocca il tempo per andare
   avanti e indietro con la corona.
 - **Impostazioni**: tutte dall'orologio (player, corona, passi, volume
