@@ -72,7 +72,7 @@ class Live : Service() {
             // lettore musicale Wear OS puo' non mostrarle nell'elenco delle notifiche
             ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CH, "In funzione", NotificationManager.IMPORTANCE_DEFAULT).apply { setShowBadge(false); setSound(null, null); enableVibration(false) })
-            val playing = Player.status.playing
+            val playing = Player.status.going
             val title = Player.song?.title ?: "MPD"
             val open = PendingIntent.getActivity(ctx, 10, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val b = NotificationCompat.Builder(ctx, CH)

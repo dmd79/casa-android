@@ -52,9 +52,22 @@ object Art {
         if (map.containsKey(k) || k in none) return
         mem.get(k + large)?.let { map[k] = it; return }
         val id = k + large
+        if (Deezer.mine(k)) { web(k, large); return }
         if (!asked.add(id)) { todo.removeIf { it.first == k && it.third == large }; todo.addFirst(Triple(k, src, large)); return }
         todo.addFirst(Triple(k, src, large))
         if (running.compareAndSet(false, true)) scope.launch { work() }
+    }
+
+    private val gate = kotlinx.coroutines.sync.Semaphore(4)
+
+    /** Copertina di Deezer: da internet, qualcuna insieme; se non riesce si riprova la prossima volta che compare. */
+    private fun web(k: String, large: Boolean) {
+        if (!asked.add(k + large)) return
+        scope.launch {
+            gate.acquire()
+            val b = try { fromDisk(k, large) ?: Deezer.download(k) { it.openConnection() as java.net.HttpURLConnection }?.let { save(k, it, large) } } catch (e: Exception) { null } finally { gate.release() }
+            synchronized(this@Art) { asked.remove(k + large); if (b != null) { mem.put(k + large, b); (if (large) big else small)[k] = b } }
+        }
     }
 
     fun reset() { synchronized(this) { todo.clear(); asked.clear(); none.clear() }; mem.evictAll(); small.clear(); big.clear() }

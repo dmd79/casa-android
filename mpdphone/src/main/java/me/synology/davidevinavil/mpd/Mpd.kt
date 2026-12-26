@@ -146,6 +146,8 @@ data class Status(
     val pos: Int = -1, val songId: String? = null, val len: Int = 0, val error: String? = null,
 ) {
     val playing get() = state == "play"
+    /** suona, o sta per farlo (Deezer sta caricando il brano) */
+    val going get() = playing || state == "load"
 }
 
 data class Song(val file: String, val title: String, val sub: String, val id: String? = null, val pos: Int = -1, val secs: Int = 0) {

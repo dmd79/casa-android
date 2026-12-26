@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -160,6 +161,7 @@ fun HomeScreen(nav: Nav) = Page({ PlayerTitle(nav, false) }, nav) {
         }
         CardBox(onClick = { nav.go("now") }) {
             Column {
+                DeezerTag()
                 val song = Player.song
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -177,6 +179,7 @@ fun HomeScreen(nav: Nav) = Page({ PlayerTitle(nav, false) }, nav) {
         @Composable fun big(t: String, i: androidx.compose.ui.graphics.vector.ImageVector, go: String) =
             CardBox(onClick = { nav.go(go) }) { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Icon(i, null, tint = pal.accent, modifier = Modifier.size(30.dp)); Text(t, color = pal.text, fontSize = 15.sp) } }
         big("Coda", Icons.AutoMirrored.Filled.QueueMusic, "queue")
+        if (Deezer.shown) big("Deezer", Icons.Filled.GraphicEq, "dz")
         big("Cartelle", Icons.Filled.Folder, "files:")
         big("Cerca", Icons.Filled.Search, "search")
         big("Impostazioni", Icons.Filled.Settings, "settings")
@@ -211,7 +214,11 @@ fun NowScreen(nav: Nav) {
                 }
             }
             Column(Modifier.fillMaxWidth().background(Color(0x55000000)).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
-                if (st.pos >= 0) Text("Brano ${st.pos + 1} di ${st.len}", color = Color(0xFFB9B2B4), fontSize = 14.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DeezerTag()
+                    if (st.state == "load") Text("carico…", color = Color(0xFFB9B2B4), fontSize = 14.sp)
+                    else if (st.pos >= 0) Text("Brano ${st.pos + 1} di ${st.len}", color = Color(0xFFB9B2B4), fontSize = 14.sp)
+                }
                 Text(song?.sub ?: "", color = Color(0xFFCFC8CA), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -225,12 +232,13 @@ fun NowScreen(nav: Nav) {
                         .combinedClickable(onClick = { Player.toggle() },
                             onLongClick = if (Conf.stopHold) ({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); held = true; Player.stopPlay() }) else null),
                         contentAlignment = Alignment.Center) {
-                        Icon(if (held) Icons.Filled.Stop else if (st.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = fg, modifier = Modifier.size(44.dp))
+                        Icon(if (held) Icons.Filled.Stop else if (st.going) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = fg, modifier = Modifier.size(44.dp))
                     }
                     IconButton(onClick = { Player.seekBy(Conf.seek) }) { Icon(Icons.Filled.FastForward, "Avanti di ${Conf.seek} secondi", tint = fg) }
                     IconButton(onClick = { Player.next() }) { Icon(Icons.Filled.SkipNext, "Successivo", tint = fg, modifier = Modifier.size(40.dp)) }
                 }
-                Player.audio?.let { a ->
+                if (Deezer.active) Deezer.audio?.let { Text(it, color = Color(0xFFBDB6B8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+                else Player.audio?.let { a ->
                     val p = a.split(':')
                     val khz = p.getOrNull(0)?.toDoubleOrNull()?.let { "%.1f kHz".format(java.util.Locale.ITALY, it / 1000) }
                     val bit = p.getOrNull(1)?.let { if (it == "f") "float" else "$it bit" }
@@ -261,14 +269,14 @@ fun QueueScreen(nav: Nav) {
     var save by remember { mutableStateOf(false) }
     val state = rememberLazyListState()
     LaunchedEffect(Player.queueVer) {
-        val l = Player.big { Parse.songs(it.cmd("playlistinfo")) }
+        val l = Player.queue()
         val first = list == null
         list = l ?: list
         if (first && l != null) { val i = l.indexOfFirst { it.id == Player.status.songId }; if (i > 2) state.scrollToItem(i - 2) }
     }
     Page({
         Box {
-            Bar("Coda", onBack = { nav.back() }) { BarIcon(Icons.Filled.MoreVert, "Altro") { menu = true } }
+            Bar("Coda", onBack = { nav.back() }) { DeezerTag(); if (!Deezer.active) BarIcon(Icons.Filled.MoreVert, "Altro") { menu = true } else Spacer(Modifier.width(14.dp)) }
             Menu(menu, { menu = false }, listOf("Salva come playlist" to { save = true }, "Svuota la coda" to { Player.clear() }))
         }
     }, nav) {
@@ -293,12 +301,12 @@ fun QueueScreen(nav: Nav) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Thumb(s, 64.dp, 0.dp)
                                     if (now) Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                                        Icon(if (Player.status.playing) Icons.Filled.PlayArrow else Icons.Filled.Pause, null, tint = Color.White)
+                                        Icon(if (Player.status.going) Icons.Filled.PlayArrow else Icons.Filled.Pause, null, tint = Color.White)
                                     }
                                 }
                             }
                             if (hold) s.id?.let { id ->
-                                ActionSheet(s.title, s.sub, { Thumb(s, 52.dp, 8.dp) }, listOf(
+                                ActionSheet(s.title, s.sub, { Thumb(s, 52.dp, 8.dp) }, if (id.startsWith("d")) listOf(Act(Icons.Filled.PlayArrow, "Suona adesso", main = true) { Player.play(id) }) else listOf(
                                     Act(Icons.Filled.PlayArrow, "Suona adesso", main = true) { Player.play(id) },
                                     Act(Icons.Filled.SkipNext, "Suona dopo quello in corso", "si sposta subito dopo") { Player.playNext(id) },
                                     Act(Icons.Filled.Delete, "Togli dalla coda", red = true) { Player.remove(id) },
@@ -487,15 +495,35 @@ fun ServerScreen(id: String, nav: Nav, host0: String = "") {
     var host by remember { mutableStateOf(old?.host ?: host0) }
     var port by remember { mutableStateOf((old?.port ?: 6600).toString()) }
     var pass by remember { mutableStateOf(old?.pass ?: "") }
+    var dz by remember { mutableStateOf(old?.deezer ?: true) }
+    var dzPort by remember { mutableStateOf((old?.dzPort ?: 6611).toString()) }
+    // prova del ponte Deezer mentre si scrive: null = non ancora provato
+    var probe by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    LaunchedEffect(host, dz, dzPort) {
+        probe = null
+        val n = dzPort.toIntOrNull()
+        if (!dz || host.isBlank() || n == null) return@LaunchedEffect
+        delay(600)
+        probe = try { val s = DzApi(host, n) { it.openConnection() as java.net.HttpURLConnection }.status(null, 0); true to if (s.state == "offline") "risponde, ma Deezer è spento sul player" else "risponde" }
+            catch (e: DzError) { false to (e.message ?: "errore") } catch (e: java.io.IOException) { false to "non risponde: la sezione Deezer non compare" }
+    }
     Page({ Bar(if (old == null) "Nuovo player" else old.label, onBack = { nav.back() }) }, nav, mini = false) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Nome (es. Salotto)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(host, { host = it.trim() }, label = { Text("Indirizzo") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Porta") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             OutlinedTextField(pass, { pass = it }, label = { Text("Password (se c'è)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation())
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { dz = !dz }) {
+                Column(Modifier.weight(1f)) { Text("Deezer", color = pal.text, fontSize = 16.sp); Text("servizio deezer-ponte sul player", color = pal.sub, fontSize = 13.sp) }
+                Switch(dz, { dz = it })
+            }
+            if (dz) {
+                OutlinedTextField(dzPort, { dzPort = it.filter(Char::isDigit).take(5) }, label = { Text("Porta Deezer") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                probe?.let { (ok, t) -> Text((if (ok) "✓ " else "") + t, color = if (ok) Color(0xFF1D9E75) else pal.sub, fontSize = 13.sp) }
+            }
             Button(onClick = {
                 if (host.isBlank()) return@Button
-                Conf.save(Server(old?.id ?: ("s" + System.currentTimeMillis().toString(36)), name.trim(), host, port.toIntOrNull() ?: 6600, pass))
+                Conf.save(Server(old?.id ?: ("s" + System.currentTimeMillis().toString(36)), name.trim(), host, port.toIntOrNull() ?: 6600, pass, dz, dzPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 6611))
                 Player.restart(); nav.back()
             }, modifier = Modifier.fillMaxWidth()) { Text("Salva e usa") }
             if (old != null) TextButton(onClick = { Conf.delete(old.id); Player.restart(); nav.back() }, modifier = Modifier.fillMaxWidth()) { Text("Elimina", color = Color(0xFFD9534F)) }

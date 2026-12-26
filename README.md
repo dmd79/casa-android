@@ -111,3 +111,15 @@ Casa e da MPD (`AppLauncher.apk`).
 - **Aggiornamento**: come MPD, dall'ultima release pubblica
   (`launcher-versione.txt`). A ogni modifica va aumentato `versionCode` in
   `launcher/build.gradle.kts`.
+
+## Deezer nelle app MPD (telefono e orologio)
+
+Deezer lo suona il player (servizio `deezer-ponte` sul Raspberry con moOde, HTTP
+sulla porta 6611): l'app lo comanda soltanto e non conosce la password.
+
+- `DzApi.kt` (richieste) e `Deezer.kt` (stato, comandi, elenchi) sono uguali nei
+  moduli `mpd` e `mpdphone`: modificarli in tutti e due.
+- `Player.status`, `song`, `at` e `queueVer` valgono per chi sta suonando: Deezer
+  se è attivo, se no MPD. A fermare uno quando parte l'altro ci pensa il ponte.
+- Sì/no e porta sono nelle impostazioni di ogni player. Se il ponte non risponde
+  la sezione non compare e MPD funziona come sempre.
