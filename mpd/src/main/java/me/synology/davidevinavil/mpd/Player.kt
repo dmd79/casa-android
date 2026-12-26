@@ -179,7 +179,8 @@ object Player {
     private suspend fun session(l: Link, ready: () -> Unit) {
         read(l)
         // Deezer sul player: stessa strada di MPD (telefono o Wi-Fi)
-        val dz = if (l.server.deezer) DzApi(l.server.host, l.server.dzPort) { l.way.net.openConnection(it) as java.net.HttpURLConnection } else null
+        val ip = withContext(Dispatchers.IO) { try { numeric(l.server.host) { l.way.net.getAllByName(it) }.hostAddress } catch (e: IOException) { null } } ?: l.server.host
+        val dz = if (l.server.deezer) DzApi(ip, l.server.dzPort) { l.way.net.openConnection(it) as java.net.HttpURLConnection } else null
         if (dz != null) Deezer.first(dz) else Deezer.hide()
         via = "${l.way.label}, ${l.ms} ms"
         Diag.log(app, "player collegato via ${l.way.label}" + if (visible) " (app aperta)" else " (app chiusa)")

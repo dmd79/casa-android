@@ -46,6 +46,11 @@ object Deezer {
     private var queueIds: List<Long>? = null
     private val kick = Channel<Unit>(Channel.CONFLATED)
     private val again = Channel<Unit>(Channel.CONFLATED)
+    /** cresce a ogni richiesta non riuscita: chi apre i collegamenti prova un'altra strada, e tiene quella che va */
+    @Volatile var misses = 0; private set
+    /** ultimi problemi con il ponte, dal piu' recente: si leggono in Impostazioni, nella pagina del player */
+    var log by mutableStateOf<List<String>>(emptyList()); private set
+    private fun note(t: String) { log = (listOf(java.text.SimpleDateFormat("d/M HH:mm:ss", java.util.Locale.ITALY).format(java.util.Date()) + "  " + t) + log).take(12) }
     /** il ponte che ha gia' risposto almeno una volta */
     private var seen: DzApi? = null
 
@@ -69,7 +74,7 @@ object Deezer {
         val a = api ?: return
         if (seen !== a) return
         val ok = withTimeoutOrNull(1500) { try { apply(a.status(null, 0), false); true } catch (e: IOException) { null } catch (e: DzError) { null } }
-        if (ok == null) again.trySend(Unit)
+        if (ok == null) { misses++; again.trySend(Unit) }
     }
 
     /** Prima lettura, prima di mostrare il player: se no il primo tocco andrebbe a MPD. Breve: se il ponte manca non si aspetta. */
@@ -95,13 +100,15 @@ object Deezer {
                     }
                     if (s == null) { v = null; continue }
                     apply(s, true)
+                    if (fails > 0) note("risponde di nuovo")
                     fails = 0
                     if (s.version == null) pause(10_000)
                     else if (s.version == v && SystemClock.elapsedRealtime() - t < 1000) delay(1000)
                     v = s.version
                 } catch (e: CancellationException) { throw e
                 } catch (e: Exception) {
-                    v = null; fails++
+                    v = null; fails++; misses++
+                    note(why(e) + (if (visible()) "" else " (app chiusa)"))
                     if (fails >= 2 || !shown) {
                         if (shown && visible()) Player.say("Deezer non risponde: " + why(e))
                         hide()
@@ -112,9 +119,11 @@ object Deezer {
         } finally { if (api === a) { api = null; hide() } }
     }
 
-    private fun why(e: Exception) = when (e) {
-        is java.net.SocketTimeoutException -> "tempo scaduto"
-        is java.net.ConnectException, is java.net.NoRouteToHostException -> "non raggiungibile"
+    fun why(e: Exception) = when (e) {
+        is DzError -> e.message ?: "errore del ponte"
+        is java.net.UnknownHostException -> "indirizzo del player non trovato"
+        is java.net.SocketTimeoutException -> "nessuna risposta"
+        is java.net.ConnectException, is java.net.NoRouteToHostException -> "non raggiungibile" + (e.message?.let { m -> Regex("E[A-Z]{4,}").find(m)?.let { " (${it.value})" } } ?: "")
         else -> e.message?.take(60) ?: "errore di rete"
     }
 

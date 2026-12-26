@@ -13,7 +13,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -77,8 +79,11 @@ object Player {
         }
     }
 
+    /** indirizzo in numeri a cui MPD ha risposto: il ponte Deezer si cerca li' */
+    @Volatile private var ip: String? = null
+
     private fun open(s: Server, readMs: Int): Mpd =
-        Net.home(app).let { n -> Mpd.open(n?.socketFactory?.createSocket() ?: Socket(), InetSocketAddress(n?.getByName(s.host) ?: java.net.InetAddress.getByName(s.host), s.port), s.pass, 4000, readMs) }
+        Net.home(app).let { n -> Mpd.open(n?.socketFactory?.createSocket() ?: Socket(), InetSocketAddress(Net.find(app, s.host).also { ip = it.hostAddress }, s.port), s.pass, 4000, readMs) }
 
     fun start() {
         bye?.cancel()
@@ -112,29 +117,33 @@ object Player {
         var wait = 1000L
         while (true) {
             val s = Conf.server ?: run { info = "nessun player: aggiungilo in Impostazioni"; failed = true; return }
+            var a: Mpd? = null; var b: Mpd? = null
             try {
                 info = "collegamento a ${s.label}…"; failed = false
-                val a = withContext(Dispatchers.IO) { open(s, 8000) }
-                val b = try { withContext(Dispatchers.IO) { open(s, 0) } } catch (e: Exception) { a.close(); throw e }
+                a = withContext(Dispatchers.IO) { open(s, 8000) }
+                b = withContext(Dispatchers.IO) { open(s, 0) }
                 m = a; idle = b
-                session(a, b)
-                wait = 1000
+                session(a, b) { wait = 100 }   // era collegato: se cade si riprova subito
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
+                // chiuso apposta (altro player, app chiusa): il suo errore non va mostrato
+                currentCoroutineContext().ensureActive()
                 info = why(e, s); failed = true
             } finally {
-                m?.close(); idle?.close(); m = null; idle = null
+                a?.close(); b?.close()
+                if (m === a) { m = null; idle = null }   // potrebbe essercene gia' uno nuovo
             }
-            delay(wait); wait = (wait * 2).coerceAtMost(8000)
+            delay(wait); wait = (wait * 2).coerceIn(1000, 8000)
         }
     }
 
-    private suspend fun session(a: Mpd, b: Mpd) {
+    private suspend fun session(a: Mpd, b: Mpd, ready: () -> Unit) {
         read(a)
         val s = Conf.server
-        val dz = if (s != null && s.deezer) DzApi(s.host, s.dzPort) { Net.http(app, it) } else null
+        val dz = if (s != null && s.deezer) DzApi(ip ?: s.host, s.dzPort) { Net.http(app, it, Deezer.misses) } else null
         if (dz != null) Deezer.first(dz) else Deezer.hide()
         info = null; failed = false; mQueueVer++
+        ready()
         scope.launch { try { val st = withContext(Dispatchers.IO) { a.cmd("stats").toMap() }; stats = Stats(a.version, st["songs"]?.toIntOrNull() ?: 0, st["db_playtime"]?.toLongOrNull() ?: 0) } catch (e: Exception) { } }
         coroutineScope {
             launch(Dispatchers.IO) {
@@ -143,11 +152,13 @@ object Player {
                         val ch = b.cmd("idle", "player", "mixer", "playlist", "options", "output", "database").filter { it.first == "changed" }.map { it.second }
                         withContext(Dispatchers.Main) { read(a); Deezer.wake(); if ("playlist" in ch || "output" in ch) mQueueVer++ }
                     }
-                } finally { b.close() }
+                } finally { a.close(); b.close() }
             }
             if (dz != null) launch { Deezer.run(dz) { visible } }
-            // si accorge se la rete e' caduta senza avvisare
-            launch { try { while (true) { delay(20_000); withContext(Dispatchers.IO) { a.cmd("ping") } } } finally { a.close() } }
+            // si accorge se la rete e' caduta senza avvisare. Si chiudono sempre tutti e due: MPD chiude
+            // quello dei comandi dopo un minuto di silenzio (telefono che dorme), e "idle" da solo
+            // resterebbe in attesa, senza mai ricominciare e con Deezer staccato
+            launch { try { while (true) { delay(20_000); withContext(Dispatchers.IO) { a.cmd("ping") } } } finally { a.close(); b.close() } }
         }
     }
 
@@ -158,7 +169,10 @@ object Player {
         mSong = Parse.songs(r[1]).firstOrNull()
     }
 
-    private suspend fun reread() { val a = m ?: return; try { read(a) } catch (e: IOException) { a.close() } catch (e: MpdError) { } }
+    private suspend fun reread() { val a = m ?: return; try { read(a) } catch (e: IOException) { drop(a) } catch (e: MpdError) { } }
+
+    /** Collegamento caduto: si chiude tutto e si ricomincia. */
+    private fun drop(a: Mpd) { a.close(); if (m === a) idle?.close() }
 
     /** Posizione nel brano adesso. */
     fun now(): Double = (status.elapsed + if (status.playing) (SystemClock.elapsedRealtime() - at) / 1000.0 else 0.0).let { if (status.duration > 0) it.coerceAtMost(status.duration) else it }
@@ -170,7 +184,7 @@ object Player {
         val a = m ?: run { say(info ?: "non collegato"); return null }
         return try { withContext(Dispatchers.IO) { block(a) } }
         catch (e: MpdError) { say(if (e.code == 4) "serve la password" else e.message ?: "comando rifiutato"); null }
-        catch (e: IOException) { a.close(); say("comando non riuscito"); null }
+        catch (e: IOException) { drop(a); say("comando non riuscito"); null }
     }
 
     /** Letture lunghe (coda intera, copertine): su un collegamento a parte, cosi' i comandi non aspettano. */
