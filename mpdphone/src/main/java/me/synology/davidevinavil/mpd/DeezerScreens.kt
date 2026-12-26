@@ -44,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -194,6 +196,9 @@ fun DzSearchScreen(nav: Nav) {
     // richiesta da fare (testo, tipo): cambia con "cerca" o scegliendo un altro tipo
     var ask by remember { mutableStateOf<Pair<String, String>?>(null) }
     val kb = LocalSoftwareKeyboardController.current
+    // appena aperta si scrive subito; tornando a una ricerca gia' fatta la tastiera non serve
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (DzKeep.res == null) focus.requestFocus() }
     fun go(type: String = DzKeep.type) { DzKeep.type = type; val t = DzKeep.q.trim(); if (t.length >= 2) { kb?.hide(); err = null; ask = t to type } }
     LaunchedEffect(ask) {
         val a = ask ?: return@LaunchedEffect
@@ -206,7 +211,7 @@ fun DzSearchScreen(nav: Nav) {
     Page({
         Row(Modifier.fillMaxWidth().background(pal.bar).statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", tint = pal.onBar) }
-            OutlinedTextField(DzKeep.q, { DzKeep.q = it }, singleLine = true, placeholder = { Text("cerca su Deezer…", color = pal.onBar2) }, modifier = Modifier.weight(1f),
+            OutlinedTextField(DzKeep.q, { DzKeep.q = it }, singleLine = true, placeholder = { Text("cerca su Deezer…", color = pal.onBar2) }, modifier = Modifier.weight(1f).focusRequester(focus),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = pal.onBar, unfocusedTextColor = pal.onBar, focusedBorderColor = pal.onBar2, unfocusedBorderColor = pal.onBar2, cursorColor = pal.onBar))
             BarIcon(Icons.Filled.Search, "Cerca") { go() }
