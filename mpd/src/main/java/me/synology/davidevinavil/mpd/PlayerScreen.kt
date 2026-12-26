@@ -131,8 +131,11 @@ fun PlayerScreen(nav: NavController) {
             Text(if (info != null) "" else if (st.duration > 0) "${mmss(now)} / ${mmss(st.duration)}" else if (st.playing) mmss(now) else "",
                 Modifier.clip(CircleShape).then(if (canSeek) Modifier.clickable(onClickLabel = "Avanti e indietro con la corona") { seekSum = 0; seeking = true; seekTurn++ } else Modifier).padding(horizontal = 18.dp * k, vertical = 5.dp * k),
                 fontSize = 12.sp, color = if (canSeek) TEAL else GREY)
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp * k)) {
+            val mix = Deezer.track
+            Row(horizontalArrangement = Arrangement.spacedBy((if (mix != null) 8 else 14).dp * k), verticalAlignment = Alignment.CenterVertically) {
                 Round(R.drawable.ic_queue, "Coda", 40.dp * k, alpha = 0.85f) { nav.navigate("queue") }
+                // solo con Deezer: brani simili a quello in corso
+                if (mix != null) Round(R.drawable.ic_mix, "Avvia mix", 32.dp * k, Color(0xFF3C3489), Color(0xFFCECBF6), feel = true) { Player.deezer("mix avviato") { Deezer.mix(mix) } }
                 Round(R.drawable.ic_menu, "Menu", 40.dp * k, alpha = 0.85f) { nav.navigate("menu") }
             }
         }

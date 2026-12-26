@@ -39,18 +39,19 @@ fun LyricsScreen() {
     LaunchedEffect(key, again) {
         if (song == null) { msg = "nessun brano"; return@LaunchedEffect }
         msg = "cerco il testo…"
-        try { found = Lyrics.of(song, Player::web); if (found == null) msg = "testo non trovato" }
+        try { found = Lyrics.of(song, if (song.stream && !Deezer.active) 0 else song.secs.takeIf { it > 0 } ?: Player.status.duration.toInt(), Player::web); if (found == null) msg = "testo non trovato" }
         catch (e: CancellationException) { throw e } catch (e: Exception) { msg = "testo non raggiungibile" }
     }
     val f = found
     val lines = f?.lines.orEmpty().takeIf { song?.stream != true || song.id?.startsWith("d") == true }.orEmpty()
     // schermo acceso solo mentre si segue il testo
     val view = LocalView.current
-    val on = lines.isNotEmpty() && st.going
+    val on = f != null && st.going
     DisposableEffect(on) { view.keepScreenOn = on; onDispose { view.keepScreenOn = false } }
     var now by remember { mutableStateOf(0.0) }
     LaunchedEffect(st) { while (true) { now = Player.now(); if (!st.playing) break; delay(200) } }
-    val cur = Lyrics.at(lines, now)
+    val rows = remember(f) { if (f == null || lines.isNotEmpty()) emptyList() else f.plain.lines() }
+    val cur = if (lines.isEmpty()) Lyrics.guess(rows.size, now, st.duration) else Lyrics.at(lines, now)
     val list = rememberScalingLazyListState(1)
     var auto by remember { mutableStateOf(false) }
     var hand by remember { mutableStateOf(0L) }
@@ -68,12 +69,12 @@ fun LyricsScreen() {
                 item { Info(msg) }
                 if (msg == "testo non raggiungibile") item { Item("Riprova", center = true) { again++ } }
             } else {
-                if (lines.isEmpty()) itemsIndexed(f.plain.lines()) { _, t -> Text(t, Modifier.fillMaxWidth().padding(horizontal = 14.dp), fontSize = 14.sp, textAlign = TextAlign.Center) }
+                if (lines.isEmpty()) itemsIndexed(rows) { _, t -> Text(t, Modifier.fillMaxWidth().padding(horizontal = 10.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center) }
                 else itemsIndexed(lines) { i, l ->
-                    Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), fontSize = if (i == cur) 18.sp else 13.sp, textAlign = TextAlign.Center,
-                        color = if (i == cur) TEAL else GREY, fontWeight = if (i == cur) FontWeight.Medium else FontWeight.Normal)
+                    Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), fontSize = if (i == cur) 25.sp else 17.sp, lineHeight = if (i == cur) 30.sp else 22.sp, textAlign = TextAlign.Center,
+                        color = if (i == cur) TEAL else GREY, fontWeight = if (i == cur) FontWeight.Bold else FontWeight.Normal)
                 }
-                item { Info("testo da ${f.from}") }
+                item { Info("testo da ${f.from}" + if (lines.isEmpty()) ", senza tempi" else "") }
             }
         }
     }

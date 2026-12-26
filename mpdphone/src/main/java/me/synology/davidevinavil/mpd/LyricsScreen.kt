@@ -63,7 +63,7 @@ fun LyricsScreen(nav: Nav) {
     LaunchedEffect(key, again) {
         if (song == null) { msg = "nessun brano"; return@LaunchedEffect }
         msg = "cerco il testo…"
-        try { found = Lyrics.of(song, Player::web); msg = if (found == null) "testo non trovato" else null }
+        try { found = Lyrics.of(song, if (song.stream && !Deezer.active) 0 else song.secs.takeIf { it > 0 } ?: Player.status.duration.toInt(), Player::web); msg = if (found == null) "testo non trovato" else null }
         catch (e: CancellationException) { throw e } catch (e: Exception) { msg = "testo non raggiungibile: controlla internet" }
     }
     val view = LocalView.current
@@ -87,7 +87,8 @@ fun LyricsScreen(nav: Nav) {
                     if (msg?.startsWith("testo non raggiungibile") == true) TextButton(onClick = { again++ }) { Text("Riprova", color = fg) }
                 } else {
                     val list = rememberLazyListState()
-                    val cur = Lyrics.at(lines, now)
+                    val rows = remember(f) { if (lines.isEmpty()) f.plain.lines() else emptyList() }
+                    val cur = if (lines.isEmpty()) Lyrics.guess(rows.size, now, st.duration) else Lyrics.at(lines, now)
                     // chi scorre a mano resta dov'e' per qualche secondo, poi si torna al verso in corso
                     var auto by remember { mutableStateOf(false) }
                     var hand by remember { mutableStateOf(0L) }
@@ -99,14 +100,14 @@ fun LyricsScreen(nav: Nav) {
                         auto = true
                         try { list.animateScrollToItem(cur) } finally { auto = false }
                     }
-                    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = if (lines.isEmpty()) 12.dp else maxHeight * 0.38f, bottom = if (lines.isEmpty()) 24.dp else maxHeight * 0.5f)) {
-                        if (lines.isEmpty()) item { Text(f.plain, color = fg, fontSize = 18.sp, lineHeight = 27.sp) }
+                    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = maxHeight * 0.32f, bottom = maxHeight * 0.5f)) {
+                        if (lines.isEmpty()) itemsIndexed(rows) { _, t -> Text(t, color = fg, fontSize = 24.sp, lineHeight = 34.sp) }
                         else itemsIndexed(lines) { i, l ->
-                            Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().clickable(enabled = st.duration > 0) { hand = 0; Player.seekTo(l.ms / 1000.0 + 0.05) }.padding(vertical = 9.dp),
-                                color = if (i == cur) Color.White else dim, fontSize = if (i == cur) 24.sp else 19.sp, lineHeight = if (i == cur) 30.sp else 25.sp,
+                            Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().clickable(enabled = st.duration > 0) { hand = 0; Player.seekTo(l.ms / 1000.0 + 0.05) }.padding(vertical = 10.dp),
+                                color = if (i == cur) Color.White else dim, fontSize = if (i == cur) 34.sp else 24.sp, lineHeight = if (i == cur) 41.sp else 31.sp,
                                 fontWeight = if (i == cur) FontWeight.Bold else FontWeight.Normal)
                         }
-                        item { Text("testo da ${f.from}" + if (lines.isEmpty()) " · non sincronizzato" else "", color = dim, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp)) }
+                        item { Text("testo da ${f.from}" + if (lines.isEmpty()) " · senza tempi: scorre in modo indicativo" else "", color = dim, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp)) }
                     }
                 }
             }

@@ -70,7 +70,9 @@ class Notify : Service() {
                 override fun onSeekTo(pos: Long) = Player.seekTo(pos / 1000.0)
                 override fun onCustomAction(a: String, extras: android.os.Bundle?) { if (a == "close") stopSelf() }
             })
-            isActive = true
+            // non attiva: Wear OS apre da solo il player del telefono sopra l'app dell'orologio ogni volta
+            // che una sessione attiva parte o cambia brano. Notifica e tasti qui funzionano lo stesso
+            isActive = false
         }
         val n = build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(ID, n)
@@ -117,10 +119,11 @@ class Notify : Service() {
             .putLong(MediaMetadata.METADATA_KEY_DURATION, (st.duration * 1000).toLong())
         if (art != null) md.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
         ses.setMetadata(md.build())
+        // "load" e' il cambio brano: per il sistema non si e' mai fermato
         ses.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
                 PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO)
-            .setState(when { st.playing -> PlaybackState.STATE_PLAYING; st.state == "pause" -> PlaybackState.STATE_PAUSED; st.state == "load" -> PlaybackState.STATE_BUFFERING; else -> PlaybackState.STATE_STOPPED },
+            .setState(when { st.playing -> PlaybackState.STATE_PLAYING; st.state == "pause" -> PlaybackState.STATE_PAUSED; st.state == "load" -> PlaybackState.STATE_PLAYING; else -> PlaybackState.STATE_STOPPED },
                 (Player.now() * 1000).toLong(), if (st.playing) 1f else 0f)
             .addCustomAction(PlaybackState.CustomAction.Builder("close", "Chiudi", android.R.drawable.ic_menu_close_clear_cancel).build())
             .build())
@@ -135,6 +138,7 @@ class Notify : Service() {
             .setContentIntent(open)
             .setDeleteIntent(act("close", 9))
             .setOngoing(st.going)
+            .setLocalOnly(true)   // l'orologio mostra la sua
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(a(R.drawable.n_stop, "Stop", "stop", 1))
             .addAction(a(R.drawable.n_prev, "Precedente", "prev", 2))

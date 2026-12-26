@@ -94,9 +94,9 @@ private fun buzz(ctx: android.content.Context, ms: Long = 60, force: Int = 255) 
 
 /** Pulsante tondo; onHold = azione tenendolo premuto (con vibrazione se attiva). */
 @Composable
-fun Round(@DrawableRes icon: Int, desc: String, size: Dp, bg: Color = BG2, fg: Color = Color.White, alpha: Float = 1f, holdDesc: String? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+fun Round(@DrawableRes icon: Int, desc: String, size: Dp, bg: Color = BG2, fg: Color = Color.White, alpha: Float = 1f, holdDesc: String? = null, onHold: (() -> Unit)? = null, feel: Boolean = false, onClick: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClickLabel = desc, onClick = onClick)
+    val tap = if (onHold == null) Modifier.clickable(role = Role.Button, onClickLabel = desc) { if (feel && Conf.vibra) buzz(ctx, 25, 160); onClick() }
         else Modifier.combinedClickable(role = Role.Button, onClickLabel = desc, onLongClickLabel = holdDesc,
             onLongClick = { if (Conf.vibra) buzz(ctx); onHold() }, onClick = onClick)
     Box(Modifier.size(size).clip(CircleShape).background(bg.copy(alpha = alpha)).then(tap), Alignment.Center) {
