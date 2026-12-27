@@ -172,7 +172,7 @@ class List(Gtk.ScrolledWindow):
         super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
         self.art, self.activate, self.menu_of, self.current = art, activate, menu_of, None
         self.store = Gio.ListStore(item_type=Row)
-        self.bound = {}
+        self.bound, self.job = {}, None
         f = Gtk.SignalListItemFactory()
         f.connect("setup", self._setup)
         f.connect("bind", self._bind)
@@ -241,18 +241,65 @@ class List(Gtk.ScrolledWindow):
         if n and v:
             GLib.idle_add(lambda: (self.get_vadjustment().set_value(v), False)[1])
 
+    def _spot(self, b):
+        """Dove sta una riga rispetto alla parte visibile: (alto, altezza), None se non e' disegnata."""
+        w = b.get_parent()  # la riga intera, coi margini
+        ok, r = w.compute_bounds(self) if w and w.get_mapped() else (False, None)
+        return (r.get_y(), r.get_height()) if ok and r.get_height() > 0 else None
+
+    def _drawn(self, pos):
+        r = self.store.get_item(pos)
+        return next((b for b in self.bound.values() if b.row is r), None)
+
+    def shows(self, ident):
+        """La voce si vede adesso?"""
+        for b in self.bound.values():
+            if b.row.ident == ident and (s := self._spot(b)):
+                return s[0] + s[1] > 0 and s[0] < self.get_height()
+        return False
+
     def where(self):
         """Prima voce visibile (con la parte decimale), per poterci tornare."""
-        a = self.get_vadjustment()
+        for b in self.bound.values():
+            s = self._spot(b)
+            if s and s[0] <= 0 < s[0] + s[1]:
+                ok, pos = self.store.find(b.row)
+                if ok:
+                    return pos - s[0] / s[1]
+        a = self.get_vadjustment()  # elenco non a schermo: si stima
         return a.get_value() / a.get_upper() * self.store.get_n_items() if a.get_upper() else 0.0
 
-    def center(self, pos, top=False):
-        """Porta la voce circa a meta' dell'elenco, o in cima (top)."""
-        def go():
-            a = self.get_vadjustment()
-            n = self.store.get_n_items()
-            if n and a.get_page_size() and 0 <= pos < n:
-                a.set_value(a.get_upper() / n * pos if top else max(0, a.get_upper() / n * (pos + 0.5) - a.get_page_size() / 2))
-            return False
-        self.view.scroll_to(int(pos), Gtk.ListScrollFlags.NONE, None)
-        GLib.timeout_add(60, go)
+    def center(self, pos, top=False, done=None):
+        """
+        Porta la voce a meta' dell'elenco, o in cima (top). L'altezza totale dell'elenco e' solo stimata,
+        quindi si guarda dove sta davvero la riga e si corregge, un disegno alla volta, finche' e' a posto.
+        """
+        self.job = job = object()
+        n = [0]
+
+        def step(*_):
+            if self.job is not job or not 0 <= pos < self.store.get_n_items():
+                return False
+            n[0] += 1
+            a, h = self.get_vadjustment(), self.get_height()
+            b = self._drawn(int(pos))
+            s = self._spot(b) if b else None
+            if h > 0 and s:
+                now = a.get_value()
+                to = now + (s[0] + (pos - int(pos)) * s[1] if top else s[0] + s[1] / 2 - h / 2)
+                to = max(a.get_lower(), min(to, a.get_upper() - a.get_page_size()))
+                if abs(to - now) < 1.5:
+                    n.append(0)  # fermo: due disegni di fila e basta
+                    if len(n) > 3:
+                        done and done()
+                        return False
+                else:
+                    a.set_value(to)
+            elif h > 0 and n[0] % 5 == 1:
+                self.view.scroll_to(int(pos), Gtk.ListScrollFlags.NONE, None)
+            if n[0] > 120:
+                done and done()
+                return False
+            self.queue_draw()
+            return True
+        self.add_tick_callback(step)

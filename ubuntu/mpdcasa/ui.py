@@ -567,6 +567,7 @@ class Window(Adw.ApplicationWindow):
         l = getattr(self.kept.get("coda"), "list", None)
         if l:
             l.mark(st.song_id if on else None)
+            self.follow()
         if p.ready != self.was_ready or self.turn != p.turn:
             who = self.conf.server and [self.conf.server[k] for k in ("id", "host", "port")]
             old, self.who = self.who, who
@@ -680,8 +681,11 @@ class Window(Adw.ApplicationWindow):
     # coda
     def page_queue(self):
         pg = Page("In coda")
-        pg.list = List(self.art, lambda r, _: self.p.play_id(r.ident), self._queue_menu)
-        pg.songs, pg.seq, pg.placed = None, 0, False
+        def play(r, _):
+            pg.clicked = GLib.get_monotonic_time()
+            self.p.play_id(r.ident)
+        pg.list = List(self.art, play, self._queue_menu)
+        pg.songs, pg.seq, pg.placed, pg.now, pg.clicked = None, 0, False, None, 0
         return pg
 
     def load_queue(self, center=False):
@@ -714,6 +718,8 @@ class Window(Adw.ApplicationWindow):
             pg.list.mark(st.song_id if st.state != "stop" else None)
             if first:
                 self.place_queue()
+            else:
+                self.follow()
             if self.view == "song":
                 self.refresh()
         self.p.queue_list(got)
@@ -724,14 +730,26 @@ class Window(Adw.ApplicationWindow):
         if not pg or not pg.songs:
             return
         n, st = len(pg.songs), self.p.status
+        pg.now = st.song_id
+
+        def ready():  # solo adesso il punto in cui si trova e' quello scelto da chi guarda
+            pg.placed = True
         if self.conf["center"] and st.pos >= 0:
-            pg.list.center(min(st.pos, n - 1))
+            pg.list.center(min(st.pos, n - 1), done=ready)
         elif not self.conf["center"] and self.conf["queue_start"] == "top":
-            pg.list.center(0, True)
+            pg.list.center(0, True, ready)
         elif not pg.placed:  # riaprendola mentre l'app e' in funzione e' gia' dov'era
-            pg.list.center(min(self.conf["queue_at"], n - 1), True)
-        # solo adesso il punto in cui si trova e' quello scelto da chi guarda
-        GLib.timeout_add(150, lambda: (setattr(pg, "placed", True), False)[1])
+            pg.list.center(min(self.conf["queue_at"], n - 1), True, ready)
+
+    def follow(self):
+        """Il brano e' cambiato con l'elenco aperto: resta al centro, se chi guarda non e' andato altrove."""
+        pg, st = self.kept.get("coda"), self.p.status
+        if not pg or not pg.songs or not pg.placed or pg.now == st.song_id or not 0 <= st.pos < len(pg.songs) or pg.songs[st.pos].id != st.song_id:
+            return
+        old, pg.now = pg.now, st.song_id
+        if self.conf["center"] and self.nav.get_visible_page() is pg and GLib.get_monotonic_time() - pg.clicked > 3000000:
+            if pg.list.shows(old) or all(s.id != old for s in pg.songs):
+                pg.list.center(st.pos)
 
     def _queue_menu(self, r):
         s = r.data

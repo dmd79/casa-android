@@ -210,13 +210,23 @@ def settings(win):
 
     # --- generale ---
     g = group("gen", "Elenco dei brani")
-    c = switch(g, "Centra il brano in esecuzione", "Quando apro l'elenco In coda", conf["center"], put("center"))
+    c = switch(g, "Centra il brano in esecuzione", "Quando apro In coda e quando cambia brano", conf["center"], put("center"))
     r = combo(g, "Se non è centrato, parti", "", ["Dall'ultimo punto", "Dall'inizio"], ["last", "top"], conf["queue_start"], put("queue_start"))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN)
     g = group("gen", "Comandi")
     spin(g, "Avanti e indietro veloce", "Secondi per ogni pressione delle frecce ← →", 5, 60, 5, conf["seek"], put("seek"))
     g = group("gen", "Copertine")
-    act(g, "Copertine salvate", win.art.size(), "Svuota", lambda r: (win.art.clear(), r.set_subtitle(win.art.size())))
+
+    def wipe(r):
+        a = Adw.AlertDialog(heading="Cancellare le copertine salvate?", body=f"{win.art.size()}. Verranno riscaricate man mano che servono.")
+        a.add_response("no", "Annulla")
+        a.add_response("si", "Cancella")
+        a.set_response_appearance("si", Adw.ResponseAppearance.DESTRUCTIVE)
+        a.set_default_response("no")
+        a.set_close_response("no")
+        a.connect("response", lambda _, x: x == "si" and (win.art.clear(), r.set_subtitle(win.art.size())))
+        a.present(d)
+    act(g, "Copertine salvate", win.art.size(), "Cancella", wipe)
 
     # --- visualizzazione ---
     g = group("look", "Vista all'avvio", "Si cambia al volo dal pulsante nella barra in basso, o con Ctrl+1, 2, 3, 4")
