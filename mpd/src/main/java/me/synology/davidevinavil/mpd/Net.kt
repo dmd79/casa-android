@@ -62,9 +62,10 @@ class Link(val server: Server, val way: Way, val m: Mpd, val idle: Mpd, val ms: 
 /**
  * Quale strada usare per arrivare al player:
  *  - Automatica: il telefono via Bluetooth (Tunnel.kt); se non riesce, il Wi-Fi
- *    se e' gia' acceso. Lo accende solo se il telefono non c'e' proprio, una
- *    volta per apertura dell'app (e lo lascia appena il telefono torna). Se il
- *    telefono c'e' ma e' fuori casa non lo accende mai;
+ *    se e' gia' acceso. Lo accende se il telefono non c'e' o non risponde (spento,
+ *    modalita' aereo, app bloccata), una volta per apertura dell'app, e lo lascia
+ *    appena dal telefono si arriva di nuovo al player. Se il telefono risponde
+ *    che e' fuori casa non lo accende mai;
  *  - Solo telefono: Bluetooth e basta;
  *  - Solo Wi-Fi: lo accende, per usare l'orologio senza telefono.
  * Il Wi-Fi si accende solo per quest'ultima scelta, per "Cerca in rete" e per le
@@ -143,6 +144,9 @@ object Net {
         }
     }
 
+    /** Si arriva al player passando dal telefono? Si prova davvero: puo' essere vicino ma bloccato o fuori casa. */
+    suspend fun phoneWorks(ctx: Context, s: Server): Boolean = try { over(phone(ctx), s, 8000).close(); true } catch (e: IOException) { false } catch (e: MpdError) { false }
+
     /** Wi-Fi gia' acceso per niente (fuori casa senza telefono): non si riprova finche' non si riapre l'app. */
     @Volatile var tried = false
 
@@ -158,11 +162,13 @@ object Net {
                 // telefono proprio assente (fuori portata, spento): l'orologio da solo col suo Wi-Fi.
                 // Torna al telefono appena ricompare (Player.session)
                 else {
-                    if (e !is Absent || tried) throw e
-                    delay(3000)   // il Bluetooth puo' mancare un attimo: si richiede prima di accendere
-                    if (cm(ctx).activeNetwork?.let { label(ctx, it) } == "telefono" || !withContext(Dispatchers.IO) { phoneGone(ctx) }) throw e
+                    if (e is Away || tried) throw e
+                    if (e is Absent) {
+                        delay(3000)   // il Bluetooth puo' mancare un attimo: si richiede prima di accendere
+                        if (!withContext(Dispatchers.IO) { phoneGone(ctx) }) throw e   // e' tornato: si riprova da lui
+                    }
                     tried = true
-                    step("accendo il Wi-Fi…"); over(wifi(ctx, "player, telefono non collegato"), s, 5000).also { tried = false }
+                    step("accendo il Wi-Fi…"); over(wifi(ctx, if (e is Absent) "player, telefono non collegato" else "player, il telefono non risponde"), s, 5000).also { tried = false }
                 }
             }
         }
