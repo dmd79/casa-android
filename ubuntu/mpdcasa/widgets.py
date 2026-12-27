@@ -195,7 +195,7 @@ class List(Gtk.ScrolledWindow):
             b.more = button("view-more-symbolic", "Altre azioni", lambda w: self._menu(li, w))
             b.append(b.more)
             g = Gtk.GestureClick(button=3)
-            g.connect("pressed", lambda g, n, x, y: self._menu(li, b, x, y))
+            g.connect("pressed", lambda g, n, x, y: self._right(g, li, b, x, y))
             b.add_controller(g)
         li.set_child(b)
 
@@ -226,10 +226,18 @@ class List(Gtk.ScrolledWindow):
         for b in self.bound.values():
             self._mark(b)
 
+    def _right(self, g, li, b, x, y):
+        g.set_state(Gtk.EventSequenceState.CLAIMED)  # se no la riga resta "premuta" sotto il menu
+        self._menu(li, b, x, y)
+
     def _menu(self, li, w, x=None, y=None):
         items = li.get_item() and self.menu_of(li.get_item())
-        if items:
-            menu(w, items, x, y)
+        if items and x is not None:
+            # il menu si aggancia all'elenco: agganciato alla riga la lascerebbe evidenziata
+            ok, p = w.compute_point(self, Graphene.Point().init(x, y))
+            menu(self, items, p.x, p.y) if ok else menu(w, items, x, y)
+        elif items:
+            menu(w, items)
 
     def _activate(self, _, pos):
         self.activate(self.store.get_item(pos), self.bound.get(pos) or self.view)
@@ -303,3 +311,67 @@ class List(Gtk.ScrolledWindow):
             self.queue_draw()
             return True
         self.add_tick_callback(step)
+
+
+class Tree(List):
+    """Albero delle cartelle. Le sottocartelle si leggono quando servono (kids: percorso -> cartelle)."""
+
+    def __init__(self, art, opened, arrow, menu_of):
+        self.kids, self.wide, self.rows, self.cur = {}, set(), {}, None
+        self.arrow = arrow
+        super().__init__(art, lambda r, _: opened(r.data.path), menu_of)
+        self.view.add_css_class("albero")
+
+    def _setup(self, _, li):
+        b = Gtk.Box(spacing=4)
+        b.arrow = Gtk.Button(icon_name="pan-end-symbolic", valign=Gtk.Align.CENTER, focusable=False)
+        b.arrow.add_css_class("flat")
+        b.arrow.add_css_class("freccia")
+        b.arrow.connect("clicked", lambda *_: self.arrow(li.get_item().data.path))
+        b.pic, b.title = Gtk.Image(icon_name="folder-symbolic"), label(margin_start=4, hexpand=True)
+        for w in (b.arrow, b.pic, b.title):
+            b.append(w)
+        g = Gtk.GestureClick(button=3)
+        g.connect("pressed", lambda g, n, x, y: self._right(g, li, b, x, y))
+        b.add_controller(g)
+        li.set_child(b)
+
+    def _bind(self, _, li):
+        r, b = li.get_item(), li.get_child()
+        self.bound[li.get_position()] = b
+        b.row = r
+        b.title.set_label(r.title)
+        b.arrow.set_margin_start(r.data.path.count("/") * 16)
+        self._mark(b)
+
+    def _mark(self, b):
+        p = b.row.data.path
+        b.arrow.set_icon_name("pan-down-symbolic" if p in self.wide else "pan-end-symbolic")
+        b.arrow.set_opacity(0 if self.kids.get(p) == [] else 1)  # senza sottocartelle: niente freccia
+        # si colora il contenuto, non la riga: mentre la riga nasce GTK non vuole che la si tocchi
+        (b.add_css_class if p == self.cur else b.remove_css_class)("aperta")
+
+    def redraw(self):
+        """Ridisegna solo le righe comparse o sparite: il resto dell'albero non si muove."""
+        new = []
+
+        def branch(p):
+            for d in self.kids.get(p) or []:
+                r = self.rows.get(d.path)
+                if not r:
+                    r = self.rows[d.path] = Row(d, d.name, ident=d.path)
+                new.append(r)
+                if d.path in self.wide:
+                    branch(d.path)
+        branch("")
+        old = [self.store.get_item(i) for i in range(self.store.get_n_items())]
+        a = z = 0
+        while a < min(len(old), len(new)) and old[a] is new[a]:
+            a += 1
+        while z < min(len(old), len(new)) - a and old[-1 - z] is new[-1 - z]:
+            z += 1
+        if a + z < max(len(old), len(new)):
+            self.store.splice(a, len(old) - a - z, new[a:len(new) - z])
+        for b in self.bound.values():
+            self._mark(b)
+        return new

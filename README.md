@@ -125,6 +125,8 @@ Deezer e testi. Finestra GTK4/libadwaita scritta in Python, pacchetto
 - **Tasti**: spazio play/pausa, ← → avanti e indietro veloce, Ctrl+F cerca,
   Ctrl+L testo, Ctrl+1…4 viste, Ctrl+Q esce; tasti multimediali e menu di sistema (MPRIS)
   finché l'app è aperta.
+- **Cartelle**: albero a sinistra, contenuto a destra; tasto destro su entrambi per
+  sostituire la coda o aggiungere sopra o sotto.
 - **Viste**: solo elenco, elenco e brano in esecuzione (anche col testo),
   copertina a tutta finestra, testo della canzone.
 - **Impostazioni** in `~/.config/mpd-casa`, copertine in `~/.cache/mpd-casa`.

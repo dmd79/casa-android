@@ -17,7 +17,7 @@ from .impostazioni import edit_player, settings  # noqa: E402
 from .mpd import END, REPLACE, START  # noqa: E402
 from .mpris import Mpris  # noqa: E402
 from .player import Player  # noqa: E402
-from .widgets import Cover, Full, List, Row, button, clock, label, menu  # noqa: E402
+from .widgets import Cover, Full, List, Row, Tree, button, clock, label, menu  # noqa: E402
 
 V, H = Gtk.Orientation.VERTICAL, Gtk.Orientation.HORIZONTAL
 RELEASE = "https://github.com/dmd79/casa-android/releases/latest/download/"
@@ -28,6 +28,11 @@ VIEWS = [("list", "Solo elenco"), ("song", "Elenco e brano in esecuzione"), ("co
 CSS = """
 .elenco { background: none; }
 .elenco > row { border-radius: 8px; margin: 1px 8px; padding: 5px 8px; }
+.albero > row { padding: 0; margin: 1px 6px; }
+.albero > row > box { padding: 5px 6px; border-radius: 8px; }
+.albero > row > box.aperta { background: alpha(@accent_bg_color, 0.18); }
+.albero > row > box.aperta label { color: @accent_color; font-weight: bold; }
+.freccia { min-width: 20px; min-height: 20px; padding: 2px; }
 .in-corso { color: @accent_color; font-weight: bold; }
 .barra { background: @headerbar_bg_color; border-top: 1px solid @borders; padding: 4px 12px 8px 12px; }
 .barra scale { padding: 4px 0; }
@@ -254,6 +259,10 @@ class Window(Adw.ApplicationWindow):
         q = self.kept.get("coda")
         if q and q.placed:
             self.conf["queue_at"] = round(q.list.where(), 2)
+        if t := self.kept.get("cartelle"):
+            self.conf["folder"] = t.cur
+            if t.pane.get_position() > 0:
+                self.conf["tree"] = t.pane.get_position()
         if not self.is_maximized():
             self.conf["size"] = list(self.get_default_size())
 
@@ -561,6 +570,7 @@ class Window(Adw.ApplicationWindow):
             if old != who:  # player cambiato (non solo ricollegato): gli elenchi non valgono piu'
                 self.kept = {}
                 self.conf["queue_at"] = 0.0
+                self.conf["folder"] = ""
                 self.art.forget()
                 self.go("coda", True)
             elif p.ready:
@@ -649,7 +659,7 @@ class Window(Adw.ApplicationWindow):
         self.side.select_row(self.side_rows[key])
         pg = None if fresh else self.kept.get(key)
         if pg is None:
-            pg = self.kept[key] = {"coda": self.page_queue, "deezer": self.page_dz, "cartelle": lambda: self.page_folder("", "Cartelle"), "playlist": self.page_playlists,
+            pg = self.kept[key] = {"coda": self.page_queue, "deezer": self.page_dz, "cartelle": self.page_tree, "playlist": self.page_playlists,
                                    "radio": lambda: self.page_radio(self.conf["radio"], "Radio"), "cerca": self.page_search}[key]()
         if again and not fresh and self.nav.get_visible_page() is not pg:
             self.nav.pop_to_page(pg)
@@ -748,7 +758,7 @@ class Window(Adw.ApplicationWindow):
 
     # MPD
     def put_items(self, name, f):
-        return [(t, lambda how=how: self.p.put(name, how, f)) for t, how in (("Sostituisci la coda e riproduci", REPLACE), ("Aggiungi in fondo alla coda", END), ("Aggiungi all'inizio della coda", START))]
+        return [(t, lambda how=how: self.p.put(name, how, f)) for t, how in (("Sostituisci la coda", REPLACE), ("Aggiungi sopra", START), ("Aggiungi sotto", END))]
 
     def _put_button(self, pg, name, f):
         b = Gtk.Button(child=Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Riproduci"))
@@ -756,37 +766,116 @@ class Window(Adw.ApplicationWindow):
         pg.head.pack_end(b)
         return b
 
-    def page_folder(self, path, title):
-        def load(pg):
-            pg.stack.set_visible_child_name("wait")
+    def page_tree(self):
+        """Cartelle: albero a sinistra, contenuto della cartella aperta a destra."""
+        pg = Page("Cartelle")
+        pg.cur, pg.seq = self.conf["folder"], 0
+
+        def folder_items(e):
+            return self.put_items(e.name, lambda m, how: mpd.put_folder(m, e.path, how))
+
+        def parents(p):
+            return [""] + [p[:i] for i, c in enumerate(p) if c == "/"] if p else []
+
+        def read(m, paths):
+            return {x: m.cmd("lsinfo", *([x] if x else [])) for x in paths}
+
+        def arrow(p):
+            """Apre o chiude un ramo senza cambiare la cartella mostrata a destra."""
+            t = pg.tree
+            if p in t.wide:
+                t.wide.discard(p)
+                t.redraw()
+            elif p in t.kids:
+                t.wide.add(p)
+                t.redraw()
+            else:
+                def got(r, err):
+                    if err:
+                        return self.toast(err)
+                    t.kids[p] = mpd.dirs(r)
+                    t.wide.add(p)
+                    t.redraw()
+                self.p.fetch(lambda m: m.cmd("lsinfo", p), got)
+
+        def clicked(p):
+            if p == pg.cur and p in pg.tree.wide:
+                arrow(p)
+            else:
+                go(p)
+
+        def go(p):
+            pg.seq += 1
+            seq, t, first = pg.seq, pg.tree, not pg.tree.kids
+            ask = [x for x in parents(p) if x not in t.kids] + [p]
+
+            def run(m):
+                try:
+                    return p, read(m, ask)
+                except mpd.MpdError:
+                    if not p:
+                        raise
+                    return "", read(m, [""])  # la cartella non c'e' piu': si riparte dall'inizio
 
             def got(r, err):
+                if seq != pg.seq:
+                    return
                 if err:
-                    return pg.failed(err)
-                ds, ss, ps = mpd.dirs(r), mpd.songs(r), mpd.playlists(r)
-                files = [s.file for s in ss]
+                    if first:
+                        return pg.failed(err)
+                    return self.toast(err)
+                at, found = r
+                for x, v in found.items():
+                    t.kids[x] = mpd.dirs(v)
+                pg.cur = t.cur = at
+                t.wide.update(parents(at)[1:])
+                if at:
+                    t.wide.add(at)
+                rows = t.redraw()
+                pos = next((i for i, x in enumerate(rows) if x.data.path == at), -1)
+                if pos >= 0 and (first or not t.shows(at)):
+                    t.center(pos)
+                fill(at, found[at])
+                pg.content(pg.pane)
+            self.p.fetch(run, got)
 
-                def items(row):
-                    d = row.data
-                    if isinstance(d, mpd.Song):
-                        i = files.index(d.file)
-                        return self.put_items(d.title, lambda m, how: mpd.put_songs(m, files, how, i) if how == REPLACE else mpd.put_songs(m, [d.file], how))
-                    f = mpd.put_playlist if d in ps else mpd.put_folder
-                    return self.put_items(d.name, lambda m, how: f(m, d.path, how))
+        def fill(path, r):
+            ds, ss, ps = mpd.dirs(r), mpd.songs(r), mpd.playlists(r)
+            files = [s.file for s in ss]
 
-                def act(row, w):
-                    d = row.data
-                    if isinstance(d, mpd.Entry) and d not in ps:
-                        self.nav.push(self.page_folder(d.path, d.name))
-                    else:
-                        menu(w, items(row))
-                l = List(self.art, act, items)
-                l.fill([Row(d, d.name, key="dir:" + d.path, icon="folder-symbolic") for d in ds] + [Row(d, d.name, icon="view-list-symbolic") for d in ps] + [song_row(self.art, s) for s in ss])
-                pg.content(l) if ds or ss or ps else pg.message("Cartella vuota", icon="folder-symbolic")
-            self.p.fetch(lambda m: m.cmd("lsinfo", *([path] if path else [])), got)
-        pg = Page(title, load)
-        if path:
-            self._put_button(pg, title, lambda m, how: mpd.put_folder(m, path, how))
+            def items(row):
+                d = row.data
+                if isinstance(d, mpd.Song):
+                    i = files.index(d.file)
+                    return self.put_items(d.title, lambda m, how: mpd.put_songs(m, files, how, i) if how == REPLACE else mpd.put_songs(m, [d.file], how))
+                return self.put_items(d.name, lambda m, how: mpd.put_playlist(m, d.path, how)) if d in ps else folder_items(d)
+
+            def act(row, w):
+                if isinstance(row.data, mpd.Entry) and row.data not in ps:
+                    go(row.data.path)
+                else:
+                    menu(w, items(row))
+            l = List(self.art, act, items)
+            l.set_size_request(220, -1)
+            l.fill([Row(d, d.name, key="dir:" + d.path, icon="folder-symbolic") for d in ds] + [Row(d, d.name, icon="view-list-symbolic") for d in ps] + [song_row(self.art, s) for s in ss])
+            pg.list = l
+            pg.pane.set_end_child(l if ds or ss or ps else Adw.StatusPage(title="Cartella vuota", icon_name="folder-symbolic"))
+            name = path.rsplit("/", 1)[-1]
+            pg.words.set_title(name or "Cartelle")
+            pg.words.set_subtitle(path.replace("/", " / ") if "/" in path else "")
+            pg.up.set_sensitive(bool(path))
+            pg.play.set_sensitive(bool(path))
+        pg.tree = Tree(self.art, clicked, arrow, lambda r: folder_items(r.data))
+        pg.tree.set_size_request(150, -1)
+        pg.pane = Gtk.Paned(start_child=pg.tree, position=self.conf["tree"], shrink_start_child=False, shrink_end_child=False, resize_start_child=False)
+        pg.words = Adw.WindowTitle(title="Cartelle")
+        pg.head.set_title_widget(pg.words)
+        pg.up = button("go-up-symbolic", "Cartella superiore", lambda: go(pg.cur.rpartition("/")[0]))
+        pg.head.pack_start(pg.up)
+        pg.play = Gtk.Button(child=Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Riproduci"))
+        pg.play.connect("clicked", lambda w: menu(w, folder_items(mpd.Entry(pg.cur.rsplit("/", 1)[-1], pg.cur))))
+        pg.head.pack_end(pg.play)
+        pg.load = lambda _: go(pg.cur)
         return pg
 
     def page_playlists(self):
