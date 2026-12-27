@@ -297,7 +297,7 @@ fun PickScreen(kind: String, nav: NavController) {
 @Composable
 fun NetScreen() = Page("Connessione") {
     items(Mode.entries) { m ->
-        Item(m.label, when (m) { Mode.AUTO -> "dal telefono; Wi-Fi solo senza telefono"; Mode.WIFI -> "senza telefono, consuma di più"; else -> null }, when { Conf.mode == m -> R.drawable.ic_check; m == Mode.PHONE -> R.drawable.ic_phone; else -> R.drawable.ic_wifi }, on = Conf.mode == m) {
+        Item(m.label, when (m) { Mode.AUTO -> "dal telefono; Wi-Fi solo se il telefono non c'è"; Mode.WIFI -> "senza telefono, consuma di più"; else -> null }, when { Conf.mode == m -> R.drawable.ic_check; m == Mode.PHONE -> R.drawable.ic_phone; else -> R.drawable.ic_wifi }, on = Conf.mode == m) {
             if (Conf.mode != m) { Conf.mode(m); Player.restart() }
         }
     }

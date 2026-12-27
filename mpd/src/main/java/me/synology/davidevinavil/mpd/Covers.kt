@@ -117,12 +117,13 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         if (!Conf.cover || !Conf.coverAll) return@withContext Result.success()
         val s = Conf.server ?: return@withContext Result.success()
         val pr = ctx.getSharedPreferences("mpd", Context.MODE_PRIVATE)
-        // prima una domanda piccola passando dal telefono:
-        // libreria uguale e copertine tutte salvate = il Wi-Fi non serve
-        if (pr.getInt("cv_tot", 0) > 0 && pr.getInt("cv_done", 0) >= pr.getInt("cv_tot", 0)) {
-            val db = try { val w = Net.phone(ctx); try { Net.mpd(w, s, 8000, 8000).let { m -> try { m.cmd("stats").toMap()["db_update"] } finally { m.close() } } } finally { w.release() } } catch (e: Exception) { null }
-            if (db != null && db == pr.getString("cv_db", null)) { Diag.log(ctx, "copertine: niente di nuovo, Wi-Fi non acceso"); return@withContext Result.success() }
-        }
+        // prima una domanda piccola passando dal telefono: se e' fuori casa il Wi-Fi non si accende;
+        // libreria uguale e copertine tutte salvate = non serve nemmeno
+        var w0: Way? = null
+        val db0 = try { val x = Net.phone(ctx); w0 = x; Net.mpd(x, s, 8000, 8000).let { m -> try { m.cmd("stats").toMap()["db_update"] } finally { m.close() } } } catch (e: Exception) { null }
+        val away = w0?.why; w0?.release()
+        if (db0 == null && away != null) { Diag.log(ctx, "copertine: $away, Wi-Fi non acceso"); return@withContext Result.retry() }
+        if (db0 != null && db0 == pr.getString("cv_db", null) && pr.getInt("cv_tot", 0) > 0 && pr.getInt("cv_done", 0) >= pr.getInt("cv_tot", 0)) { Diag.log(ctx, "copertine: niente di nuovo, Wi-Fi non acceso"); return@withContext Result.success() }
         // da scaricare: solo il Wi-Fi dell'orologio (dal telefono via Bluetooth sarebbe lentissimo)
         val w = try { Net.wifi(ctx, "copertine in carica") } catch (e: Exception) { return@withContext Result.retry() }
         try {

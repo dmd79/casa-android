@@ -26,6 +26,12 @@ object Net {
         return cm.allNetworks.firstOrNull(::lan) ?: now
     }
 
+    /** Fuori casa: niente Wi-Fi, cavo o VPN, cioe' solo rete mobile o nessuna rete. */
+    fun away(ctx: Context): Boolean {
+        val c = home(ctx)?.let { ctx.getSystemService(ConnectivityManager::class.java).getNetworkCapabilities(it) } ?: return true
+        return listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN).none { c.hasTransport(it) }
+    }
+
     /** Le strade possibili, la migliore per prima: Wi-Fi (o cavo), poi quella scelta dal sistema (anche una VPN). */
     @Suppress("DEPRECATION")
     private fun ways(ctx: Context): List<Network> {

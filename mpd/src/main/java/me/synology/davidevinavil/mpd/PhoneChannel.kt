@@ -12,7 +12,7 @@ class Pipe(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
 
 /** Chiamata bloccante. Il telefono sveglia da solo la sua app (Tunnel.kt in mpdphone). */
 fun phoneChannel(ctx: Context): Pipe {
-    val node = Tasks.await(Wearable.getNodeClient(ctx).connectedNodes, 5, TimeUnit.SECONDS).firstOrNull { it.isNearby } ?: throw NoNet("telefono non collegato")
+    val node = Tasks.await(Wearable.getNodeClient(ctx).connectedNodes, 5, TimeUnit.SECONDS).firstOrNull { it.isNearby } ?: throw Absent()
     val cc = Wearable.getChannelClient(ctx)
     val ch = Tasks.await(cc.openChannel(node.id, "/mpd/tunnel"), 10, TimeUnit.SECONDS)
     val end = { cc.close(ch); Unit }
@@ -23,4 +23,9 @@ fun phoneChannel(ctx: Context): Pipe {
 /** Telefono collegato e vicino (chiamata bloccante). */
 fun phoneNear(ctx: Context): Boolean = try {
     Tasks.await(Wearable.getNodeClient(ctx).connectedNodes, 5, TimeUnit.SECONDS).any { it.isNearby }
+} catch (e: Exception) { false }
+
+/** Il telefono non c'e' di sicuro: se Wear OS non risponde non lo si sa, e vale no (chiamata bloccante). */
+fun phoneGone(ctx: Context): Boolean = try {
+    Tasks.await(Wearable.getNodeClient(ctx).connectedNodes, 5, TimeUnit.SECONDS).none { it.isNearby }
 } catch (e: Exception) { false }

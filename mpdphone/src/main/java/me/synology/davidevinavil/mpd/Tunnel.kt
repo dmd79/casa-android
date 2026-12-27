@@ -77,6 +77,12 @@ class Tunnel : Service() {
         }
 
         private fun dial(ctx: Context, h: String, p: Int): Socket {
+            val away = Net.away(ctx)
+            // sulla rete mobile un indirizzo di casa non rispondera' mai: si dice subito, senza aspettare
+            if (away && try { Net.find(ctx, h).isSiteLocalAddress } catch (e: Exception) { true }) {
+                log(ctx, "$h:$p: fuori casa, telefono senza Wi-Fi")
+                throw java.io.IOException("telefono fuori casa")
+            }
             val s = Net.home(ctx)?.socketFactory?.createSocket() ?: Socket()
             try { s.connect(InetSocketAddress(Net.find(ctx, h), p), 5000); return s }
             catch (e: Exception) {

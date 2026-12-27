@@ -99,6 +99,7 @@ object Player {
     // ── collegamento ───────────────────────────────────────
 
     fun start() {
+        if (!visible) Net.tried = false
         visible = true; bye?.cancel()
         if (job?.isActive != true) job = scope.launch { loop() }
         // il collegamento tenuto in sottofondo puo' essere vecchio: si rilegge subito
@@ -150,7 +151,7 @@ object Player {
 
     /** Server o strada cambiati: si ricomincia da capo. */
     fun restart() {
-        halt()
+        halt(); Net.tried = false
         mStatus = Status(); mSong = null; art = null; artFor = null; volAsk = null; seekAsk = null; via = ""
         info = "collegamento…"; failed = false
         job = scope.launch { loop() }
@@ -171,12 +172,13 @@ object Player {
                 // chiuso apposta (altro player o altra strada): il suo errore non va mostrato
                 currentCoroutineContext().ensureActive()
                 info = Net.why(e, s); failed = true
+                if (e is Away) wait = 15_000   // fuori casa: inutile insistere ogni pochi secondi
             } finally {
                 l?.close()
                 if (link.value === l) link.value = null
                 live()
             }
-            delay(wait); wait = (wait * 2).coerceAtMost(8000)
+            delay(wait); wait = if (wait > 8000) 1000 else (wait * 2).coerceAtMost(8000)
         }
     }
 

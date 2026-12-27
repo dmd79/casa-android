@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -24,7 +25,11 @@ import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
-class NoNet(message: String) : IOException(message)
+open class NoNet(message: String) : IOException(message)
+/** Il telefono c'e' e ha detto che al player non ci arriva (fuori casa): il Wi-Fi dell'orologio non serve. */
+class Away(message: String) : NoNet(message)
+/** Il telefono non c'e' proprio: Wear OS lo ha detto chiaramente, non e' una domanda rimasta senza risposta. */
+class Absent : NoNet("telefono non collegato")
 
 /** Una rete da usare; se e' stata chiesta al sistema va restituita con release(). */
 class Way(val net: Network?, val label: String, private val tunnel: Tunnel? = null, private val free: () -> Unit = {}) {
@@ -57,8 +62,9 @@ class Link(val server: Server, val way: Way, val m: Mpd, val idle: Mpd, val ms: 
 /**
  * Quale strada usare per arrivare al player:
  *  - Automatica: il telefono via Bluetooth (Tunnel.kt); se non riesce, il Wi-Fi
- *    se e' gia' acceso, oppure lo accende se il telefono non c'e' proprio
- *    (e lo lascia appena il telefono torna);
+ *    se e' gia' acceso. Lo accende solo se il telefono non c'e' proprio, una
+ *    volta per apertura dell'app (e lo lascia appena il telefono torna). Se il
+ *    telefono c'e' ma e' fuori casa non lo accende mai;
  *  - Solo telefono: Bluetooth e basta;
  *  - Solo Wi-Fi: lo accende, per usare l'orologio senza telefono.
  * Il Wi-Fi si accende solo per quest'ultima scelta, per "Cerca in rete" e per le
@@ -133,16 +139,17 @@ object Net {
         } catch (e: Throwable) {   // anche se annullato a meta'
             m?.close(); idle?.close(); w.release()
             val y = w.why
-            throw if (y != null && e is IOException) NoNet(y) else e
+            throw if (y != null && e is IOException) Away(y) else e
         }
     }
+
+    /** Wi-Fi gia' acceso per niente (fuori casa senza telefono): non si riprova finche' non si riapre l'app. */
+    @Volatile var tried = false
 
     suspend fun link(ctx: Context, mode: Mode, s: Server, step: (String) -> Unit = {}): Link = when (mode) {
         Mode.WIFI -> { step("Wi-Fi…"); over(wifi(ctx, "player"), s, 5000) }
         Mode.PHONE -> { step("telefono…"); over(phone(ctx), s, 8000) }
         Mode.AUTO -> {
-            // il Wi-Fi qui non si accende mai: chiesto anche una volta sola resterebbe
-            // acceso finche' dura il collegamento, notifica fissa compresa
             step("telefono…")
             try { over(phone(ctx), s, 8000) } catch (e: IOException) {
                 Diag.log(ctx, "telefono: ${why(e, s)}")
@@ -150,8 +157,13 @@ object Net {
                 if (n != null && label(ctx, n) == "Wi-Fi") { step("Wi-Fi già acceso…"); over(Way(n, "Wi-Fi già acceso"), s, 5000) }
                 // telefono proprio assente (fuori portata, spento): l'orologio da solo col suo Wi-Fi.
                 // Torna al telefono appena ricompare (Player.session)
-                else if (e is NoNet && !phoneNear(ctx)) { step("accendo il Wi-Fi…"); over(wifi(ctx, "player, telefono non collegato"), s, 5000) }
-                else throw e
+                else {
+                    if (e !is Absent || tried) throw e
+                    delay(3000)   // il Bluetooth puo' mancare un attimo: si richiede prima di accendere
+                    if (cm(ctx).activeNetwork?.let { label(ctx, it) } == "telefono" || !withContext(Dispatchers.IO) { phoneGone(ctx) }) throw e
+                    tried = true
+                    step("accendo il Wi-Fi…"); over(wifi(ctx, "player, telefono non collegato"), s, 5000).also { tried = false }
+                }
             }
         }
     }
