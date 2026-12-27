@@ -212,11 +212,12 @@ class Window(Adw.ApplicationWindow):
 
     def __init__(self, app):
         w, h = app.conf["size"]
-        super().__init__(application=app, title="MPD", default_width=w, default_height=h, width_request=360, height_request=420)
+        # sotto questa misura non si va: ci sta sempre tutto e nessun pulsante si nasconde
+        super().__init__(application=app, title="MPD", default_width=max(w, 940), default_height=max(h, 560), width_request=940, height_request=560)
         self.app, self.conf, self.p, self.art = app, app.conf, app.p, app.art
         self.section, self.kept, self.was_ready, self.drag, self.turn = None, {}, False, 0, -1
         self.who = self.conf.server and [self.conf.server[k] for k in ("id", "host", "port")]
-        self.view, self.base, self.small, self.seen = None, "list" if self.conf["view"] == "list" else "song", 0, 0
+        self.view, self.base, self.seen = None, "list" if self.conf["view"] == "list" else "song", 0
         Cover.on = self.conf["covers"]
         self.toasts = Adw.ToastOverlay()
         root = self.box = Gtk.Box(orientation=V)
@@ -235,18 +236,6 @@ class Window(Adw.ApplicationWindow):
         k = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         k.connect("key-pressed", self._key)
         self.add_controller(k)
-        mid = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 880sp"))
-        self.add_breakpoint(mid)
-        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 720sp"))
-        for b, n in ((mid, 1), (bp, 2)):  # quanto e' stretta la finestra: 1 = niente pannello, 2 = come un telefono
-            b.connect("apply", lambda *_, n=n: self._fit(n))
-            b.connect("unapply", lambda *_: self._fit(0))
-        bp.add_setter(self.split, "collapsed", True)
-        bp.add_setter(self.now_box, "orientation", V)
-        bp.add_setter(self.now_slot, "visible", False)
-        for w in (self.times, self.wide, self.queue_b, self.stop_b):
-            bp.add_setter(w, "visible", False)
-        self.add_breakpoint(bp)
         self.connect("close-request", self._close)
         self.p.connect("changed", lambda *_: self.refresh())
         self.p.connect("queue", lambda *_: self.load_queue())
@@ -363,10 +352,6 @@ class Window(Adw.ApplicationWindow):
             self.full_top.set_reveal_child(on)
             self.full_box.set_cursor(None if on else Gdk.Cursor.new_from_name("none"))
 
-    def _fit(self, n):
-        self.small = n
-        self.panel.set_show_sidebar(self.view == "song" and not n)
-
     def set_view(self, v):
         """list = elenco, song = elenco e brano, cover = copertina, text = testo."""
         if v not in dict(VIEWS):
@@ -384,7 +369,7 @@ class Window(Adw.ApplicationWindow):
                 self.box.append(self.bar)
         self.root.set_visible_child_name({"cover": "full", "text": "now"}.get(v, "home"))
         self.lyr_b.set_active(v == "text")
-        self._fit(self.small)
+        self.panel.set_show_sidebar(v == "song")
         if full:
             self._controls(True)
         self.refresh()
