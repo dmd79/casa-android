@@ -117,10 +117,14 @@ object Comp {
         for (c in all) try { ComplicationDataSourceUpdateRequester.create(ctx, ComponentName(ctx, c)).requestUpdateAll() } catch (e: Exception) { }
     }
 
-    /** Valori di piu' di 45 s: si rileggono (anche gli Accessi) e si ridisegna. */
+    /**
+     * Valori di piu' di 14 minuti: si rileggono (anche gli Accessi) e si ridisegna.
+     * Cancelli e clima cambiati arrivano gia' con la notifica push, senza rete:
+     * questa rilettura serve solo per le temperature (prima ogni minuto: batteria).
+     */
     fun freshen(ctx: Context) {
         val p = Api.prefs(ctx)
-        if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("comp_t", 0) < 45000) return
+        if (!Api.hasLogin(ctx) || System.currentTimeMillis() - p.getLong("comp_t", 0) < 14 * 60_000L) return
         p.edit().putLong("comp_t", System.currentTimeMillis()).apply()
         Urgent.run(ctx, "comp") {
             S.load(ctx, withGates = true)

@@ -56,7 +56,7 @@
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
             </intent-filter>
             <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT" />
-            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="60" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="900" />
             <meta-data android:name="android.support.wearable.complications.PROVIDER_CONFIG_ACTION" android:value="me.synology.davidevinavil.casa.wear.COMP_CONFIG" />
         </service>
         <service android:name=".OpenComp" android:exported="true" android:label="@string/comp_open" android:icon="@drawable/g_cancello"
@@ -65,7 +65,7 @@
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
             </intent-filter>
             <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT" />
-            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="60" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="900" />
         </service>
         <service android:name=".SensComp" android:exported="true" android:label="@string/comp_sens" android:icon="@drawable/ic_gate"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
@@ -73,7 +73,7 @@
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
             </intent-filter>
             <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT" />
-            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="60" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="900" />
             <meta-data android:name="android.support.wearable.complications.PROVIDER_CONFIG_ACTION" android:value="me.synology.davidevinavil.casa.wear.COMP_CONFIG" />
         </service>
         <service android:name=".ThermoComp" android:exported="true" android:label="@string/comp_thermo" android:icon="@drawable/t_flame"
@@ -82,7 +82,7 @@
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
             </intent-filter>
             <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT" />
-            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="60" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="900" />
             <meta-data android:name="android.support.wearable.complications.PROVIDER_CONFIG_ACTION" android:value="me.synology.davidevinavil.casa.wear.COMP_CONFIG" />
         </service>
         <service android:name=".AcComp" android:exported="true" android:label="@string/comp_ac" android:icon="@drawable/t_power"
@@ -91,7 +91,7 @@
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
             </intent-filter>
             <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT" />
-            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="60" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="900" />
             <meta-data android:name="android.support.wearable.complications.PROVIDER_CONFIG_ACTION" android:value="me.synology.davidevinavil.casa.wear.COMP_CONFIG" />
         </service>
     </application>
