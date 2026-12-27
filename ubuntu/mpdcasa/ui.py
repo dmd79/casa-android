@@ -244,7 +244,7 @@ class Window(Adw.ApplicationWindow):
         bp.add_setter(self.split, "collapsed", True)
         bp.add_setter(self.now_box, "orientation", V)
         bp.add_setter(self.now_slot, "visible", False)
-        for w in (self.times, self.wide, self.queue_b):
+        for w in (self.times, self.wide, self.queue_b, self.stop_b):
             bp.add_setter(w, "visible", False)
         self.add_breakpoint(bp)
         self.connect("close-request", self._close)
@@ -413,7 +413,8 @@ class Window(Adw.ApplicationWindow):
         mid = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
         self.play = button("media-playback-start-symbolic", "Riproduci o pausa (spazio)", p.toggle, "circular", "suggested-action")
         self.play.set_size_request(44, 44)
-        for b in (button("media-skip-backward-symbolic", "Precedente", p.prev, "flat", "circular"), self.play, button("media-skip-forward-symbolic", "Successivo", p.next, "flat", "circular")):
+        self.stop_b = button("media-playback-stop-symbolic", "Ferma", p.stop, "flat", "circular")
+        for b in (button("media-skip-backward-symbolic", "Precedente", p.prev, "flat", "circular"), self.play, self.stop_b, button("media-skip-forward-symbolic", "Successivo", p.next, "flat", "circular")):
             mid.append(b)
         right = Gtk.Box(spacing=2, halign=Gtk.Align.END)
         self.times = label("", "dim-label", "caption", "numeric", margin_end=8, ellipsize=Pango.EllipsizeMode.NONE)
@@ -530,6 +531,7 @@ class Window(Adw.ApplicationWindow):
         self.artist.set_label((s.sub or ("Deezer" if p.deezer else "")) if s else "")
         self.cover.set(self.art, self.art.key(s), s and s.file)
         self.play.set_icon_name("media-playback-pause-symbolic" if st.going else "media-playback-start-symbolic")
+        self.stop_b.set_sensitive(st.state != "stop")
         self.mix.set_visible(p.deezer)
         self.vol.set_visible(not p.deezer and st.volume is not None)
         if st.volume is not None and GLib.get_monotonic_time() - self.vol_at > 1000000:
