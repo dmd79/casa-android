@@ -177,10 +177,13 @@ class List(Gtk.ScrolledWindow):
         f.connect("setup", self._setup)
         f.connect("bind", self._bind)
         f.connect("unbind", self._unbind)
-        self.view = Gtk.ListView(model=Gtk.NoSelection(model=self.store), factory=f, single_click_activate=True)
+        self.view = self._make(Gtk.NoSelection(model=self.store), f)
         self.view.add_css_class("elenco")
         self.view.connect("activate", self._activate)
         self.set_child(self.view)
+
+    def _make(self, model, f):
+        return Gtk.ListView(model=model, factory=f, single_click_activate=True)
 
     def _setup(self, _, li):
         b = Gtk.Box(spacing=12)
@@ -232,12 +235,8 @@ class List(Gtk.ScrolledWindow):
 
     def _menu(self, li, w, x=None, y=None):
         items = li.get_item() and self.menu_of(li.get_item())
-        if items and x is not None:
-            # il menu si aggancia all'elenco: agganciato alla riga la lascerebbe evidenziata
-            ok, p = w.compute_point(self, Graphene.Point().init(x, y))
-            menu(self, items, p.x, p.y) if ok else menu(w, items, x, y)
-        elif items:
-            menu(w, items)
+        if items:
+            menu(w, items, x, y)
 
     def _activate(self, _, pos):
         self.activate(self.store.get_item(pos), self.bound.get(pos) or self.view)
@@ -311,6 +310,39 @@ class List(Gtk.ScrolledWindow):
             self.queue_draw()
             return True
         self.add_tick_callback(step)
+
+
+class Grid(List):
+    """Come List, ma a icone: copertina grande con titolo e una riga sotto."""
+
+    def _make(self, model, f):
+        v = Gtk.GridView(model=model, factory=f, single_click_activate=True, min_columns=2, max_columns=10)
+        v.add_css_class("icone")
+        return v
+
+    def _setup(self, _, li):
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        b.cover = Cover(132, css="media", halign=Gtk.Align.CENTER, margin_bottom=4)
+        b.title, b.sub = label(xalign=0.5, max_width_chars=16), label("", "dim-label", "caption", xalign=0.5, max_width_chars=18)
+        for w in (b.cover, b.title, b.sub):
+            b.append(w)
+        g = Gtk.GestureClick(button=3)
+        g.connect("pressed", lambda g, n, x, y: self._right(g, li, b, x, y))
+        b.add_controller(g)
+        li.set_child(b)
+
+    def _bind(self, _, li):
+        r, b = li.get_item(), li.get_child()
+        self.bound[li.get_position()] = b
+        b.row = r
+        b.title.set_label(r.title)
+        b.title.set_tooltip_text(r.title)
+        b.sub.set_label(r.sub)
+        b.cover.keep = True
+        b.cover.set_visible(True)
+        b.cover.set(self.art, r.key, r.src, icon=r.icon)
+        b.set_opacity(0.45 if r.dim else 1)
+        self._mark(b)
 
 
 class Tree(List):

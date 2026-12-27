@@ -243,6 +243,8 @@ def settings(win):
     c = switch(g, "Mostra le copertine", "", conf["covers"], put("covers", win.covers))
     r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+    g = group("look", "Deezer")
+    combo(g, "Brani, album, playlist e artisti", "Si cambia anche dal pulsante in alto nelle pagine di Deezer", ["A icone", "A elenco"], [True, False], conf["dz_icons"], put("dz_icons", win.dz_views))
     g = group("look", "Voci nella barra laterale")
     for k, t, icon in win.all_sections[1:]:
         def show(on, k=k):

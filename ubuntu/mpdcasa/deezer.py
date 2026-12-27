@@ -3,6 +3,7 @@ import http.client
 import json
 import socket
 import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 
 from .mpd import Song, Status, num
@@ -24,6 +25,8 @@ class Item:
     tracks: int | None = None
     available: bool = True
     mine: bool = False
+    kind: str = ""  # album, single, ep, compile (dal catalogo)
+    date: str = ""  # anno-mese-giorno di uscita
 
 
 def item(j, tipo="track"):
@@ -49,6 +52,7 @@ class State:
     resume: str | None = None
     reason: str | None = None
     flow: bool = False
+    add_top: bool = False  # il ponte sa aggiungere in cima (dalla 1.6)
 
     @property
     def active(self):
@@ -58,7 +62,7 @@ class State:
 def state(j):
     t, i, n = j.get("track"), int(num(j.get("index"))), int(num(j.get("length")))
     r = j.get("repeat") or "none"
-    s = State(j.get("state") or "offline", j.get("version"), reason=j.get("reason"), flow=bool(j.get("flow")))
+    s = State(j.get("state") or "offline", j.get("version"), reason=j.get("reason"), flow=bool(j.get("flow")), add_top=bool(j.get("add_top")))
     s.status = Status({"playing": "play", "paused": "pause", "loading": "load"}.get(s.state, "stop"), None, num(j.get("elapsed")), num(j.get("duration")),
                       bool(j.get("shuffle")), r != "none", r == "one", i if n else -1, f"d{i}", n)
     if t:
@@ -70,6 +74,32 @@ def state(j):
     if j.get("resume"):
         s.resume = f"{j['resume'].get('title') or ''} · {int(num(j['resume'].get('index'))) + 1} di {n}"
     return s
+
+
+CATALOG = "https://api.deezer.com"  # pubblico: non serve l'account, e il ponte non c'entra
+
+
+def releases(artist):
+    """Album, singoli ed EP di un artista, dal piu' recente. Chiamata bloccante."""
+    url, r, seen = f"{CATALOG}/artist/{artist.id}/albums?limit=100", [], set()
+    for _ in range(6):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "MPD Ubuntu"}), timeout=12) as f:
+                j = json.load(f)
+        except ValueError:
+            raise OSError("risposta non valida") from None
+        if "error" in j:
+            raise DzError("Deezer: " + str(j["error"].get("message") or "errore"))
+        for x in j.get("data") or []:
+            d = x.get("release_date") or ""
+            k = ((x.get("title") or "").lower(), d, x.get("record_type"))
+            if k not in seen:  # la stessa uscita c'e' spesso due volte (versione esplicita e no)
+                seen.add(k)
+                r.append(Item("album", int(x["id"]), x.get("title") or "", artist.title, cover=x.get("cover_big") or None, kind=x.get("record_type") or "", date="" if d.startswith("0000") else d))
+        url = j.get("next") or ""
+        if not url.startswith(CATALOG):
+            break
+    return sorted(r, key=lambda i: i.date, reverse=True)
 
 
 class Api:

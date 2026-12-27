@@ -2,6 +2,7 @@
 import os
 import threading
 import urllib.request
+import weakref
 
 import gi
 
@@ -12,16 +13,18 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 from . import APP_ID, NOME, VERSIONE, lyrics, mpd  # noqa: E402
 from .art import Art  # noqa: E402
 from .conf import Conf  # noqa: E402
-from .deezer import Item  # noqa: E402
+from .deezer import Item, releases  # noqa: E402
 from .impostazioni import edit_player, settings  # noqa: E402
 from .mpd import END, REPLACE, START  # noqa: E402
 from .mpris import Mpris  # noqa: E402
 from .player import Player  # noqa: E402
-from .widgets import Cover, Full, List, Row, Tree, button, clock, label, menu  # noqa: E402
+from .widgets import Cover, Full, Grid, List, Row, Tree, button, clock, label, menu  # noqa: E402
 
 V, H = Gtk.Orientation.VERTICAL, Gtk.Orientation.HORIZONTAL
 RELEASE = "https://github.com/dmd79/casa-android/releases/latest/download/"
 ICONS = {"album": "media-optical-cd-audio-symbolic", "playlist": "view-list-symbolic", "artist": "avatar-default-symbolic", "track": "folder-music-symbolic"}
+KINDS = {"album": "Album", "single": "Singolo", "ep": "EP", "compile": "Raccolta"}
+MONTHS = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
 SECTIONS = [("coda", "In coda", "view-list-ordered-symbolic"), ("deezer", "Deezer", "audio-headphones-symbolic"), ("cartelle", "Cartelle", "folder-symbolic"),
             ("playlist", "Playlist", "view-list-symbolic"), ("radio", "Radio", "audio-speakers-symbolic"), ("cerca", "Cerca", "system-search-symbolic")]
 VIEWS = [("list", "Solo elenco"), ("song", "Elenco e brano in esecuzione"), ("cover", "Copertina a tutta finestra"), ("text", "Testo della canzone")]
@@ -40,6 +43,8 @@ CSS = """
 .copertina.media { border-radius: 10px; }
 .copertina.grande { border-radius: 14px; }
 .titolo { font-weight: bold; }
+.icone { background: none; padding: 4px 8px; }
+.icone > child { padding: 8px 4px; border-radius: 12px; }
 .carta { padding: 8px; border-radius: 12px; font-weight: normal; }
 .etichetta { background: alpha(@accent_bg_color, 0.18); color: @accent_color; border-radius: 99px; padding: 2px 10px; font-size: 0.85em; font-weight: bold; }
 .verso { font-size: 1.7em; font-weight: 600; padding: 8px 14px; border-radius: 10px; opacity: 0.42; }
@@ -220,6 +225,7 @@ class Window(Adw.ApplicationWindow):
         # sotto questa misura non si va: ci sta sempre tutto e nessun pulsante si nasconde
         super().__init__(application=app, title="MPD", default_width=max(w, 940), default_height=max(h, 560), width_request=940, height_request=560)
         self.app, self.conf, self.p, self.art = app, app.conf, app.p, app.art
+        self.dz_boxes, self.dz_switches = weakref.WeakSet(), weakref.WeakSet()
         self.section, self.kept, self.was_ready, self.drag, self.turn = None, {}, False, 0, -1
         self.who = self.conf.server and [self.conf.server[k] for k in ("id", "host", "port")]
         self.view, self.base, self.seen = None, "list" if self.conf["view"] == "list" else "song", 0
@@ -983,13 +989,14 @@ class Window(Adw.ApplicationWindow):
     # Deezer
     def dz_items(self, i, whole=None):
         p = self.p
+        add = ([("Aggiungi sopra", lambda: p.dz_add(i, True))] if p.dz and p.dz.add_top else []) + [("Aggiungi sotto", lambda: p.dz_add(i))]
         if i.type == "track":
-            r = [("Riproduci", lambda: p.dz_from(whole or [i], i))]
-            return r + [("Avvia mix", lambda: p.dz_mix(i.id, i.title)), ("Aggiungi in fondo alla coda", lambda: p.dz_add(i)), ("Aggiungi a una playlist…", lambda: self.to_playlist(i.id, i.title))]
-        return [("Riproduci", lambda: p.dz_play(i)), ("Riproduci in ordine casuale", lambda: p.dz_play(i, True)), ("Aggiungi in fondo alla coda", lambda: p.dz_add(i))]
+            return [("Sostituisci la coda", lambda: p.dz_from(whole or [i], i)), *add, None,
+                    ("Avvia mix", lambda: p.dz_mix(i.id, i.title)), ("Aggiungi a una playlist…", lambda: self.to_playlist(i.id, i.title))]
+        return [("Sostituisci la coda", lambda: p.dz_play(i)), ("Sostituisci, in ordine casuale", lambda: p.dz_play(i, True)), *add]
 
-    def dz_list(self, l, whole=True):
-        """whole: il brano scelto parte con tutto l'elenco dietro; nella ricerca parte da solo."""
+    def dz_list(self, l, whole=True, sub=None):
+        """Voci di Deezer, a icone o a elenco. whole: il brano scelto parte con tutto l'elenco dietro; nella ricerca da solo."""
         def items(r):
             return self.dz_items(r.data, l if whole else None) if r.data.available else [("Non disponibile su Deezer", lambda: None)]
 
@@ -998,11 +1005,49 @@ class Window(Adw.ApplicationWindow):
                 menu(w, items(r))
             else:
                 self.nav.push(self.page_dz_list(r.data))
-        x = List(self.art, act, items)
-        x.fill([item_row(i) for i in l])
-        return x
+        box = Adw.Bin(vexpand=True)
+
+        def draw():
+            x = (Grid if self.conf["dz_icons"] else List)(self.art, act, items)
+            rows = [item_row(i) for i in l]
+            for r in rows:
+                if sub:
+                    r.sub = sub(r.data)
+                elif self.conf["dz_icons"] and r.data.type == "track":
+                    r.sub = r.data.artist
+            x.fill(rows)
+            box.set_child(x)
+        box.draw = draw
+        draw()
+        self.dz_boxes.add(box)
+        return box
+
+    def dz_views(self):
+        """Icone o elenco: cambiano subito tutte le pagine di Deezer aperte."""
+        for b in list(self.dz_boxes):
+            b.draw()
+        for b in list(self.dz_switches):
+            b.draw()
+
+    def dz_switch(self, pg):
+        def flip():
+            self.conf["dz_icons"] = not self.conf["dz_icons"]
+            self.dz_views()
+        b = button("view-grid-symbolic", "", flip)
+
+        def draw():
+            on = self.conf["dz_icons"]
+            b.set_icon_name("view-list-symbolic" if on else "view-grid-symbolic")
+            b.set_tooltip_text("Mostra a elenco" if on else "Mostra a icone")
+        b.draw = draw
+        draw()
+        self.dz_switches.add(b)
+        pg.head.pack_end(b)
 
     def page_dz_list(self, i):
+        if i.type == "artist":
+            return self.page_dz_artist(i)
+
         def load(pg):
             pg.stack.set_visible_child_name("wait")
 
@@ -1012,14 +1057,91 @@ class Window(Adw.ApplicationWindow):
                 pg.content(self.dz_list(l)) if l else pg.message("Nessun brano", icon=ICONS["track"])
             self.p.dzfetch(lambda a: a.items("/my/tracks" if i.type == "favorites" else f"/{i.type}/{i.id}"), got)
         pg = Page(i.title, load)
+        self._dz_play(pg, i)
+        return pg
+
+    def _dz_play(self, pg, i):
         b = Gtk.Button(child=Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Riproduci"))
         b.connect("clicked", lambda w: menu(w, self.dz_items(i)))
         pg.head.pack_end(b)
+        self.dz_switch(pg)
+
+    def page_dz_artist(self, i):
+        """Artista: brani piu' ascoltati, ultime uscite, discografia."""
+        pg = Page(i.title)
+        tabs = Gtk.Box(halign=Gtk.Align.CENTER, margin_top=8, margin_bottom=8)
+        tabs.add_css_class("linked")
+        body = Gtk.Stack(vexpand=True)
+        box = Gtk.Box(orientation=V)
+        box.append(tabs)
+        box.append(body)
+        got = {}  # letture gia' fatte: "top" i brani, "albums" le uscite
+
+        def when(x):
+            y, m = x.date[:4], x.date[5:7]
+            return f"{MONTHS[int(m) - 1]} {y}" if m.isdigit() and 1 <= int(m) <= 12 else y
+
+        def draw(k):
+            old = body.get_child_by_name(k)
+            if old:
+                body.remove(old)
+            l, err = got.get("top" if k == "top" else "albums", (None, None))
+            if err:
+                b = Gtk.Button(label="Riprova", halign=Gtk.Align.CENTER)
+                b.add_css_class("pill")
+                b.connect("clicked", lambda *_: show(k, True))
+                w = Adw.StatusPage(title=GLib.markup_escape_text(err), icon_name="dialog-warning-symbolic", child=b)
+            elif l is None:
+                w = Gtk.Spinner(spinning=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, width_request=32, height_request=32)
+            else:
+                if k == "new":
+                    l, sub = l[:40], lambda x: " · ".join(t for t in (KINDS.get(x.kind, ""), when(x)) if t)
+                elif k == "all":
+                    l, sub = [x for x in l if x.kind == "album"], lambda x: x.date[:4]
+                else:
+                    sub = None
+                w = self.dz_list(l, True, sub) if l else Adw.StatusPage(title="Niente da mostrare", icon_name=ICONS["album"])
+            body.add_named(w, k)
+
+        def show(k, again=False):
+            src = "top" if k == "top" else "albums"
+            if again:
+                got.pop(src, None)
+            ask = src not in got
+            if ask:
+                got[src] = (None, None)
+            if ask or not body.get_child_by_name(k):
+                draw(k)
+            body.set_visible_child_name(k)
+
+            def done(l, err):
+                got[src] = (l, err)
+                for x in ("top",) if src == "top" else ("new", "all"):
+                    if body.get_child_by_name(x):
+                        on = body.get_visible_child_name() == x
+                        draw(x)
+                        if on:
+                            body.set_visible_child_name(x)
+            if ask:
+                if src == "top":
+                    self.p.dzfetch(lambda a: a.items(f"/artist/{i.id}"), done)
+                else:
+                    self.p.background(lambda: releases(i), done)
+        first = None
+        for k, t in (("top", "Più ascoltati"), ("new", "Ultime uscite"), ("all", "Discografia")):
+            b = Gtk.ToggleButton(label=t, group=first, active=first is None)
+            first = first or b
+            b.connect("toggled", lambda b, k=k: b.get_active() and show(k))
+            tabs.append(b)
+        self._dz_play(pg, i)
+        pg.content(box)
+        show("top")
         return pg
 
     def page_dz_all(self, title, l):
         pg = Page(title)
         pg.content(self.dz_list(l))
+        self.dz_switch(pg)
         return pg
 
     def page_dz(self):
@@ -1051,6 +1173,7 @@ class Window(Adw.ApplicationWindow):
             every = Gtk.Button(label="Mostra tutto", visible=False)
             every.add_css_class("flat")
             head.append(every)
+            every.connect("clicked", lambda *_: self.nav.push(self.page_dz_all(title, every.all)))
             flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, column_spacing=4, row_spacing=4, min_children_per_line=2, max_children_per_line=7)
             info = label("carico…", "dim-label")
             for w in (head, info, flow):
@@ -1063,7 +1186,7 @@ class Window(Adw.ApplicationWindow):
                 pg.error = pg.error or bool(err)
                 l = l or []
                 every.set_visible(len(l) > 21)
-                every.connect("clicked", lambda *_: self.nav.push(self.page_dz_all(title, l)))
+                every.all = l
                 for i in l[:21]:
                     c = Gtk.Box(orientation=V, spacing=6)
                     cv = Cover(132, ICONS[i.type], "media", halign=Gtk.Align.CENTER)
@@ -1132,6 +1255,7 @@ class Window(Adw.ApplicationWindow):
         pills()
         self._entry(pg, "Cerca su Deezer", lambda t: (q.update(text=t), search()))
         pg.head.pack_end(button("view-refresh-symbolic", "Ricarica playlist e album", pg.reload))
+        self.dz_switch(pg)
         return pg
 
     def to_playlist(self, track, title):

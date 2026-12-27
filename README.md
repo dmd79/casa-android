@@ -127,6 +127,9 @@ Deezer e testi. Finestra GTK4/libadwaita scritta in Python, pacchetto
   finché l'app è aperta.
 - **Cartelle**: albero a sinistra, contenuto a destra; tasto destro su entrambi per
   sostituire la coda o aggiungere sopra o sotto.
+- **Deezer**: a icone o a elenco; di ogni artista brani piu' ascoltati, ultime uscite
+  e discografia (dal catalogo pubblico, senza passare dal player). `Aggiungi sopra`
+  richiede deezer-ponte 1.6.
 - **Viste**: solo elenco, elenco e brano in esecuzione (anche col testo),
   copertina a tutta finestra, testo della canzone.
 - **Impostazioni** in `~/.config/mpd-casa`, copertine in `~/.cache/mpd-casa`.

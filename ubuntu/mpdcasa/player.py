@@ -345,6 +345,19 @@ class Player(GObject.Object):
             GLib.idle_add(lambda: (done(r, err), False)[1])
         threading.Thread(target=run, daemon=True).start()
 
+    def background(self, f, done):
+        """Letture da internet che non passano dal player."""
+        def run():
+            r = err = None
+            try:
+                r = f()
+            except DzError as e:
+                err = str(e)
+            except (OSError, ValueError, KeyError):
+                err = "Internet non risponde"
+            GLib.idle_add(lambda: (done(r, err), False)[1])
+        threading.Thread(target=run, daemon=True).start()
+
     def dzfetch(self, f, done):
         def run():
             r = err = None
@@ -445,8 +458,8 @@ class Player(GObject.Object):
     def dz_mix(self, ident, title):
         self.dzdo(lambda a: a.post("/play", type="mix", id=ident), f"Mix da {title}")
 
-    def dz_add(self, i):
-        self.dzdo(lambda a: a.post("/add", type=i.type, **({} if i.type == "favorites" else {"id": i.id})), f"{i.title}: in coda")
+    def dz_add(self, i, top=False):
+        self.dzdo(lambda a: a.post("/add", type=i.type, **({} if i.type == "favorites" else {"id": i.id}), **({"top": True} if top else {})), f"{i.title}: aggiunto {'sopra' if top else 'sotto'}")
 
     def dz_resume(self):
         self.dzdo(self._c("resume"), "Deezer: riprende")

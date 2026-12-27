@@ -9,7 +9,7 @@ FILE = os.path.join(DIR, "conf.json")
 BASE = {"servers": [], "active": None, "theme": "system", "seek": 10, "covers": True, "radio": "RADIO", "size": [1060, 720],
         "center": True, "queue_start": "last", "queue_at": 0.0,  # coda: centrata sul brano, o dall'ultimo punto ("last") o dall'inizio ("top")
         "view": "song", "fit": True, "panel_text": False, "hide": [],
-        "folder": "", "tree": 230}  # vista all'avvio, copertina intera o che riempie, testo nel pannello, voci spente; ultima cartella e larghezza dell'albero
+        "folder": "", "tree": 230, "dz_icons": True}  # vista all'avvio, copertina intera o che riempie, testo nel pannello, voci spente; ultima cartella e larghezza dell'albero; Deezer a icone o a elenco
 
 
 class Conf:
