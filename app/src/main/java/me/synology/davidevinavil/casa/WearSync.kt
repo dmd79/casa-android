@@ -47,6 +47,7 @@ class PhoneWear : WearableListenerService() {
             "/casa/cam/start" -> { val cam = String(e.data); Handler(Looper.getMainLooper()).post { CamStream.start(ctx, e.sourceNodeId, cam) }; return }
             "/casa/cam/keep" -> { CamStream.keep(); return }
             "/casa/cam/stop" -> { CamStream.stop(); return }
+            "/casa/fg" -> { Push.watchFg(ctx, String(e.data) == "1"); return }
             "/casa/diag" -> { WatchDiag.text.value = String(e.data); WatchDiag.at.value = System.currentTimeMillis(); return }
         }
         if (e.path != "/casa/need") return

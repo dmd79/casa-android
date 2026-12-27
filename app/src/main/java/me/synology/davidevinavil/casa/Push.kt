@@ -61,8 +61,15 @@ object Push {
         }
     }
 
-    /** All'orologio abbinato: rilegge e aggiorna riquadri e complicazioni. */
+    /** Casa Wear aperta e visibile (lo dice l'orologio): solo allora gli si girano gli avvisi. */
+    fun watchFg(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("wfg", on).putLong("wfg_t", System.currentTimeMillis()).apply() }
+
+    /** All'orologio abbinato, solo con Casa Wear aperta: stato nuovo subito sullo schermo. */
     fun toWatch(ctx: Context, data: Map<String, String>) {
+        // app chiusa: niente (non si sveglia l'orologio); "aperta" vale al massimo 30 min,
+        // nel caso l'avviso di chiusura non sia arrivato
+        val p = p(ctx)
+        if (!p.getBoolean("wfg", false) || System.currentTimeMillis() - p.getLong("wfg_t", 0) > 30 * 60_000L) return
         try {
             val body = JSONObject(data as Map<*, *>).toString().toByteArray()
             Wearable.getNodeClient(ctx).connectedNodes.addOnSuccessListener { nodes ->

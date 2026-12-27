@@ -123,9 +123,26 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         S.fg.value = true
         Alone.start(this)
+        PhoneFg.tell(this, true)
         // a ogni apertura: ultimi dati mandati dal telefono (accesso, sensori dei condizionatori)
         lifecycleScope.launch { AuthSync.pull(applicationContext) }
     }
     override fun onResume() { super.onResume(); Upd.resume(this) }
-    override fun onStop() { S.fg.value = false; Alone.stop(); super.onStop() }
+    override fun onStop() { S.fg.value = false; Alone.stop(); PhoneFg.tell(this, false); super.onStop() }
+}
+
+/**
+ * Al telefono: app aperta e visibile, o chiusa. Il telefono gira le notifiche
+ * push all'orologio solo mentre e' aperta (ad app chiusa l'orologio non si sveglia;
+ * all'apertura si rilegge tutto).
+ */
+object PhoneFg {
+    fun tell(ctx: android.content.Context, on: Boolean) {
+        val c = ctx.applicationContext
+        try {
+            com.google.android.gms.wearable.Wearable.getNodeClient(c).connectedNodes.addOnSuccessListener { l ->
+                l.forEach { n -> com.google.android.gms.wearable.Wearable.getMessageClient(c).sendMessage(n.id, "/casa/fg", (if (on) "1" else "0").toByteArray()) }
+            }
+        } catch (e: Exception) { }
+    }
 }

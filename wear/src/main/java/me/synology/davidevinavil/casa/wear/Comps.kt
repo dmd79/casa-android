@@ -113,7 +113,9 @@ class AcComp : CasaComp() { override val kind = 'a' }
 object Comp {
     private val all = listOf(GateComp::class.java, OpenComp::class.java, SensComp::class.java, ThermoComp::class.java, AcComp::class.java)
 
+    // complicazioni tolte (non usate, e rileggevano dal relay di continuo): niente da aggiornare
     fun refresh(ctx: Context) {
+        return
         for (c in all) try { ComplicationDataSourceUpdateRequester.create(ctx, ComponentName(ctx, c)).requestUpdateAll() } catch (e: Exception) { }
     }
 
