@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
                         composable("dzsong") { DzSongScreen(nav) }
                         composable("outputs") { OutputsScreen() }
                         composable("settings") { SettingsScreen(nav) }
+                        composable("clearcovers") { ClearCoversScreen(nav) }
                         composable("servers") { ServersScreen(nav) }
                         composable("server") { ServerScreen(nav) }
                         composable("scan") { ScanScreen(nav) }

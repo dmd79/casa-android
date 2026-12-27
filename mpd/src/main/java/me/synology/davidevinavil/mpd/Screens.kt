@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -271,7 +272,7 @@ fun SettingsScreen(nav: NavController) {
             // all'apertura: si caricano quando si vedono (e restano salvate); tutto: in sottofondo, solo sul Wi-Fi
             item { Item("Caricamento", if (Conf.coverAll) "in sottofondo, solo Wi-Fi e in carica" else "quelle che vedi", value = if (Conf.coverAll) "tutto in cache" else "all'apertura") { Conf.coverAll(!Conf.coverAll); Covers.schedule(ctx); Covers.refresh(ctx) } }
             item { LaunchedEffect(Unit) { Covers.refresh(ctx) }; Info(Covers.info) }
-            item { Item("Svuota cache copertine") { Covers.clear(ctx); Covers.schedule(ctx) } }
+            item { Item("Svuota cache copertine") { nav.navigate("clearcovers") } }
         }
         item { Item("Schermo acceso", "con l'app aperta", value = si(Conf.screenOn)) { Conf.screenOn(!Conf.screenOn) } }
         item { Item("Radio", if (Conf.replace) "sostituisce la coda" else "si aggiunge in fondo", R.drawable.ic_radio) { Conf.replace(!Conf.replace) } }
@@ -414,6 +415,28 @@ fun PadScreen(kind: String, nav: NavController) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp * k)) {
                 if (host) Key("abc", 50f) { text() }
                 Key("OK", 66f, TEAL_D) { ok() }
+            }
+        }
+    }
+}
+
+/** Conferma prima di svuotare la cache delle copertine: cestino rosso = svuota, ✕ = niente. */
+@Composable
+fun ClearCoversScreen(nav: NavController) {
+    val ctx = LocalContext.current
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 28.dp)) {
+            Text("Svuotare la cache delle copertine?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("si riscaricano in carica", color = Color(0xFFAAAAAA), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF333333)).clickable { nav.popBackStack() }, contentAlignment = Alignment.Center) {
+                    Text("✕", color = Color.White, fontSize = 20.sp)
+                }
+                Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFC0392B)).clickable {
+                    Covers.clear(ctx); Covers.schedule(ctx); nav.popBackStack()
+                }, contentAlignment = Alignment.Center) {
+                    androidx.wear.compose.material.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_delete), "Svuota", tint = Color.White, modifier = Modifier.size(24.dp))
+                }
             }
         }
     }

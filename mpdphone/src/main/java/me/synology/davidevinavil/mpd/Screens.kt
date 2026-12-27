@@ -436,6 +436,7 @@ fun SettingsScreen(nav: Nav) {
     val act = LocalContext.current as? Activity
     val ctx = LocalContext.current
     var theme by remember { mutableStateOf(false) }
+    var clear by remember { mutableStateOf(false) }
     var seek by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(Art.size()) }
     Page({ Bar("Impostazioni", onBack = { nav.back() }) }, nav) {
@@ -460,7 +461,7 @@ fun SettingsScreen(nav: Nav) {
                 Two("Copertine", "salvate sul telefono: $size")
                 Switch(Conf.cover, { Conf.cover(it); if (!it) Art.reset() }, modifier = Modifier.padding(end = 14.dp))
             }
-            SetRow("Svuota cache copertine") { Art.clear(ctx); size = Art.size() }
+            SetRow("Svuota cache copertine") { clear = true }
             var free by remember { mutableStateOf(Tunnel.free(ctx)) }
             LaunchedEffect(Unit) { while (true) { delay(1500); free = Tunnel.free(ctx) } }
             SetRow("Orologio senza Wi-Fi", sub = if (free) "attivo: l'orologio passa da questo telefono" else "tocca per permetterlo anche a schermo spento") { if (!free) act?.let { askFree(it) } }
@@ -469,6 +470,10 @@ fun SettingsScreen(nav: Nav) {
             SetRow("Versione", BuildConfig.VERSION_NAME) { }
         }
     }
+    if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("Svuotare la cache delle copertine?") },
+        text = { Text("Le copertine salvate vengono cancellate e riscaricate quando servono.") },
+        dismissButton = { androidx.compose.material3.TextButton({ clear = false }) { Text("Annulla") } },
+        confirmButton = { androidx.compose.material3.TextButton({ Art.clear(ctx); size = Art.size(); clear = false }) { Text("Svuota", color = androidx.compose.material3.MaterialTheme.colorScheme.error) } })
     if (theme) AlertDialog(onDismissRequest = { theme = false }, title = { Text("Tema") }, text = {
         Column { Theme.entries.forEach { t -> Row(Modifier.fillMaxWidth().clickable { Conf.theme(t); theme = false }, verticalAlignment = Alignment.CenterVertically) { RadioButton(Conf.theme == t, { Conf.theme(t); theme = false }); Text(t.label) } } }
     }, confirmButton = {})
