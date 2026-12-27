@@ -3,4 +3,5 @@
     <string name="app_name">App Launcher</string>
     <string name="tile_desc">Sei app da aprire con un tocco</string>
     <color name="icon_bg">#111111</color>
+    <string name="batt_desc">Batteria: ore dall'ultima ricarica e grafico delle ultime 24 ore</string>
 </resources>

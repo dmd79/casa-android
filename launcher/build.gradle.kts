@@ -25,7 +25,7 @@ android {
         targetSdk = 34
         // da aumentare a ogni modifica di App Launcher: e' il numero che l'orologio confronta
         // per proporre l'aggiornamento (le build nate da modifiche alle altre app non contano)
-        versionCode = 1
+        versionCode = 2
         versionName = "1.$versionCode"
     }
 
@@ -60,6 +60,7 @@ dependencies {
     implementation("androidx.wear.compose:compose-navigation:1.4.0")
     // la scheda
     implementation("androidx.wear.tiles:tiles:1.4.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.wear.protolayout:protolayout:1.2.1")
     implementation("androidx.concurrent:concurrent-futures:1.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

@@ -64,6 +64,7 @@ private val GREY = Color(0xFFB3B3B3)
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        Batt.schedule(this)
         setContent {
             MaterialTheme {
                 val nav = rememberSwipeDismissableNavController()
