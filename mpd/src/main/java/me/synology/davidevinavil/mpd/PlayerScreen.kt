@@ -66,7 +66,6 @@ fun PlayerScreen(nav: NavController) {
     // il permesso della notifica fissa si chiede una volta sola, quando la musica suona
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val ask = rememberAskNotify()
-    LaunchedEffect(Player.status.going) { if (Player.status.going && Conf.live != Show.NONE && !Conf.asked && !Live.allowed(ctx)) { Conf.asked(); ask() } }
     val st = Player.status; val song = Player.song; val info = Player.info
     var turn by remember { mutableStateOf(0) }          // ultimo scatto: il volume resta in vista un momento
     var showVol by remember { mutableStateOf(false) }

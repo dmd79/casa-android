@@ -108,7 +108,8 @@ object Player {
     }
 
     /** App non piu' a schermo: qualche secondo di margine (tastiera, polso abbassato un attimo). */
-    fun stop() { visible = false; bye?.cancel(); bye = scope.launch { delay(4000); if (!Live.on) halt() else Diag.log(app, "app chiusa: resto collegato per la notifica fissa") } }
+    // app chiusa: dopo 4 s ci si scollega sempre (niente notifica fissa, niente rete in sottofondo)
+    fun stop() { visible = false; bye?.cancel(); bye = scope.launch { delay(4000); if (Live.on) Live.stop(app); halt() } }
 
     // ── notifica fissa (Live.kt) ───────────────────────────
 
@@ -123,6 +124,9 @@ object Player {
      */
     fun live() {
         if (!::app.isInitialized) return
+        // notifica fissa tolta: ad app chiusa l'orologio non deve ricevere niente
+        if (Live.on) Live.stop(app)
+        return
         val ok = Conf.live != Show.NONE && Live.allowed(app)
         val going = link.value != null && status.going
         if (!Live.on) { if (ok && going && visible) Live.start(app); return }

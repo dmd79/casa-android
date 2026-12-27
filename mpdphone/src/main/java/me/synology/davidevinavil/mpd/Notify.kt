@@ -157,6 +157,8 @@ class Notify : Service() {
 
     /** Avviso all'orologio: suona (titolo, sotto) oppure niente. */
     private fun watch(playing: Boolean, s: Song?) {
+        // tolto: con l'app dell'orologio chiusa non le si manda niente (si apre e mostra tutto subito)
+        return
         val msg = if (playing && s != null) "1\n" + s.title + "\n" + s.sub + "\n" + (Conf.server?.label ?: "") else "0"
         if (msg == told) return
         told = msg

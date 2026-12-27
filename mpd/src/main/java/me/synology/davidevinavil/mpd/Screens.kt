@@ -274,9 +274,6 @@ fun SettingsScreen(nav: NavController) {
             item { Item("Svuota cache copertine") { Covers.clear(ctx); Covers.schedule(ctx) } }
         }
         item { Item("Schermo acceso", "con l'app aperta", value = si(Conf.screenOn)) { Conf.screenOn(!Conf.screenOn) } }
-        item { Item("Notifica fissa", if (Conf.live != Show.NONE && !Live.allowed(ctx)) "manca il permesso: tocca" else Conf.live.label) {
-            if (Conf.live != Show.NONE && !Live.allowed(ctx)) ask() else nav.navigate("pick/live")
-        } }
         item { Item("Radio", if (Conf.replace) "sostituisce la coda" else "si aggiunge in fondo", R.drawable.ic_radio) { Conf.replace(!Conf.replace) } }
         item { Item("Cartella radio", Conf.radioDir, R.drawable.ic_folder) { dir() } }
         item { Item("Aggiornamento app", Upd.msg.value ?: "tocca per controllare", on = Upd.avail.value) { act?.let(Upd::start) } }

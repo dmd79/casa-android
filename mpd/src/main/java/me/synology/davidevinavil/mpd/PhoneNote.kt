@@ -24,6 +24,8 @@ class PhoneNote : WearableListenerService() {
             return
         }
         if (e.path != "/mpd/phone") return
+        // avviso tolto (ad app chiusa niente): si toglie solo quello eventualmente rimasto
+        getSystemService(NotificationManager::class.java).cancel(ID); return
         val nm = getSystemService(NotificationManager::class.java)
         val p = String(e.data).split('\n')
         if (p.firstOrNull() != "1" || Live.on) { nm.cancel(ID); return }
