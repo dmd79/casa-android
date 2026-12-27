@@ -40,8 +40,8 @@ def tel(m):
     time.sleep(.5)
 def req():
     """Quante volte l'app ha chiesto di accendere il Wi-Fi."""
-    d=sh('adb shell dumpsys connectivity'); l=[x for x in d.split('\n') if PK in x and 'WIFI' in x and 'REQUEST' in x.upper()]
-    return len([x for x in l if re.search(r'\bREGISTER|requestNetwork|request NetworkRequest',x)]), l
+    d=sh('adb shell dumpsys connectivity'); l=[x.strip()[:260] for x in d.split('\n') if PK in x and 'WIFI' in x and re.search(r'\bREGISTER',x)]
+    return len(l), l
 def live():
     d=sh('adb shell dumpsys connectivity'); return any(PK in x and 'TRANSPORT' in x.upper() and 'WIFI' in x and 'REQUEST' in x and 'uid' in x.lower() for x in d.split('NetworkRequestInfo')[0].split('\n'))
 def close(): sh(f'adb shell am force-stop {PK}'); time.sleep(2)

@@ -32,5 +32,5 @@ def serve(c):
     except OSError: pass
     for s in S.values(): s.close()
     c.close()
-s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',6613)); s.listen(20)
+s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',6614)); s.listen(20)
 while True: c,_=s.accept(); threading.Thread(target=serve,args=(c,),daemon=True).start()
