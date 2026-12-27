@@ -6,7 +6,9 @@ import uuid
 DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mpd-casa")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "mpd-casa")
 FILE = os.path.join(DIR, "conf.json")
-BASE = {"servers": [], "active": None, "theme": "system", "seek": 10, "covers": True, "radio": "RADIO", "size": [1060, 720]}
+BASE = {"servers": [], "active": None, "theme": "system", "seek": 10, "covers": True, "radio": "RADIO", "size": [1060, 720],
+        "center": True, "queue_start": "last", "queue_at": 0.0,  # coda: centrata sul brano, o dall'ultimo punto ("last") o dall'inizio ("top")
+        "view": "song", "fit": True, "panel_text": False, "hide": []}  # vista all'avvio, copertina intera o che riempie, testo nel pannello, voci spente
 
 
 class Conf:

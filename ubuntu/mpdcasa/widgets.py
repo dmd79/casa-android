@@ -1,5 +1,7 @@
 """Pezzi dell'interfaccia: copertina, elenco, menu."""
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Graphene, Gsk, Gtk, Pango
+import weakref
+
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Graphene, Gsk, Gtk, Pango
 
 
 def clock(s):
@@ -31,11 +33,14 @@ def menu(widget, items, x=None, y=None):
             sec = Gio.Menu()
             model.append_section(None, sec)
             continue
-        text, f, *on = it
+        text, f, *on = it  # poi, se servono: spunta e scorciatoia
         a = Gio.SimpleAction.new_stateful(f"a{i}", None, GLib.Variant("b", on[0])) if on else Gio.SimpleAction.new(f"a{i}", None)
         a.connect("activate", lambda *_, f=f: f())
         g.add_action(a)
-        sec.append(text.replace("_", "__"), f"voce.a{i}")
+        voce = Gio.MenuItem.new(text.replace("_", "__"), f"voce.a{i}")
+        if len(on) > 1:
+            voce.set_attribute_value("accel", GLib.Variant("s", on[1]))
+        sec.append_item(voce)
     p = Gtk.PopoverMenu.new_from_model(model)
     p.insert_action_group("voce", g)
     p.set_parent(widget)
@@ -54,13 +59,18 @@ def menu(widget, items, x=None, y=None):
 class Cover(Adw.Bin):
     """Copertina quadrata con gli angoli tondi; finche' non arriva mostra un'icona."""
 
+    on, all = True, weakref.WeakSet()  # impostazione "Mostra le copertine"
+
     def __init__(self, size, icon="folder-music-symbolic", css="", small=None, **p):
         super().__init__(overflow=Gtk.Overflow.HIDDEN, **p)
         self.size, self.small = size, small or size
         self.pic = Gtk.Image(icon_name=icon, opacity=0.5)
         self.set_child(self.pic)
         self.set_layout_manager(None)  # misure e disegno sono qui sotto
-        self.tex = self.key = None
+        self.tex = self.key = self.asked = None
+        self.keep = False  # icone che servono anche senza copertine (cartelle)
+        Cover.all.add(self)
+        self.set_visible(Cover.on)
         self.add_css_class("copertina")
         if css:
             self.add_css_class(css)
@@ -71,7 +81,7 @@ class Cover(Adw.Bin):
         if key == self.key and (self.tex or key is None):
             self.queue_draw()
             return
-        self.key, self.tex = key, None
+        self.key, self.tex, self.asked = key, None, (art, key, src, big)
         self.queue_draw()
 
         def got(t):
@@ -79,6 +89,17 @@ class Cover(Adw.Bin):
                 self.tex = t
                 self.queue_draw()
         art.want(key, src, big, got)
+
+    @classmethod
+    def show_all(cls, on):
+        cls.on = on
+        for c in list(cls.all):
+            c.set_visible(on or c.keep)
+            if not on:
+                c.tex = None
+                c.queue_draw()
+            elif c.asked:
+                c.set(*c.asked)
 
     def do_get_request_mode(self):
         return Gtk.SizeRequestMode.CONSTANT_SIZE
@@ -100,6 +121,39 @@ class Cover(Adw.Bin):
         self.pic.set_pixel_size(max(16, min(96, int(min(w, h) * 0.42))))
         self.pic.measure(Gtk.Orientation.HORIZONTAL, -1)
         self.pic.allocate(w, h, -1, None)
+
+
+class Full(Cover):
+    """Copertina che occupa tutta la finestra: intera su se stessa sfocata, o ritagliata per riempire."""
+
+    def __init__(self, conf):
+        super().__init__(200, small=100, hexpand=True, vexpand=True)
+        self.remove_css_class("copertina")
+        self.conf, self.back, self.back_key = conf, None, None
+
+    def do_snapshot(self, sn):
+        w, h = self.get_width(), self.get_height()
+        if not self.tex or not w or not h:
+            return
+        tw, th = self.tex.get_width(), self.tex.get_height()
+
+        def draw(t, z, f):
+            sn.append_scaled_texture(t, f, Graphene.Rect().init((w - tw * z) / 2, (h - th * z) / 2, tw * z, th * z))
+        big = max(w / tw, h / th)
+        if not self.conf["fit"]:
+            return draw(self.tex, big, Gsk.ScalingFilter.TRILINEAR)
+        if self.back_key != self.key:
+            # rimpicciolita a pochi punti e poi ingrandita: e' gia' sfocata, senza lavoro a ogni disegno
+            n, m, L = GdkPixbuf.InterpType.BILINEAR, 160, self.tex.save_to_png_bytes()
+            p = GdkPixbuf.Pixbuf.new_from_stream(Gio.MemoryInputStream.new_from_bytes(L), None)
+            for d in (90, 9, 27, 81, m):
+                p = p.scale_simple(d, d, n)
+            self.back, self.back_key = Gdk.Texture.new_for_pixbuf(p), self.key
+        draw(self.back, big * 1.05, Gsk.ScalingFilter.LINEAR)
+        c = Gdk.RGBA()
+        c.parse("rgba(0,0,0,0.35)")
+        sn.append_color(c, Graphene.Rect().init(0, 0, w, h))
+        draw(self.tex, min(w / tw, h / th), Gsk.ScalingFilter.TRILINEAR)
 
 
 class Row(GObject.Object):
@@ -153,6 +207,8 @@ class List(Gtk.ScrolledWindow):
         b.sub.set_label(r.sub)
         b.sub.set_visible(bool(r.sub))
         b.right.set_label(r.right)
+        b.cover.keep = r.icon in ("folder-symbolic", "view-list-symbolic", "avatar-default-symbolic")
+        b.cover.set_visible(Cover.on or b.cover.keep)
         b.cover.set(self.art, r.key, r.src, icon=r.icon)
         b.set_opacity(0.45 if r.dim else 1)
         self._mark(b)
@@ -185,13 +241,18 @@ class List(Gtk.ScrolledWindow):
         if n and v:
             GLib.idle_add(lambda: (self.get_vadjustment().set_value(v), False)[1])
 
-    def center(self, pos):
-        """Porta la voce circa a meta' dell'elenco."""
+    def where(self):
+        """Prima voce visibile (con la parte decimale), per poterci tornare."""
+        a = self.get_vadjustment()
+        return a.get_value() / a.get_upper() * self.store.get_n_items() if a.get_upper() else 0.0
+
+    def center(self, pos, top=False):
+        """Porta la voce circa a meta' dell'elenco, o in cima (top)."""
         def go():
             a = self.get_vadjustment()
             n = self.store.get_n_items()
             if n and a.get_page_size() and 0 <= pos < n:
-                a.set_value(max(0, a.get_upper() / n * (pos + 0.5) - a.get_page_size() / 2))
+                a.set_value(a.get_upper() / n * pos if top else max(0, a.get_upper() / n * (pos + 0.5) - a.get_page_size() / 2))
             return False
-        self.view.scroll_to(pos, Gtk.ListScrollFlags.NONE, None)
+        self.view.scroll_to(int(pos), Gtk.ListScrollFlags.NONE, None)
         GLib.timeout_add(60, go)

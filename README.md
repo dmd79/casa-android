@@ -123,8 +123,10 @@ Deezer e testi. Finestra GTK4/libadwaita scritta in Python, pacchetto
 - **Installazione**: scaricare `MPD-Ubuntu.deb` dall'ultima release, aprirlo e
   premere Installa; oppure `sudo apt install ./MPD-Ubuntu.deb`.
 - **Tasti**: spazio play/pausa, ← → avanti e indietro veloce, Ctrl+F cerca,
-  Ctrl+L testo, Ctrl+Q esce; tasti multimediali e menu di sistema (MPRIS)
+  Ctrl+L testo, Ctrl+1…4 viste, Ctrl+Q esce; tasti multimediali e menu di sistema (MPRIS)
   finché l'app è aperta.
+- **Viste**: solo elenco, elenco e brano in esecuzione (anche col testo),
+  copertina a tutta finestra, testo della canzone.
 - **Impostazioni** in `~/.config/mpd-casa`, copertine in `~/.cache/mpd-casa`.
 - **Aggiornamento**: l'app legge `mpd-ubuntu-versione.txt` dall'ultima release e
   apre il download. A ogni modifica aumentare `VERSIONE` e `NOME` in

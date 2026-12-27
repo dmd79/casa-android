@@ -17,13 +17,14 @@ from .impostazioni import edit_player, settings  # noqa: E402
 from .mpd import END, REPLACE, START  # noqa: E402
 from .mpris import Mpris  # noqa: E402
 from .player import Player  # noqa: E402
-from .widgets import Cover, List, Row, button, clock, label, menu  # noqa: E402
+from .widgets import Cover, Full, List, Row, button, clock, label, menu  # noqa: E402
 
 V, H = Gtk.Orientation.VERTICAL, Gtk.Orientation.HORIZONTAL
 RELEASE = "https://github.com/dmd79/casa-android/releases/latest/download/"
 ICONS = {"album": "media-optical-cd-audio-symbolic", "playlist": "view-list-symbolic", "artist": "avatar-default-symbolic", "track": "folder-music-symbolic"}
 SECTIONS = [("coda", "In coda", "view-list-ordered-symbolic"), ("deezer", "Deezer", "audio-headphones-symbolic"), ("cartelle", "Cartelle", "folder-symbolic"),
             ("playlist", "Playlist", "view-list-symbolic"), ("radio", "Radio", "audio-speakers-symbolic"), ("cerca", "Cerca", "system-search-symbolic")]
+VIEWS = [("list", "Solo elenco"), ("song", "Elenco e brano in esecuzione"), ("cover", "Copertina a tutta finestra"), ("text", "Testo della canzone")]
 CSS = """
 .elenco { background: none; }
 .elenco > row { border-radius: 8px; margin: 1px 8px; padding: 5px 8px; }
@@ -39,6 +40,11 @@ CSS = """
 .verso { font-size: 1.7em; font-weight: 600; padding: 8px 14px; border-radius: 10px; opacity: 0.42; }
 .verso.fisso { opacity: 0.9; font-weight: 500; font-size: 1.5em; }
 .verso.ora { opacity: 1; font-size: 2.15em; font-weight: 800; }
+.pannello .verso { font-size: 1.15em; padding: 5px 4px; }
+.pannello .verso.ora { font-size: 1.4em; }
+.piena { background: @window_bg_color; }
+.piena headerbar { background: alpha(@headerbar_bg_color, 0.85); }
+.piena .gigante { font-size: 2.6em; font-weight: 800; }
 """
 
 
@@ -202,30 +208,42 @@ class Lyrics(Gtk.ScrolledWindow):
 
 
 class Window(Adw.ApplicationWindow):
+    views, all_sections = VIEWS, SECTIONS
+
     def __init__(self, app):
         w, h = app.conf["size"]
         super().__init__(application=app, title="MPD", default_width=w, default_height=h, width_request=360, height_request=420)
         self.app, self.conf, self.p, self.art = app, app.conf, app.p, app.art
         self.section, self.kept, self.was_ready, self.drag, self.turn = None, {}, False, 0, -1
+        self.who = self.conf.server and [self.conf.server[k] for k in ("id", "host", "port")]
+        self.view, self.base, self.small, self.seen = None, "list" if self.conf["view"] == "list" else "song", 0, 0
+        Cover.on = self.conf["covers"]
         self.toasts = Adw.ToastOverlay()
-        root = Gtk.Box(orientation=V)
+        root = self.box = Gtk.Box(orientation=V)
         self.banner = Adw.Banner(button_label="Scarica")
         self.banner.connect("button-clicked", lambda *_: self.app.download())
         self.root = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.SLIDE_UP_DOWN)
         self.toasts.set_child(self.root)  # sopra gli elenchi, non sopra i comandi
-        for x in (self.banner, self.toasts, self._bar()):
+        self.bar = self._bar()
+        for x in (self.banner, self.toasts, self.bar):
             root.append(x)
         self.set_content(root)
         self.root.add_named(self._home(), "home")
         self.root.add_named(self._now(), "now")
+        self.root.add_named(self._full(), "full")
 
         k = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         k.connect("key-pressed", self._key)
         self.add_controller(k)
+        mid = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 880sp"))
+        self.add_breakpoint(mid)
         bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 720sp"))
+        for b, n in ((mid, 1), (bp, 2)):  # quanto e' stretta la finestra: 1 = niente pannello, 2 = come un telefono
+            b.connect("apply", lambda *_, n=n: self._fit(n))
+            b.connect("unapply", lambda *_: self._fit(0))
         bp.add_setter(self.split, "collapsed", True)
         bp.add_setter(self.now_box, "orientation", V)
-        bp.add_setter(self.now_cover, "visible", False)
+        bp.add_setter(self.now_slot, "visible", False)
         for w in (self.times, self.wide, self.queue_b):
             bp.add_setter(w, "visible", False)
         self.add_breakpoint(bp)
@@ -237,11 +255,18 @@ class Window(Adw.ApplicationWindow):
         GLib.timeout_add(250, self._tick)
         self.refresh()
         self.go("coda")
+        self.set_view(self.conf["view"])
 
     def _close(self, *_):
-        if not self.is_maximized():
-            self.conf["size"] = [self.get_width(), self.get_height()]
+        self.save()
         return False
+
+    def save(self):
+        q = self.kept.get("coda")
+        if q and q.placed:
+            self.conf["queue_at"] = round(q.list.where(), 2)
+        if not self.is_maximized():
+            self.conf["size"] = list(self.get_default_size())
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=3))
@@ -276,7 +301,100 @@ class Window(Adw.ApplicationWindow):
         self.nav.connect("notify::visible-page", lambda *_: self._page_shown())
         self.split = Adw.NavigationSplitView(sidebar=Adw.NavigationPage(title="MPD", child=tb), content=Adw.NavigationPage(title="MPD", child=self.nav),
                                              min_sidebar_width=190, max_sidebar_width=230)
-        return self.split
+        self.panel = Adw.OverlaySplitView(content=self.split, sidebar=self._panel(), sidebar_position=Gtk.PackType.END, show_sidebar=False, enable_show_gesture=False,
+                                          enable_hide_gesture=False, min_sidebar_width=250, max_sidebar_width=330, sidebar_width_fraction=0.3)
+        return self.panel
+
+    def _panel(self):
+        """Brano in esecuzione accanto agli elenchi."""
+        b = Gtk.Box(orientation=V, spacing=6, margin_start=18, margin_end=18, margin_bottom=12, vexpand=True)
+        b.add_css_class("pannello")
+        self.pan_cover = Cover(290, css="grande", small=100, margin_bottom=8, vexpand=False)
+        self.pan_song = label("", "title-4", wrap=True, lines=3, max_width_chars=20)
+        self.pan_sub = label("", "dim-label", wrap=True, lines=2, max_width_chars=20)
+        self.pan_next = label("", "dim-label", "caption", margin_top=8, max_width_chars=20)
+        self.pan_lyrics = Lyrics(self.p)
+        for x in (self.pan_cover, self.pan_song, self.pan_sub, self.pan_next, self.pan_lyrics):
+            b.append(x)
+        tb = Adw.ToolbarView(content=b)
+        tb.add_top_bar(Adw.HeaderBar(title_widget=Gtk.Box()))
+        return tb
+
+    def _full(self):
+        """Copertina a tutta finestra: i comandi compaiono muovendo il mouse."""
+        o = Gtk.Overlay()
+        o.add_css_class("piena")
+        self.full = Full(self.conf)
+        words = Gtk.Box(orientation=V, spacing=10, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, margin_start=32, margin_end=32)
+        self.full_song = label("", "gigante", wrap=True, lines=4, xalign=0.5, justify=Gtk.Justification.CENTER)
+        self.full_sub = label("", "title-2", "dim-label", wrap=True, lines=2, xalign=0.5, justify=Gtk.Justification.CENTER)
+        words.append(self.full_song)
+        words.append(self.full_sub)
+        self.words = words
+        back = Gtk.Box()
+        back.append(self.full)
+        o.set_child(back)
+        o.add_overlay(words)
+        h = Adw.HeaderBar(title_widget=Gtk.Box())
+        h.pack_start(button("go-down-symbolic", "Torna agli elenchi (Esc)", lambda: self.set_view(self.base)))
+        self.full_top = Gtk.Revealer(child=h, valign=Gtk.Align.START, transition_type=Gtk.RevealerTransitionType.CROSSFADE)
+        self.full_bar = Gtk.Revealer(valign=Gtk.Align.END, transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
+        o.add_overlay(self.full_top)
+        o.add_overlay(self.full_bar)
+        m = Gtk.EventControllerMotion()
+        self.at = None
+
+        def moved(_, x, y):
+            if self.at != (x, y):  # il disegno che cambia sotto un mouse fermo non conta
+                self.at = (x, y)
+                self._controls(True)
+        m.connect("motion", moved)
+        o.add_controller(m)
+        self.over = Gtk.EventControllerMotion()
+        self.full_bar.add_controller(self.over)
+        self.full_box = o
+        return o
+
+    def _controls(self, on):
+        if on:
+            self.seen = GLib.get_monotonic_time()
+        if self.full_bar.get_reveal_child() != on:
+            self.full_bar.set_reveal_child(on)
+            self.full_top.set_reveal_child(on)
+            self.full_box.set_cursor(None if on else Gdk.Cursor.new_from_name("none"))
+
+    def _fit(self, n):
+        self.small = n
+        self.panel.set_show_sidebar(self.view == "song" and not n)
+
+    def set_view(self, v):
+        """list = elenco, song = elenco e brano, cover = copertina, text = testo."""
+        if v not in dict(VIEWS):
+            v = "list"
+        old, self.view = self.view, v
+        if v in ("list", "song"):
+            self.base = v
+        full = v == "cover"
+        if full != (old == "cover"):  # la barra dei comandi e' una sola: sotto la finestra o sopra la copertina
+            if full:
+                self.box.remove(self.bar)
+                self.full_bar.set_child(self.bar)
+            else:
+                self.full_bar.set_child(None)
+                self.box.append(self.bar)
+        self.root.set_visible_child_name({"cover": "full", "text": "now"}.get(v, "home"))
+        self.lyr_b.set_active(v == "text")
+        self._fit(self.small)
+        if full:
+            self._controls(True)
+        self.refresh()
+        if old in ("cover", "text") and v == self.base and self.section == "coda":
+            self.place_queue()
+
+    def sections(self):
+        """Voci della barra laterale accese nelle impostazioni."""
+        for k, r in self.side_rows.items():
+            r.set_visible(k not in self.conf["hide"] and (k != "deezer" or self.p.dz is not None))
 
     def _bar(self):
         p = self.p
@@ -310,11 +428,12 @@ class Window(Adw.ApplicationWindow):
         self.vol_at = 0
         self.lyr_b = Gtk.ToggleButton(icon_name="media-view-subtitles-symbolic", tooltip_text="Testo (Ctrl+L)", valign=Gtk.Align.CENTER)
         self.lyr_b.add_css_class("flat")
-        self.lyr_b.connect("clicked", lambda *_: self.show_now(self.root.get_visible_child_name() != "now"))
+        self.lyr_b.connect("clicked", lambda *_: self.show_now(self.view != "text"))
+        self.view_b = button("view-dual-symbolic", "Cambia vista (Ctrl+1, 2, 3, 4)", lambda w: menu(w, [(t, lambda v=v: self.set_view(v), self.view == v, f"<Control>{i + 1}") for i, (v, t) in enumerate(VIEWS)]))
         self.wide = Gtk.Box(spacing=2)
         self.wide.append(self.mix)
         self.queue_b = button("view-list-ordered-symbolic", "In coda", lambda: self.go("coda"))
-        for b in (self.times, self.wide, self.vol, self.lyr_b, self.queue_b, button("view-more-symbolic", "Altro", self._more)):
+        for b in (self.times, self.wide, self.vol, self.lyr_b, self.queue_b, self.view_b, button("view-more-symbolic", "Altro", self._more)):
             right.append(b)
         c = Gtk.CenterBox(start_widget=left, center_widget=mid, end_widget=right, shrink_center_last=True)
         self.scale = Gtk.Scale(adjustment=Gtk.Adjustment(upper=1, step_increment=5, page_increment=30), hexpand=True)
@@ -341,7 +460,9 @@ class Window(Adw.ApplicationWindow):
         self.now_audio = label("", "dim-label", "caption")
         tags.append(self.now_dz)
         tags.append(self.now_audio)
-        for x in (self.now_cover, self.now_song, self.now_sub, tags):
+        self.now_slot = Gtk.Box()
+        self.now_slot.append(self.now_cover)
+        for x in (self.now_slot, self.now_song, self.now_sub, tags):
             left.append(x)
         self.lyrics = Lyrics(self.p)
         self.now_box.append(left)
@@ -350,15 +471,16 @@ class Window(Adw.ApplicationWindow):
         return tb
 
     def show_now(self, on=True):
-        self.root.set_visible_child_name("now" if on else "home")
-        self.lyr_b.set_active(on)
-        self.refresh()
-        self.lyrics.update()
+        self.set_view("text" if on else self.base)
 
     # --- tastiera ---
 
     def _key(self, _, key, code, mod):
-        if self.get_visible_dialog():
+        if d := self.get_visible_dialog():
+            f = self.get_focus()
+            if key == Gdk.KEY_Escape and not (f and f.get_ancestor(Gtk.Popover)):
+                d.close()  # anche quando nessuna voce e' scelta
+                return True
             return False
         f = self.get_focus()
         ctrl = mod & Gdk.ModifierType.CONTROL_MASK
@@ -376,11 +498,15 @@ class Window(Adw.ApplicationWindow):
                     e.grab_focus()
                 return True
             if key in (Gdk.KEY_l, Gdk.KEY_L):
-                self.show_now(self.root.get_visible_child_name() != "now")
+                self.show_now(self.view != "text")
+                return True
+            n = "1234".find(chr(Gdk.keyval_to_unicode(key) or 32))
+            if n >= 0:
+                self.set_view(VIEWS[n][0])
                 return True
             return False
-        if key == Gdk.KEY_Escape and self.root.get_visible_child_name() == "now":
-            self.show_now(False)
+        if key == Gdk.KEY_Escape and self.view != self.base and not (f and f.get_ancestor(Gtk.Popover)):
+            self.set_view(self.base)
             return True
         if isinstance(f, Gtk.Text) or f and f.get_ancestor(Gtk.Popover) or mod & Gdk.ModifierType.ALT_MASK:
             return False
@@ -398,7 +524,7 @@ class Window(Adw.ApplicationWindow):
         p, st, s = self.p, self.p.status, self.p.song
         self.head.set_subtitle(p.name if p.ready else p.info or "")
         self.head.set_tooltip_text(None if p.ready else p.info)
-        self.side_rows["deezer"].set_visible(p.dz is not None)
+        self.sections()
         on = s and st.state != "stop"
         self.title.set_label(s.title if s else "Niente in riproduzione" if p.ready else p.info or "")
         self.artist.set_label((s.sub or ("Deezer" if p.deezer else "")) if s else "")
@@ -410,9 +536,28 @@ class Window(Adw.ApplicationWindow):
             self.vol_set = True
             self.vol.set_value(st.volume)
             self.vol_set = False
-        if self.root.get_visible_child_name() == "now":
-            self.now_song.set_label(s.title if s else "Niente in riproduzione")
-            self.now_sub.set_label(s.sub if s else "")
+        name, sub = s.title if s else "Niente in riproduzione", s.sub if s else ""
+        if self.view == "song":
+            self.pan_song.set_label(name)
+            self.pan_sub.set_label(sub)
+            q = getattr(self.kept.get("coda"), "songs", None) or []
+            n = (-1 if st.random else st.pos + 1) if p.deezer else st.next
+            self.pan_next.set_label(f"Poi: {q[n].title}" if on and 0 < n < len(q) or n == 0 and q and st.repeat else "")
+            text = self.conf["panel_text"]
+            self.pan_cover.size = 120 if text else 290
+            self.pan_cover.set_halign(Gtk.Align.START if text else Gtk.Align.FILL)
+            self.pan_cover.queue_resize()
+            self.pan_cover.set(self.art, self.art.key(s), s and s.file, True)
+            self.pan_lyrics.set_visible(text)
+            self.pan_lyrics.update()
+        elif self.view == "cover":
+            self.full.set(self.art, self.art.key(s), s and s.file, True)
+            self.full_song.set_label(name)
+            self.full_sub.set_label(sub)
+            self._words()
+        elif self.view == "text":
+            self.now_song.set_label(name)
+            self.now_sub.set_label(sub)
             self.now_dz.set_visible(p.deezer)
             self.now_audio.set_label(p.audio or "")
             self.now_title.set_subtitle(f"Brano {st.pos + 1} di {st.length}" if on and st.pos >= 0 else "")
@@ -423,8 +568,11 @@ class Window(Adw.ApplicationWindow):
         if l:
             l.mark(st.song_id if on else None)
         if p.ready != self.was_ready or self.turn != p.turn:
-            if self.turn != p.turn and self.turn >= 0:  # player cambiato: gli elenchi non valgono piu'
+            who = self.conf.server and [self.conf.server[k] for k in ("id", "host", "port")]
+            old, self.who = self.who, who
+            if old != who:  # player cambiato (non solo ricollegato): gli elenchi non valgono piu'
                 self.kept = {}
+                self.conf["queue_at"] = 0.0
                 self.art.forget()
                 self.go("coda", True)
             elif p.ready:
@@ -451,10 +599,26 @@ class Window(Adw.ApplicationWindow):
         self.scale.set_value(t if ok else 0)
         self.times.set_label("" if st.state == "stop" else f"{clock(t)} / {clock(st.duration)}" if ok else clock(t))
 
+    def covers(self):
+        """Copertine accese o spente nelle impostazioni."""
+        Cover.show_all(self.conf["covers"])
+        self.refresh()
+
+    def _words(self):
+        """Senza copertina (radio, o copertine spente) si leggono titolo e artista."""
+        self.words.set_visible(not self.full.tex or not Cover.on)
+
     def _tick(self):
+        if self.view == "cover":
+            self._words()
+            f = self.get_focus()
+            busy = self.over.contains_pointer() or f and f.get_ancestor(Gtk.Popover)
+            if not busy and GLib.get_monotonic_time() - self.seen > 3000000:
+                self._controls(False)
         if self.p.status.state == "play" and self.get_mapped():
             self._time()
             self.lyrics.tick()
+            self.pan_lyrics.tick()
         return True
 
     def _dragged(self, _, kind, v):
@@ -492,8 +656,8 @@ class Window(Adw.ApplicationWindow):
     def go(self, key, fresh=False):
         again = key == self.section
         self.section = key
-        self.root.set_visible_child_name("home")
-        self.lyr_b.set_active(False)
+        if self.view and self.view != self.base:
+            self.set_view(self.base)
         self.side.select_row(self.side_rows[key])
         pg = None if fresh else self.kept.get(key)
         if pg is None:
@@ -517,7 +681,7 @@ class Window(Adw.ApplicationWindow):
     def page_queue(self):
         pg = Page("In coda")
         pg.list = List(self.art, lambda r, _: self.p.play_id(r.ident), self._queue_menu)
-        pg.songs, pg.seq = None, 0
+        pg.songs, pg.seq, pg.placed = None, 0, False
         return pg
 
     def load_queue(self, center=False):
@@ -548,9 +712,26 @@ class Window(Adw.ApplicationWindow):
             pg.content(pg.list)
             st = self.p.status
             pg.list.mark(st.song_id if st.state != "stop" else None)
-            if first and st.pos >= 0:
-                pg.list.center(min(st.pos, len(l) - 1))
+            if first:
+                self.place_queue()
+            if self.view == "song":
+                self.refresh()
         self.p.queue_list(got)
+
+    def place_queue(self):
+        """Aprendo l'elenco: al brano in esecuzione, o dov'era l'ultima volta, o all'inizio."""
+        pg = self.kept.get("coda")
+        if not pg or not pg.songs:
+            return
+        n, st = len(pg.songs), self.p.status
+        if self.conf["center"] and st.pos >= 0:
+            pg.list.center(min(st.pos, n - 1))
+        elif not self.conf["center"] and self.conf["queue_start"] == "top":
+            pg.list.center(0, True)
+        elif not pg.placed:  # riaprendola mentre l'app e' in funzione e' gia' dov'era
+            pg.list.center(min(self.conf["queue_at"], n - 1), True)
+        # solo adesso il punto in cui si trova e' quello scelto da chi guarda
+        GLib.timeout_add(150, lambda: (setattr(pg, "placed", True), False)[1])
 
     def _queue_menu(self, r):
         s = r.data
@@ -910,6 +1091,11 @@ class App(Adw.Application):
             pass
         self.check()
         GLib.timeout_add_seconds(12 * 3600, lambda: (self.check(), True)[1])
+
+    def do_shutdown(self):
+        if self.win:
+            self.win.save()
+        Adw.Application.do_shutdown(self)
 
     def do_activate(self):
         if not self.win:

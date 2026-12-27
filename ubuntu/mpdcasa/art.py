@@ -172,7 +172,8 @@ class Art:
     def size(self):
         try:
             l = [e for e in os.scandir(CACHE) if e.name.endswith(".jpg")]
-            return f"{sum(e.name.endswith('_s.jpg') for e in l)} copertine · {sum(e.stat().st_size for e in l) / 1048576:.1f} MB".replace(".", ",")
+            n = sum(e.name.endswith('_s.jpg') for e in l)
+            return f"{n} {'copertina' if n == 1 else 'copertine'} · {sum(e.stat().st_size for e in l) / 1048576:.1f} MB".replace(".", ",")
         except OSError:
             return "vuota"
 

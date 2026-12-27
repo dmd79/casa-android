@@ -155,6 +155,10 @@ class Status:
     pos: int = -1
     song_id: str | None = None
     length: int = 0
+    next: int = -1
+    consume: bool = False
+    oneshot: bool = False  # si ferma da solo dopo questo brano
+    xfade: int = 0
 
     @property
     def going(self):
@@ -190,8 +194,9 @@ def status(p):
     el, _, du = m.get("time", "").partition(":")
     vol = int(num(m.get("volume"), -1))
     return Status(m.get("state", "stop"), vol if vol >= 0 else None, num(m.get("elapsed", el)), num(m.get("duration", du)),
-                  m.get("random") == "1", m.get("repeat") == "1", m.get("single", "0") != "0",
-                  int(num(m.get("song"), -1)), m.get("songid"), int(num(m.get("playlistlength"))))
+                  m.get("random") == "1", m.get("repeat") == "1", m.get("single") == "1",
+                  int(num(m.get("song"), -1)), m.get("songid"), int(num(m.get("playlistlength"))),
+                  int(num(m.get("nextsong"), -1)), m.get("consume", "0") != "0", m.get("single") == "oneshot", int(num(m.get("xfade"))))
 
 
 def songs(p):

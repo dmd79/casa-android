@@ -3,12 +3,12 @@ import socket
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, GLib, GObject, Gtk
 
 from . import NOME, VERSIONE
 from .conf import label as name_of
 from .deezer import Api, DzError
-from .mpd import Mpd, MpdError, status
+from .mpd import Mpd, MpdError, num, status
 from .player import address, why
 from .widgets import button
 
@@ -160,13 +160,94 @@ def edit_player(win, server=None, saved=None):
 
 def settings(win):
     conf, p = win.conf, win.p
-    d = Adw.PreferencesDialog(title="Impostazioni", search_enabled=False)
-    page = Adw.PreferencesPage()
-    d.add(page)
+    d = Adw.PreferencesDialog(title="Impostazioni", search_enabled=False, content_width=760, content_height=640)
+    pages = {}
+    for k, t, icon in (("gen", "Generale", "emblem-system-symbolic"), ("look", "Visualizzazione", "view-dual-symbolic"), ("mpd", "Server MPD", "network-server-symbolic"), ("app", "App", "help-about-symbolic")):
+        pages[k] = Adw.PreferencesPage(title=t, icon_name=icon)
+        d.add(pages[k])
 
-    g = Adw.PreferencesGroup(title="Player")
+    def group(page, title, text=None):
+        g = Adw.PreferencesGroup(title=title, description=text)
+        pages[page].add(g)
+        return g
+
+    def switch(g, title, sub, on, f):
+        r = Adw.SwitchRow(title=title, subtitle=sub, active=on)
+        r.connect("notify::active", lambda r, _: f(r.get_active()))
+        g.add(r)
+        return r
+
+    def combo(g, title, sub, names, values, now, f):
+        r = Adw.ComboRow(title=title, subtitle=sub, model=Gtk.StringList.new(names), selected=values.index(now) if now in values else 0)
+        r.connect("notify::selected", lambda r, _: f(values[r.get_selected()]))
+        g.add(r)
+        return r
+
+    def spin(g, title, sub, lo, hi, step, now, f):
+        r = Adw.SpinRow.new_with_range(lo, hi, step)
+        r.set_title(title)
+        r.set_subtitle(sub)
+        r.set_value(now)
+        r.connect("notify::value", lambda r, _: f(int(r.get_value())))
+        g.add(r)
+        return r
+
+    def act(g, title, sub, text, f):
+        r = Adw.ActionRow(title=title, subtitle=sub)
+        b = Gtk.Button(label=text, valign=Gtk.Align.CENTER)
+        b.connect("clicked", lambda *_: f(r))
+        r.add_suffix(b)
+        g.add(r)
+        return r
+
+    def put(k, after=None):
+        """Salva la voce e aggiorna subito la finestra."""
+        def f(v):
+            conf[k] = v
+            if after:
+                after()
+        return f
+
+    # --- generale ---
+    g = group("gen", "Elenco dei brani")
+    c = switch(g, "Centra il brano in esecuzione", "Quando apro l'elenco In coda", conf["center"], put("center"))
+    r = combo(g, "Se non è centrato, parti", "", ["Dall'ultimo punto", "Dall'inizio"], ["last", "top"], conf["queue_start"], put("queue_start"))
+    c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN)
+    g = group("gen", "Comandi")
+    spin(g, "Avanti e indietro veloce", "Secondi per ogni pressione delle frecce ← →", 5, 60, 5, conf["seek"], put("seek"))
+    g = group("gen", "Copertine")
+    act(g, "Copertine salvate", win.art.size(), "Svuota", lambda r: (win.art.clear(), r.set_subtitle(win.art.size())))
+
+    # --- visualizzazione ---
+    g = group("look", "Vista all'avvio", "Si cambia al volo dal pulsante nella barra in basso, o con Ctrl+1, 2, 3, 4")
+    first = None
+    for v, t in win.views:
+        c = Gtk.CheckButton(active=conf["view"] == v, group=first, valign=Gtk.Align.CENTER)
+        first = first or c
+        c.connect("toggled", lambda c, v=v: c.get_active() and (conf.__setitem__("view", v), win.set_view(v)))
+        r = Adw.ActionRow(title=t, activatable_widget=c)
+        r.add_prefix(c)
+        g.add(r)
+    switch(g, "Testo nel pannello del brano", "Accanto all'elenco, sotto la copertina", conf["panel_text"], put("panel_text", win.refresh))
+    g = group("look", "Copertine")
+    c = switch(g, "Mostra le copertine", "", conf["covers"], put("covers", win.covers))
+    r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
+    c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+    g = group("look", "Voci nella barra laterale")
+    for k, t, icon in win.all_sections[1:]:
+        def show(on, k=k):
+            conf["hide"] = [x for x in conf["hide"] if x != k] + ([] if on else [k])
+            win.sections()
+            if not on and win.section == k:
+                win.go("coda")
+        r = switch(g, t, "Compare solo se il ponte risponde" if k == "deezer" else "", k not in conf["hide"], show)
+        r.add_prefix(Gtk.Image(icon_name=icon))
+    g = group("look", "Aspetto")
+    combo(g, "Tema", "", ["Come il sistema", "Chiaro", "Scuro"], ["system", "light", "dark"], conf["theme"], put("theme", win.app.theme))
+
+    # --- server MPD ---
+    g = group("mpd", "Player")
     g.set_header_suffix(button("list-add-symbolic", "Aggiungi player", lambda: edit_player(win, None, fill)))
-    page.add(g)
     rows = []
 
     def fill():
@@ -187,58 +268,48 @@ def settings(win):
             rows.append(r)
     fill()
 
-    outs = Adw.PreferencesGroup(title="Uscite audio", visible=False)
+    st, on = p.m_status, p.ready
+    play = group("mpd", "Riproduzione", "Valgono per il player, quindi anche per telefono e orologio. Non riguardano Deezer.")
+    play.set_sensitive(on)
+    spin(play, "Dissolvenza tra i brani", "Secondi; 0 = spenta", 0, 15, 1, st.xfade, lambda v: p.do(lambda m: m.cmd("crossfade", v)))
+    gain = {"mode": None}
+    gains = ["off", "track", "album", "auto"]
+    rg = combo(play, "Volume uniforme", "ReplayGain", ["Spento", "Per brano", "Per album", "Automatico"], gains, "off", lambda v: v != gain["mode"] and p.do(lambda m: m.cmd("replay_gain_mode", v)))
+    rg.set_sensitive(False)  # finche' non si sa com'e' adesso
+    switch(play, "Togli i brani già suonati", "La coda si svuota man mano", st.consume, lambda v: p.do(lambda m: m.cmd("consume", int(v))))
+    r = switch(play, "Fermati dopo questo brano", "Non funziona con Ripeti acceso" if st.repeat else "Poi si spegne da solo", st.oneshot, lambda v: p.do(lambda m: m.cmd("single", "oneshot" if v else "0")))
+    r.set_sensitive(not st.repeat)
+    outs = group("mpd", "Uscite audio")
+    outs.set_visible(False)
 
-    def show_outs(l, err):
+    def show_server(l, err):
+        if err:
+            return
+        gain["mode"] = dict(l[1]).get("replay_gain_mode", "off")
+        rg.set_selected(gains.index(gain["mode"]) if gain["mode"] in gains else 0)
+        rg.set_sensitive(True)
+        gain["mode"] = None
         cur = {}
-        for k, v in l or []:
+        for k, v in l[0]:
             if k == "outputid":
                 cur = {"id": v}
             cur[k] = v
             if k == "outputenabled":
-                r = Adw.SwitchRow(title=E(cur.get("outputname", "?")), active=v == "1")
-                r.connect("notify::active", lambda r, _, i=cur["id"]: p.do(lambda m, on=r.get_active(): m.cmd("enableoutput" if on else "disableoutput", i)))
-                outs.add(r)
+                switch(outs, E(cur.get("outputname", "?")), "", v == "1", lambda x, i=cur["id"]: p.do(lambda m: m.cmd("enableoutput" if x else "disableoutput", i)))
                 outs.set_visible(True)
-    if p.ready:
-        p.fetch(lambda m: m.cmd("outputs"), show_outs)
-
-    look = Adw.PreferencesGroup(title="Aspetto e comandi")
-    page.add(look)
-    themes = ["system", "light", "dark"]
-    r = Adw.ComboRow(title="Tema", model=Gtk.StringList.new(["Come il sistema", "Chiaro", "Scuro"]), selected=themes.index(conf["theme"]) if conf["theme"] in themes else 0)
-    r.connect("notify::selected", lambda r, _: (conf.__setitem__("theme", themes[r.get_selected()]), win.app.theme()))
-    look.add(r)
-    r = Adw.SpinRow.new_with_range(5, 60, 5)
-    r.set_title("Avanti e indietro veloce")
-    r.set_subtitle("Secondi per ogni pressione delle frecce ← →")
-    r.set_value(conf["seek"])
-    r.connect("notify::value", lambda r, _: conf.__setitem__("seek", int(r.get_value())))
-    look.add(r)
-
-    mus = Adw.PreferencesGroup(title="Musica")
-    page.add(mus)
-    r = Adw.SwitchRow(title="Copertine", active=conf["covers"])
-    r.connect("notify::active", lambda r, _: conf.__setitem__("covers", r.get_active()))
-    mus.add(r)
-    r = Adw.ActionRow(title="Copertine salvate", subtitle=win.art.size())
-    b = Gtk.Button(label="Svuota", valign=Gtk.Align.CENTER)
-    b.connect("clicked", lambda *_, r=r: (win.art.clear(), r.set_subtitle(win.art.size())))
-    r.add_suffix(b)
-    mus.add(r)
+    if on:
+        p.fetch(lambda m: m.batch([["outputs"], ["replay_gain_status"]]), show_server)
+    g = group("mpd", "Archivio")
+    s = p.stats
+    r = act(g, "Rileggi le cartelle", f"{s.get('songs', '?')} brani · {s.get('albums', '?')} album · {int(num(s.get('db_playtime'))) // 3600} ore · MPD {s.get('version', '?')}" if s else "", "Aggiorna",
+            lambda _: (p.do(lambda m: m.cmd("update")), win.toast("MPD rilegge le cartelle")))
+    r.set_sensitive(on)
     r = Adw.EntryRow(title="Cartella delle radio", text=conf["radio"], show_apply_button=True)
     r.connect("apply", lambda r: (conf.__setitem__("radio", r.get_text().strip("/ ") or "RADIO"), win.kept.pop("radio", None), win.section == "radio" and win.go("radio", True)))
-    mus.add(r)
-    r = Adw.ActionRow(title="Archivio di MPD", subtitle=f"{p.stats.get('songs', '?')} brani · {p.stats.get('albums', '?')} album · MPD {p.stats.get('version', '?')}")
-    b = Gtk.Button(label="Aggiorna", valign=Gtk.Align.CENTER)
-    b.connect("clicked", lambda *_: (p.do(lambda m: m.cmd("update")), win.toast("MPD rilegge le cartelle")))
-    r.add_suffix(b)
-    mus.add(r)
+    g.add(r)
 
-    page.add(outs)
-
-    info = Adw.PreferencesGroup(title="App")
-    page.add(info)
+    # --- app ---
+    info = group("app", "")
     ver = Adw.ActionRow(title=f"MPD per Ubuntu {NOME}", subtitle="")
     b = Gtk.Button(label="Cerca aggiornamenti", valign=Gtk.Align.CENTER)
 
