@@ -71,6 +71,9 @@ tap('OK'); mpc('play 1'); tap('Prova e salva',8); time.sleep(6); say(open('/tmp/
 close(); tel('via'); openapp(); v=watch(40); shot('via'); r,l=req(); say(v); ck('fuori casa: lo dice',any('fuori casa' in x for x in v)); ck('fuori casa: Wi-Fi mai chiesto',r==r0 and not any('Wi-Fi' in x for x in v)); say(r,l[-3:]); say('canali',open('/tmp/tel.log').read().count('via canale'))
 tel('casa'); v=watch(25); ck('tornato a casa: si collega da solo','Pausa' in texts()); shot('torna'); r,l=req(); ck('ancora niente Wi-Fi',r==r0)
 tel('via'); v=watch(15); r,l=req(); ck('uscito di casa mentre suona: niente Wi-Fi',r==r0 and any('fuori casa' in x for x in v)); shot('esce')
-close(); tel('muto'); openapp(); v=watch(30); r,l=req(); say(v); ck('telefono che non risponde: niente Wi-Fi',r==r0); shot('muto')
-close(); tel(None); openapp(); v=watch(60); r,l=req(); say(v); say(r,l[-4:]); say([x.strip()[:300] for x in sh('adb shell dumpsys connectivity').split('\n') if PK in x or 'WIFI' in x][:14]); ck('senza telefono: Wi-Fi una volta',r==r0+1); shot('assente')
+close(); tel('muto'); openapp(); v=watch(60); r,l=req(); say(v); ck('telefono che non risponde: un tentativo Wi-Fi',r==r0+1); shot('muto')
+r1=r; tel('casa'); v=watch(25); ck('il telefono riprende a rispondere: si torna da lui','Pausa' in texts()); r,l=req(); ck('senza altro Wi-Fi',r==r1)
+close(); tel(None); openapp(); v=watch(60); r,l=req(); say(v); ck('senza telefono: un tentativo Wi-Fi',r==r1+1); shot('assente'); r1=r
+# Wi-Fi funzionante e telefono bloccato: resta sul Wi-Fi, senza rimbalzare; poi il telefono torna
+sh('adb shell svc wifi enable'); time.sleep(12); close(); tel('muto'); openapp(); v=watch(75); say([x for x in v if '/' not in x]); ck('Wi-Fi e telefono bloccato: resta collegato','Pausa' in texts() and not any('non collegato' in x for x in v)); shot('wifi')
 say(sh('adb logcat -d -s AndroidRuntime:E')[-1500:]); tel(None)

@@ -202,11 +202,11 @@ object Player {
                 } finally { l.close() }
             }
             if (dz != null) launch { Deezer.run(dz) { visible } }
-            // Wi-Fi acceso perche' il telefono non c'era: appena torna si ripassa da lui
+            // Wi-Fi acceso perche' il telefono non c'era o non rispondeva: appena funziona si ripassa da lui
             if (Conf.mode == Mode.AUTO && l.way.label == "Wi-Fi") launch {
                 while (true) {
                     delay(30_000)
-                    if (withContext(Dispatchers.IO) { phoneNear(app) }) { Diag.log(app, "telefono tornato: lascio il Wi-Fi"); throw IOException("torno al telefono") }
+                    if (withContext(Dispatchers.IO) { phoneNear(app) } && Net.phoneWorks(app, l.server)) { Diag.log(app, "telefono tornato: lascio il Wi-Fi"); throw IOException("torno al telefono") }
                 }
             }
             // si accorge se la rete e' caduta senza avvisare (e tiene aperto il collegamento dei comandi)
