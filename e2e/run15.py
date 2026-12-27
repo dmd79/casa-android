@@ -33,6 +33,7 @@ def ck(name,b): say('ok  ' if b else 'FAIL',name)
 def texts(): return [s for s,_ in nodes() if s]
 
 T=[None]
+sh('adb shell svc wifi disable'); time.sleep(6); say('rete:',[x.strip()[:200] for x in sh('adb shell dumpsys connectivity').split('\n') if 'Active default network' in x or 'NetworkAgentInfo{' in x][:4])
 def tel(m):
     if T[0]: T[0].kill(); T[0].wait(); T[0]=None
     if m: T[0]=sp.Popen(['python3','e2e/tel.py',m])
@@ -66,10 +67,10 @@ for _ in range(40):
     time.sleep(3)
 tap('Aggiungi a mano'); time.sleep(1); tap('Indirizzo')
 for c in '⌫'*8+'10.0.2.2': tap(c,1)
-tap('OK'); mpc('play 1'); tap('Prova e salva',8); time.sleep(6); ck('a casa: collegato','Pausa' in texts()); shot('casa'); r0,l=req(); say('richieste Wi-Fi',r0,l[-3:])
+tap('OK'); mpc('play 1'); tap('Prova e salva',8); time.sleep(6); say(open('/tmp/tel.log').read()[-200:] if os.path.exists('/tmp/tel.log') else 'nessun canale'); ck('a casa: collegato passando dal telefono','Pausa' in texts() and os.path.exists('/tmp/tel.log')); say([x.strip()[:300] for x in sh('adb shell dumpsys connectivity').split('\n') if PK in x][:8]); shot('casa'); r0,l=req(); say('richieste Wi-Fi',r0,l[-3:])
 close(); tel('via'); openapp(); v=watch(40); shot('via'); r,l=req(); say(v); ck('fuori casa: lo dice',any('fuori casa' in x for x in v)); ck('fuori casa: Wi-Fi mai chiesto',r==r0 and not any('Wi-Fi' in x for x in v)); say(r,l[-3:]); say('canali',open('/tmp/tel.log').read().count('via canale'))
 tel('casa'); v=watch(25); ck('tornato a casa: si collega da solo','Pausa' in texts()); shot('torna'); r,l=req(); ck('ancora niente Wi-Fi',r==r0)
 tel('via'); v=watch(15); r,l=req(); ck('uscito di casa mentre suona: niente Wi-Fi',r==r0 and any('fuori casa' in x for x in v)); shot('esce')
 close(); tel('muto'); openapp(); v=watch(30); r,l=req(); say(v); ck('telefono che non risponde: niente Wi-Fi',r==r0); shot('muto')
-close(); tel(None); openapp(); v=watch(60); r,l=req(); say(v); say(r,l[-4:]); ck('senza telefono: Wi-Fi una volta',r==r0+1); shot('assente')
+close(); tel(None); openapp(); v=watch(60); r,l=req(); say(v); say(r,l[-4:]); say([x.strip()[:300] for x in sh('adb shell dumpsys connectivity').split('\n') if PK in x or 'WIFI' in x][:14]); ck('senza telefono: Wi-Fi una volta',r==r0+1); shot('assente')
 say(sh('adb logcat -d -s AndroidRuntime:E')[-1500:]); tel(None)
