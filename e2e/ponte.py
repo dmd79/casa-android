@@ -16,12 +16,13 @@ def st():
     return dict(ok=True,**S,**res,elapsed=el() if t else None,duration=200.0 if t else None,length=len(Q),track=t and dict(id=t['id'],title=t['title'],artist=t['artist'],album=t['album'],cover=t['cover'],codec='flac',bitrate=900,sample_rate=44100,bits=16))
 def bump(): S['version']+=1; L.notify_all()
 def setp(s): pos[:]=[s,time.time()]
+X={}
 def tracks(b):
     if 'ids' in b: return [next(t for t in T if t['id']==i) for i in b['ids']]
     t=b['type']
     if t=='track': return [x for x in T if x['id']==b['id']]
     if t=='album': return [x for x in T if x['album_id']==b['id']]
-    if t=='playlist': return T[b['id']:b['id']+12]
+    if t=='playlist': return T[b['id']:b['id']+12]+[T[i-100] for i,q in X.get(b['id'],[]) if time.time()>q]   # il catalogo e' in ritardo di 2 s
     if t=='favorites': return T[:20]
     if t=='mix': return [x for x in T if x['id']==b['id']]+random.sample(T[20:],10)
     if t=='flow': return random.sample(T,10)
@@ -93,6 +94,7 @@ class R(BaseHTTPRequestHandler):
     def do_POST(s):
         b=json.loads(s.rfile.read(int(s.headers.get('Content-Length',0))) or '{}'); p=s.path.removeprefix('/api'); log.append([p,b])
         if s.headers.get('Content-Type')!='application/json': return s.out(415,dict(ok=False,error='serve application/json'))
+        if p=='/playlist/add': X.setdefault(b['playlist'],[]).append((b['track'],time.time()+2))
         if p=='/playlist/add': return s.out(200,dict(ok=True)) if b['playlist']!=3 else s.out(409,dict(ok=False,error="il brano c'è già in questa playlist"))
         with L:
             if p=='/play':
