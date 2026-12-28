@@ -34,7 +34,8 @@ DEFAULTS = {
 BARS_64  = [6, 16, 21]
 BARS_128 = [6, 16, 32]
 SPECT_NAMES = ["Filled","Filled+Peaks","Dot","Inverted","Inv+Peaks",
-               "VU Filled","VU+Peaks","VU Dot","VU Inv","VU Inv+Peaks"]
+               "VU Filled","VU+Peaks","VU Dot","VU Inv","VU Inv+Peaks",
+               "Needles","Needles 180","Needles Left","Needles Right","Needles Mirror"]
 SCREEN_NAMES = ["Standard","Large","Full"]
 
 state_lock = threading.Lock()
@@ -352,7 +353,8 @@ button.danger:hover { background:rgba(255,68,102,0.2); }
 
 <script>
 const TYPES  = ["Filled","Filled+Peaks","Dot","Inverted","Inv+Peaks",
-                "VU Filled","VU+Peaks","VU Dot","VU Inv","VU Inv+Peaks"];
+                "VU Filled","VU+Peaks","VU Dot","VU Inv","VU Inv+Peaks",
+               "Needles","Needles 180","Needles Left","Needles Right","Needles Mirror"];
 const SCREENS = ["Standard","Large","Full"];
 let state = {};
 let userEditing = false;
