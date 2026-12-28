@@ -354,7 +354,8 @@ class Window(Adw.ApplicationWindow):
         self.sc_sub = label("", "dim-label", margin_start=28, margin_end=28)
         self.scene.append(self.sc_song)
         self.scene.append(self.sc_sub)
-        self.scene.append(Spectrum(self.conf, self.bars, vexpand=True, margin_start=28, margin_end=28, margin_top=24, margin_bottom=28))
+        self.scene_spec = Spectrum(self.conf, self.bars, vexpand=True, margin_start=28, margin_end=28, margin_top=24, margin_bottom=28)
+        self.scene.append(self.scene_spec)
         back.append(self.scene)
         o.set_child(back)
         self.over_spec = Spectrum(self.conf, self.bars, True)
@@ -421,7 +422,7 @@ class Window(Adw.ApplicationWindow):
 
     def _bars_got(self, f):
         self.bars.put(f)
-        for w in Spectrum.all:
+        for w in (self.pan_spec, self.scene_spec, self.over_spec):
             if w.get_mapped():
                 w.queue_draw()
 
@@ -444,7 +445,7 @@ class Window(Adw.ApplicationWindow):
         seen = (spec or self.view == "song" and self.conf["sp_panel"]) and self.get_mapped() and not self.props.suspended
         s = self.p.s
         self.feed.want((s.ip, s.server["dz_port"], 2 if self.conf["sp_type"] > 4 else self.conf["sp_bars"]) if seen and s and self.p.ready else None)
-        for w in Spectrum.all:
+        for w in (self.pan_spec, self.scene_spec, self.over_spec):
             w.queue_draw()
 
     def _spec_menu(self, w):
@@ -1116,15 +1117,20 @@ class Window(Adw.ApplicationWindow):
         if i.type == "artist":
             return self.page_dz_artist(i)
 
-        def load(pg):
-            pg.stack.set_visible_child_name("wait")
+        def load(pg, quiet=False):
+            if not quiet:
+                pg.stack.set_visible_child_name("wait")
 
             def got(l, err):
                 if err:
-                    return pg.failed(err)
+                    return None if quiet else pg.failed(err)
+                if quiet and l == pg.shown:
+                    return None
+                pg.shown = l
                 pg.content(self.dz_list(l)) if l else pg.message("Nessun brano", icon=ICONS["track"])
             self.p.dzfetch(lambda a: a.items("/my/tracks" if i.type == "favorites" else f"/{i.type}/{i.id}"), got)
         pg = Page(i.title, load)
+        pg.shown, pg.dz_id, pg.again = None, i.id if i.type == "playlist" else None, lambda: load(pg, True)
         self._dz_play(pg, i)
         return pg
 
@@ -1326,6 +1332,12 @@ class Window(Adw.ApplicationWindow):
         self.dz_switch(pg)
         return pg
 
+    def playlist_changed(self, i):
+        """Rilegge la pagina della playlist, se e' aperta, lasciando a schermo l'elenco finche' non arriva il nuovo."""
+        for pg in list(self.nav.get_navigation_stack()):
+            if getattr(pg, "dz_id", None) == i.id:
+                pg.again()
+
     def to_playlist(self, track, title):
         d = Adw.Dialog(title="Aggiungi a una playlist", content_width=420, content_height=520)
         tb = Adw.ToolbarView()
@@ -1337,7 +1349,7 @@ class Window(Adw.ApplicationWindow):
             l = [i for i in l or [] if i.mine]
             if not l:
                 return tb.set_content(Adw.StatusPage(title=GLib.markup_escape_text(err or "Nessuna playlist tua"), icon_name="view-list-symbolic"))
-            x = List(self.art, lambda r, _: (d.close(), self.p.dz_to_playlist(r.data, track)))
+            x = List(self.art, lambda r, _: (d.close(), self.p.dz_to_playlist(r.data, track, lambda: self.playlist_changed(r.data))))
             x.fill([item_row(i) for i in l])
             tb.set_content(x)
         self.p.dzfetch(lambda a: a.items("/my/playlists"), got)

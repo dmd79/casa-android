@@ -26,7 +26,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,7 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -136,14 +135,10 @@ private suspend fun receive(port: Int, n: Int, to: Bars) {
 fun rememberBars(n: Int): Bars {
     val b = remember { Bars() }
     val life = LocalLifecycleOwner.current.lifecycle
-    var on by remember { mutableStateOf(life.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-    DisposableEffect(life) {
-        val o = LifecycleEventObserver { _, _ -> on = life.currentState.isAtLeast(Lifecycle.State.STARTED) }
-        life.addObserver(o); onDispose { life.removeObserver(o) }
-    }
     val s = Conf.server
     val ready = Player.info == null
-    LaunchedEffect(n, on, ready, s?.id, s?.dzPort) { if (on && ready && s != null) receive(s.dzPort, n, b) }
+    // con l'app chiusa Compose si ferma e non annullerebbe niente: ci pensa il ciclo di vita
+    LaunchedEffect(life, n, ready, s?.id, s?.dzPort) { if (ready && s != null) life.repeatOnLifecycle(Lifecycle.State.STARTED) { receive(s.dzPort, n, b) } }
     return b
 }
 

@@ -9,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -228,16 +229,22 @@ object Deezer {
         return l.filter { it.mine }.let { if (it.isEmpty()) null to "nessuna playlist tua, oppure il ponte sul Raspberry è da aggiornare" else it to null }
     }
 
+    /** cresce quando una propria playlist puo' essere cambiata: le pagine aperte si rileggono */
+    var listVer by mutableStateOf(0); private set
+    private fun changed(p: DzItem) { kept.remove(path("playlist", p.id)); kept.remove("/my/playlists"); listVer++ }
+
     /** Mette un brano in fondo a una propria playlist; dice com'e' andata. */
     suspend fun addTo(p: DzItem, track: Long): Boolean {
         val a = api ?: run { Player.say("Deezer non risponde"); return false }
         return try {
             a.call("/playlist/add", JSONObject().put("playlist", p.id).put("track", track))
-            kept.remove(path("playlist", p.id)); kept.remove("/my/playlists")
             true
         } catch (e: DzError) { Player.say(e.message ?: "Deezer: comando rifiutato"); false }
         catch (e: IOException) { Player.say("Deezer non risponde"); false }
+        // anche dopo un errore: il brano puo' esserci gia', o essere entrato senza che arrivasse la risposta
+        finally { changed(p); later.launch { delay(5000); changed(p) } }   // il catalogo di Deezer si aggiorna con un po' di ritardo
     }
+    private val later = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
     /** Coda di Deezer come elenco di brani dell'app. */
     suspend fun queue(): List<Song>? {
