@@ -57,6 +57,27 @@ class OledState(val j: JSONObject) {
     val eq = (1..5).map { j.getDouble("eq$it") }
 }
 
+/** Sensibilita' dello spettro dell'app: e' la stessa del display, quindi si muovono insieme. */
+@Composable
+fun Sensitivity() {
+    val o = remember { Oled() }
+    val ready = Player.info == null
+    val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(life, ready) { if (ready) life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { o.loop() } }
+    val s = o.state
+    if (s == null) { Text("Sensibilità: " + (o.error ?: "cerco il display…"), color = pal.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 8.dp)); return }
+    // la stessa scelta che fa deezer-ponte
+    val key = if (Conf.spType > 4) "sens_vu" else "sens_" + (if (Conf.spBars != 32 && s.screen == 0) "64_" else "128_") + BARS.indexOf(Conf.spBars)
+    val top = if (key == "sens_vu") 1000f else 500f
+    val v = s.j.getInt(key)
+    var asked by remember(key) { mutableStateOf<Int?>(null) }   // chiesto e non ancora confermato dal display
+    LaunchedEffect(v) { if (v == asked) asked = null }
+    LaunchedEffect(asked) { if (asked != null) { delay(4000); asked = null } }
+    // corsa quadratica: i valori bassi, che sono i piu' usati, si scelgono con precisione
+    fun value(p: Float) = Math.round(top * p * p).coerceAtLeast(1)
+    SlideRow("Sensibilità, anche del display", kotlin.math.sqrt((asked ?: v) / top), 0f..1f, { "${value(it)}" }) { asked = value(it); o.ask(key, value(it)) }
+}
+
 /** Comandi al display, uno alla volta: mpd_oled ne perde uno se ne arrivano due insieme. */
 class Oled {
     var state by mutableStateOf<OledState?>(null); private set

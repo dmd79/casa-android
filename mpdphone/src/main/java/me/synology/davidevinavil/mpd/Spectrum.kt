@@ -20,10 +20,16 @@ import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +43,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +97,11 @@ enum class SpMode(val label: String) {
 /** Gli stessi di mpd_oled, nello stesso ordine: 0-4 barre, 5-9 VU a colonne, 10-14 VU a lancetta (sinistra e destra). */
 val SP_STYLES = listOf("Pieno", "Pieno con picchi", "Punti", "Invertito", "Invertito con picchi", "VU pieno", "VU con picchi", "VU punti", "VU invertito", "VU invertito con picchi",
     "Lancette in piedi", "Lancette capovolte", "Lancette coricate a sinistra", "Lancette coricate a destra", "Lancette a specchio")
-private val TURNS = listOf(0f to 0f, 180f to 180f, -90f to -90f, 90f to 90f, -90f to 90f)
+/** Per ogni quadrante: gradi, e se e' speculare. Coricate, le lancette salgono sempre dal basso. */
+private val TURNS = (0f to false).let { a -> (-90f to false).let { l -> (90f to true).let { r -> listOf(listOf(a, a), listOf(180f to false, 180f to false), listOf(l, l), listOf(r, r), listOf(l, r)) } } }
+val SP_LAMPS = listOf("Calda", "Blu", "Verde", "Spenta")
+private val LIGHT = listOf(Color(0xFFFFC469) to Color(0xFFFFE8B3), Color(0xFF4596FF) to Color(0xFFBFDBFF), Color(0xFF4FE68C) to Color(0xFFC7FFDB))
+val SP_BASES = listOf("Nero", "Ottone", "Tono del quadrante")
 val SP_LOOKS = listOf("LED", "LED tondi", "Fluorescente")
 val BARS = listOf(6, 16, 32)
 private const val EFFECTS = 6
@@ -251,33 +262,126 @@ fun DrawScope.spectrum(b: Bars, over: Boolean = false, at: Offset = Offset.Zero,
     if (look == 2 && !over) { var x = x0; val step = 1.5.dp.toPx(); while (x < x0 + w) { drawRect(Color.Black.copy(alpha = 0.22f), Offset(x, y0), Size(step * 0.3f, h)); x += step } }   // griglia
 }
 
-/** Due VU a lancetta, sinistro e destro. mono = come sul display: bianco su nero. */
+private fun angle(v: Float) = (-Math.PI / 2 + (v.coerceIn(0f, 1f) - 0.5) * 1.5).toFloat()
+private fun deg(a: Float) = Math.toDegrees(a.toDouble()).toFloat()
+
+/**
+ * Due VU a lancetta, sinistro e destro. mono = come li disegna mpd_oled, bianco su nero.
+ * Coordinate del quadrante: lato s, centro (0, 0), perno in (0, py), scala in alto, lampadine in basso:
+ * girandolo o specchiandolo si girano e si specchiano anche luce, ombre e riflesso.
+ */
 fun DrawScope.needles(b: Bars, style: Int, at: Offset, box: Size, phase: Float, alpha: Float, mono: Boolean) {
     b.frame
-    val (tl, tr) = TURNS[style - 10]; val light = Conf.spLight && !mono
     val gap = if (mono) 0f else box.width * 0.03f
-    val s = minOf((box.width - gap) / 2, box.height)
-    val ink = (if (mono) Color.White else if (light) Color(0xFF3B3020) else Color(0xFFC9D3D3)).copy(alpha = alpha); val red = if (mono) ink else Color(0xFFE24B4A).copy(alpha = alpha)
-    fun angle(v: Float) = (-Math.PI / 2 + (v.coerceIn(0f, 1f) - 0.5) * 1.5).toFloat()
-    for (i in 0..1) {
-        val v = (b.h.getOrNull(i) ?: 0) / 255f
-        val c = Offset(at.x + (box.width - 2 * s - gap) / 2 + i * (s + gap) + s / 2, at.y + box.height / 2)
-        val turn = if (i == 0) tl else tr
-        if (!mono) drawRoundRect((if (light) Color(0xFFF3E6C4) else Color(0xFF161C1F)).copy(alpha = alpha), Offset(c.x - s / 2, c.y - s / 2), Size(s, s), CornerRadius(s * 0.05f))
-        rotate(turn, c) {
-            val p = Offset(c.x, c.y + s * 0.33f); val r = s * 0.62f
-            fun on(a: Float, d: Float) = Offset(p.x + kotlin.math.cos(a) * d, p.y + kotlin.math.sin(a) * d)
-            fun arc(k: Color, a0: Float, a1: Float, t: Float) = drawArc(k, Math.toDegrees(a0.toDouble()).toFloat(), Math.toDegrees((a1 - a0).toDouble()).toFloat(), false, Offset(p.x - r, p.y - r), Size(2 * r, 2 * r), style = Stroke(t))
-            arc(ink, angle(0f), angle(0.75f), maxOf(1f, s * 0.009f)); arc(red, angle(0.75f), angle(1f), maxOf(1.5f, s * 0.021f))
-            for (k in 0..10) { val a = angle(k / 10f); drawLine(if (k > 7) red else ink, on(a, r - s * 0.045f), on(a, r), maxOf(1f, s * (if (k % 5 == 0) 0.012f else 0.006f))) }
-            val needle = if (mono || light && (Conf.spColor == 0 || Conf.spColor == 6)) ink else tint(i * 3, 6, v, phase).copy(alpha = alpha)
-            drawLine(needle, p, on(angle(v), s * 0.6f), maxOf(1.5f, s * 0.016f), StrokeCap.Round)
-            drawCircle(ink, s * 0.036f, p)
+    val s = minOf((box.width - gap) / 2, box.height); val py = s * 0.33f
+    val light = Conf.spLight; val lamp = Conf.spLamp; val half = Offset(-s / 2, -s / 2); val whole = Size(s, s)
+    val glass = Path().apply { addRoundRect(RoundRect(Rect(half, whole), CornerRadius(s * 0.04f))) }
+    if (alpha < 1f) drawContext.canvas.saveLayer(Rect(at, box), Paint().apply { this.alpha = alpha })
+    TURNS[style - 10].forEachIndexed { i, (turn, flip) ->
+        val v = (b.h.getOrNull(i) ?: 0) / 255f; val a = angle(v)
+        withTransform({
+            translate(at.x + (box.width - 2 * s - gap) / 2 + i * (s + gap) + s / 2, at.y + box.height / 2)
+            rotate(turn, Offset.Zero)
+            if (flip) scale(-1f, 1f, Offset.Zero)
+        }) {
+            if (mono) { monoDial(s, py, a); return@withTransform }
+            clipPath(glass) {
+                drawRect(if (light) (if (lamp < 3) Color(0xFFB89E6B) else Color(0xFFD9CCAB)) else Color(0xFF0D1113), half, whole)
+                if (lamp < 3) {   // con la musica forte la luce si rinforza un poco
+                    val (deep, near) = LIGHT[lamp]; val k = 0.84f + 0.16f * v
+                    for (lx in listOf(-0.34f, 0.34f)) drawRect(Brush.radialGradient(0f to near.copy(alpha = if (light) 0.95f else 0.7f), 0.35f to deep.copy(alpha = if (light) 0.6f else 0.34f), 1f to deep.copy(alpha = 0f),
+                        center = Offset(s * lx, s * 0.46f), radius = s * 0.78f), half, whole, k)
+                    drawRect(Brush.radialGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = if (light) 0.34f else 0.5f), center = Offset(0f, s * 0.1f), radius = s * 0.8f), half, whole)
+                }
+                dial(s, py, light, turn, flip, "LR"[i])
+                base(s, py, light)
+                val color = if (Conf.spColor == 0) (if (light) Color(0xFF1B1510) else Color(0xFFFF6B3D)) else tint(i * 3, 6, v, phase)
+                // l'ombra cade dalla parte opposta alla lampadina piu' vicina
+                withTransform({ translate(-kotlin.math.cos(a) * s * 0.024f, py - s * 0.013f); rotate(deg(a) + 90f, Offset.Zero) }) { shade(s, light) }
+                withTransform({ translate(0f, py); rotate(deg(a) + 90f, Offset.Zero) }) { coil(s); needle(s, color) }
+                for ((x, k) in listOf(0.16f to 0.07f, -0.1f to 0.06f)) drawPath(shape(half, Offset(s * x, -s / 2), Offset(-s / 2, s * x)), Color.White.copy(alpha = k))   // riflesso sul vetro
+            }
+            drawRoundRect(Color(0xFF292E33), half, whole, CornerRadius(s * 0.04f), Stroke(maxOf(1f, s * 0.01f)))
         }
-        if (!mono) drawIntoCanvas {
-            val t = Math.toRadians(turn.toDouble()); val y = s * 0.16f
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = ink.toArgb(); textSize = s * 0.08f; textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-            it.nativeCanvas.drawText(if (i == 0) "L" else "R", (c.x - Math.sin(t) * y).toFloat(), (c.y + Math.cos(t) * y).toFloat() + s * 0.028f, paint)
+    }
+    if (alpha < 1f) drawContext.canvas.restore()
+}
+
+private fun shape(vararg p: Offset) = Path().apply { p.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
+
+private fun DrawScope.plate(c: Color, x: Float, y: Float, w: Float, h: Float, r: Float) = drawRoundRect(c, Offset(x, y), Size(w, h), CornerRadius(r))
+
+private fun DrawScope.scaleArc(c: Color, py: Float, r: Float, v0: Float, v1: Float, t: Float) =
+    drawArc(c, deg(angle(v0)), deg(angle(v1) - angle(v0)), false, Offset(-r, py - r), Size(2 * r, 2 * r), style = Stroke(t))
+
+private fun DrawScope.dial(s: Float, py: Float, light: Boolean, turn: Float, flip: Boolean, name: Char) {
+    val ink = if (light) Color(0xFF2B2417) else Color(0xFFD4DBDB); val red = if (light) Color(0xFFC2261C) else Color(0xFFFF594A); val r = s * 0.60f
+    fun on(v: Float, d: Float) = Offset(kotlin.math.cos(angle(v)) * d, py + kotlin.math.sin(angle(v)) * d)
+    scaleArc(ink, py, r, 0f, 0.72f, maxOf(1f, s * 0.008f)); scaleArc(red, py, r + s * 0.009f, 0.72f, 1f, maxOf(1.5f, s * 0.026f))
+    for (i in 0..20) { val big = i % 4 == 0; drawLine(if (i > 14) red else ink, on(i / 20f, r), on(i / 20f, r + s * (if (big) 0.055f else 0.03f)), maxOf(1f, s * (if (big) 0.012f else 0.006f))) }
+    drawIntoCanvas {
+        val c = it.nativeCanvas
+        fun text(t: String, o: Offset, size: Float, k: Color, face: android.graphics.Typeface) {
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = k.toArgb(); textSize = size; textAlign = android.graphics.Paint.Align.CENTER; typeface = face }
+            c.save(); c.translate(o.x, o.y); if (flip) c.scale(-1f, 1f); c.rotate(-turn)   // le scritte restano dritte
+            c.drawText(t, 0f, -(p.ascent() + p.descent()) / 2, p); c.restore()
+        }
+        listOf("20", "10", "5", "0", "3", "5").forEachIndexed { i, t -> text(t, on(i / 5f, r - s * 0.055f), s * 0.052f, if (i > 3) red else ink, android.graphics.Typeface.DEFAULT_BOLD) }
+        text("VU $name", Offset(0f, py - s * 0.29f), s * 0.07f, ink, android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD))
+    }
+}
+
+/** Fondo circolare incassato dietro alla bobina: prende luce dal basso. */
+private fun DrawScope.base(s: Float, py: Float, light: Boolean) {
+    val (dark, mid, edge) = when (Conf.spBase) {
+        0 -> Triple(Color(0xFF050607), Color(0xFF2B2622), Color(0xFF6B5A3C))
+        1 -> Triple(Color(0xFF6D5220), Color(0xFFC9A452), Color(0xFFF0D692))
+        else -> if (light) Triple(Color(0xFF8D7548), Color(0xFFC7AE78), Color(0xFFF0DCAE)) else Triple(Color(0xFF070A0B), Color(0xFF1B2326), Color(0xFF4A5A5F))
+    }
+    val r = s * 0.149f; val c = Offset(0f, py)
+    drawCircle(Color.Black.copy(alpha = 0.3f), r * 1.06f, Offset(0f, py - s * 0.008f))
+    drawCircle(Brush.linearGradient(listOf(edge, dark), Offset(0f, py - r), Offset(0f, py + r)), r * 1.03f, c)
+    drawCircle(Brush.radialGradient(listOf(mid, dark), Offset(0f, py + r * 0.6f), r * 1.5f), r * 0.95f, c)
+}
+
+private fun DrawScope.needle(s: Float, c: Color) {
+    val r = s * 0.63f; val t = 0.1f * s
+    drawPath(shape(Offset(-0.011f * s, 0f), Offset(-0.0028f * s, -r), Offset(0.0028f * s, -r), Offset(0.011f * s, 0f), Offset(0.008f * s, t), Offset(-0.008f * s, t)), c)
+    plate(c, -0.02f * s, 0.075f * s, 0.04f * s, 0.04f * s, 0.008f * s)
+    drawCircle(Color(0xFFD9B35C), s * 0.021f, Offset.Zero)
+    drawRect(Color(0xFF6B5221), Offset(-s * 0.016f, -s * 0.003f), Size(s * 0.032f, s * 0.006f))
+}
+
+private fun DrawScope.shade(s: Float, light: Boolean) {
+    val r = s * 0.63f; val t = 0.1f * s; val c = Color.Black.copy(alpha = if (light) 0.26f else 0.42f)
+    drawPath(shape(Offset(-0.012f * s, 0f), Offset(-0.004f * s, -r), Offset(0.004f * s, -r), Offset(0.012f * s, 0f), Offset(0.01f * s, t), Offset(-0.01f * s, t)), c)
+    plate(c, -0.104f * s, -0.046f * s, 0.208f * s, 0.092f * s, 0.014f * s)
+}
+
+/** La bobina mobile: telaio, filo di rame e molla a spirale. Gira con la lancetta. */
+private fun DrawScope.coil(s: Float) {
+    val m = s * 0.105f
+    plate(Color(0xFF8A4A1C), -m * 0.98f, -m * 0.42f, m * 1.96f, m * 0.84f, m * 0.12f)
+    for (i in 0..6) drawRect(if (i % 2 == 1) Color(0xFFE39954) else Color(0xFFB56B2B), Offset(-m * 0.92f, -m * 0.37f + i * m * 0.113f), Size(m * 1.84f, m * 0.06f))
+    plate(Color(0xFFCCA34D), -m * 0.27f, -m * 0.48f, m * 0.54f, m * 0.96f, m * 0.08f)
+    val spring = Path()
+    for (i in 0..90) {
+        val f = i / 90f; val d = m * (0.14f + 0.44f * f); val t = f * 6 * Math.PI.toFloat(); val x = kotlin.math.cos(t) * d; val y = kotlin.math.sin(t) * d
+        if (i == 0) spring.moveTo(x, y) else spring.lineTo(x, y)
+    }
+    drawPath(spring, Color(0xFF5C4014), style = Stroke(maxOf(1f, s * 0.0045f)))
+}
+
+private fun DrawScope.monoDial(s: Float, py: Float, a: Float) {
+    val u = s / 64; val r = s * 0.70f; val w = Color.White
+    fun on(v: Float, d: Float) = Offset(kotlin.math.cos(angle(v)) * d, py + kotlin.math.sin(angle(v)) * d)
+    clipRect(-s / 2, -s / 2, s / 2, s / 2) {
+        scaleArc(w, py, r, 0f, 1f, u); scaleArc(w, py, r + u, 0.75f, 1f, u); drawCircle(w, 10 * u, Offset(0f, py), style = Stroke(u))
+        for (i in 0..8) drawLine(w, on(i / 8f, r - (if (i % 4 == 0) 5 else 3) * u), on(i / 8f, r), u)
+        withTransform({ translate(0f, py); rotate(deg(a) + 90f, Offset.Zero) }) {
+            drawRect(w, Offset(-u, -s * 0.59f), Size(2 * u, s * 0.59f))
+            for (i in 0..3) drawRect(w, Offset(-7 * u, (-3 + 2 * i) * u), Size(14 * u, u))
+            for (x in listOf(-7f, 6f)) drawRect(w, Offset(x * u, -3 * u), Size(u, 7 * u))
         }
     }
 }
@@ -354,9 +458,14 @@ private fun Tints() = Column(Modifier.fillMaxWidth().padding(horizontal = 19.dp,
 /** Impostazioni dello spettro: nel popup della pressione lunga e in Impostazioni. */
 @Composable
 fun SpectrumOptions() {
-    Chips("Aspetto", SP_LOOKS, Conf.spLook) { Conf.spLook(it) }
+    if (Conf.spType < 10) Chips("Aspetto", SP_LOOKS, Conf.spLook) { Conf.spLook(it) }
     ChooseRow("Stile", SP_STYLES, Conf.spType, "gli stessi del display") { Conf.spType(it) }
-    if (Conf.spType > 9) Chips("Quadrante", listOf("Scuro", "Classico chiaro"), if (Conf.spLight) 1 else 0) { Conf.spLight(it == 1) }
+    Sensitivity()
+    if (Conf.spType > 9) {
+        Chips("Quadrante", listOf("Classico chiaro", "Scuro"), if (Conf.spLight) 0 else 1) { Conf.spLight(it == 0) }
+        Chips("Lampadina", SP_LAMPS, Conf.spLamp) { Conf.spLamp(it) }
+        Chips("Fondo della bobina", SP_BASES, Conf.spBase) { Conf.spBase(it) }
+    }
     if (Conf.spType < 5) Chips("Barre", BARS.map { "$it" }, BARS.indexOf(Conf.spBars)) { Conf.spBars(BARS[it]) }
     Tints()
     Chips("Effetti di colore", SP_COLORS.take(EFFECTS).map { it.first }, Conf.spColor) { Conf.spColor(it) }
@@ -374,8 +483,9 @@ fun LyricsOptions() {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun OptionsSheet(what: Sheet, onDismiss: () -> Unit) =
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
+        // al massimo mezzo schermo: lo spettro si vede mentre si sceglie
+        Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(when (what) { Sheet.COVER -> "Copertina"; Sheet.SPECTRUM -> "Spettro"; Sheet.LYRICS -> "Testo" }, color = pal.text, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 19.dp).padding(bottom = 6.dp))
             if (what != Sheet.LYRICS) Chips("Vista", SpMode.entries.map { it.label }, Conf.spMode.ordinal) { Conf.spMode(SpMode.entries[it]) }
             when (what) {
