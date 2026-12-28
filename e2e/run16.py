@@ -61,19 +61,29 @@ def home():
 def olog(): return open('/tmp/oled.log').read().split('\n')[:-1]
 def st(): return [int(float(x)) for x in open('/tmp/state').read().split()]
 def hold(x,y): sh(f'adb shell input swipe {x} {y} {x} {y} 900'); time.sleep(1.5)
-def find(t):
-    for s,b in nodes():
-        if s==t: return (b[0]+b[2])//2,(b[1]+b[3])//2
-    say('manca',t,texts()); return 540,900
-def at(t): x,y=find(t); sh(f'adb shell input tap {x} {y}'); time.sleep(2)
+def find(t,quiet=False):
+    for k in range(5):
+        l=nodes()
+        for s,b in l:
+            if s==t and b[3]-b[1]>20 and b[3]<2330: return (b[0]+b[2])//2,(b[1]+b[3])//2
+        if any(s=='Drag handle' for s,_ in l) or any(s=='Lancette in piedi' or s=='Pieno' for s,_ in l): sh('adb shell input swipe 540 2000 540 1500 500'); time.sleep(1)
+        else: time.sleep(1)
+    say('manca',t,texts()); return None
+def at(t):
+    p=find(t)
+    if p: sh(f'adb shell input tap {p[0]} {p[1]}'); time.sleep(2)
+def popup(t):
+    p=find(t)
+    if p: hold(*p)
 def last(): return [x for x in blog() if 'spettro' in str(x[0])][-1]
 mpc('stop'); home(); post('/play',{'ids':[102,104]}); time.sleep(3); tap('Canzone Deezer 2'); time.sleep(3); shot('sotto'); ck('spettro 32',last()==['spettro',32]); say(texts())
 b=[c for t,c in nodes() if t=='Spettro']; ck('due a uno',b and abs((b[0][2]-b[0][0])/(b[0][3]-b[0][1])-2)<.03); say(b)
 at('Spettro'); shot('solo'); at('Spettro'); ck('di nuovo insieme','Copertina' in texts()); at('Copertina'); time.sleep(1); shot('copertina'); ck('solo copertina',last()[0]=='spettro chiuso'); at('Copertina')
 at('Spettro sopra la copertina'); shot('sopra'); at('Spettro sotto la copertina')
-hold(*find('Spettro')); shot('popup'); say(texts()); at('LED tondi'); at('Arcobaleno'); shot('popup2'); back(); shot('tondi'); hold(*find('Spettro')); at('Fluorescente'); at('Automatico'); at('16'); at('Stile'); 
-sh('adb shell input swipe 540 1600 540 900 400'); time.sleep(1); shot('stili'); at('Lancette a specchio'); at('Classico chiaro'); shot('popup3'); back(); shot('lancette'); ck('VU',last()==['spettro',2])
-hold(*find('Copertina')); shot('popupcop'); back(); hold(*find('Canzone Deezer 2')); shot('popuptit'); back()
-at('Canzone Deezer 2'); time.sleep(3); shot('testo'); hold(500,900); shot('popuptesto'); at('Grande'); at('Al centro'); at('Sì'); back(); time.sleep(2); shot('testo2'); at('Spettro sotto la copertina'); shot('ritorno'); ck('tornato','Copertina' in texts())
+popup('Spettro'); shot('popup'); at('LED tondi'); at('Arcobaleno'); shot('popup2'); back(); ck('popup chiuso','Drag handle' not in texts()); shot('tondi')
+popup('Spettro'); at('Fluorescente'); at('16'); at('Automatico'); back(); shot('vfd'); ck('16 barre',last()==['spettro',16])
+popup('Spettro'); at('Stile'); at('Lancette a specchio'); time.sleep(1); at('Classico chiaro'); shot('popup3'); back(); shot('lancette'); ck('VU',last()==['spettro',2])
+popup('Copertina'); shot('popupcop'); ck('popup copertina','Mostra le copertine' in texts()); back(); popup('Canzone Deezer 2'); shot('popuptit'); ck('popup titolo','Avvia mix' in texts()); back()
+at('Canzone Deezer 2'); time.sleep(3); shot('testo'); sh('adb shell input swipe 500 900 500 900 900'); time.sleep(1.5); shot('popuptesto'); ck('popup testo','Grandezza del testo' in texts()); at('Grande'); at('Al centro'); at('Sì'); back(); time.sleep(2); shot('testo2'); at('Spettro sotto la copertina'); shot('ritorno'); ck('tornato','Copertina' in texts())
 home(); tap('Impostazioni',1); tap('Display OLED'); time.sleep(4); tap('Stile',1); time.sleep(1); sh('adb shell input swipe 540 1600 540 900 400'); time.sleep(1); at('Lancette in piedi'); time.sleep(3); shot('oled'); ck('lancette sul display',st()[0]==10)
 say(sh('adb logcat -d -s AndroidRuntime:E'))
