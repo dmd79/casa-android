@@ -55,6 +55,9 @@ mpc('play 1'); mpc('volume 42'); tap('Salva e usa'); time.sleep(5)
 def home():
     for _ in range(6):
         if 'Coda' in texts() and 'Cartelle' in texts(): return
+        sh('adb shell input keyevent 4'); time.sleep(1.2)
+        if PK not in sh('adb shell dumpsys activity activities | grep -m1 topResumed'): sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(3)
+
 def cover(hold=False): sh('adb shell input swipe 540 900 540 900 900' if hold else 'adb shell input tap 540 900'); time.sleep(3)
 def olog(): return open('/tmp/oled.log').read().split('\n')[:-1]
 def st(): return [int(float(x)) for x in open('/tmp/state').read().split()]
