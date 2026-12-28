@@ -76,6 +76,9 @@ private fun rememberDz(path: String): Triple<List<DzItem>?, String?, () -> Unit>
     var err by remember(path) { mutableStateOf<String?>(null) }
     var again by remember(path) { mutableIntStateOf(0) }
     LaunchedEffect(path, again, Deezer.shown) { if (l == null) { val (a, e) = Deezer.list(path); l = a; err = e } }
+    // playlist cambiata: si rilegge, lasciando a schermo l'elenco di prima finche' non arriva il nuovo
+    val ver = remember(path) { Deezer.listVer }
+    LaunchedEffect(path, Deezer.listVer) { if (Deezer.listVer != ver && (path == "/my/playlists" || path.startsWith("/playlist/"))) Deezer.list(path).first?.let { l = it } }
     return Triple(l, err, { err = null; again++ })
 }
 

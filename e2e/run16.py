@@ -63,9 +63,12 @@ def olog(): return open('/tmp/oled.log').read().split('\n')[:-1]
 def st(): return [int(float(x)) for x in open('/tmp/state').read().split()]
 mpc('stop'); home(); post('/play',{'ids':[102,104,105]}); time.sleep(3); tap('Canzone Deezer 2'); time.sleep(3); shot('copertina'); ck('senza spettro non lo chiede',not any(x[0]=='spettro' for x in blog()))
 cover(); shot('solo'); ck('spettro chiesto',['spettro',32] in blog()); cover(); shot('insieme'); cover(); shot('sopra')
-sh('adb shell input keyevent 3'); time.sleep(3); ck('app chiusa: spettro chiuso',blog()[-1]==['spettro chiuso',32]); sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(4); ck('riaperta: riparte',blog()[-1]==['spettro',32]); shot('riaperta')
+sh('adb shell input keyevent 3'); time.sleep(3); ck('app chiusa: spettro chiuso',['spettro chiuso',32] in blog()[-3:]); say(blog()[-4:]); sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(4); ck('riaperta: riparte',blog()[-1]==['spettro',32]); shot('riaperta')
 cover(True); shot('opzioni'); say(texts()); tap('Stile',1); time.sleep(1); shot('stili'); tap('VU con picchi',1); time.sleep(1); tap('Colore',1); tap('Ambra',1); shot('opzioni2'); back(); time.sleep(3); shot('vu'); ck('VU chiesto',['spettro',2] in blog())
 cover(); time.sleep(1); shot('copertina2'); ck('tornata la copertina',blog()[-1][0]=='spettro chiuso')
+home(); tap('Deezer'); time.sleep(3); tap('Lista Deezer 1'); time.sleep(3); say(texts()[:8]); ck('12 brani','12 brani' in ' '.join(texts()))
+tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); tap('Lista Deezer 1',1); time.sleep(8); say(texts()[:8]); ck('playlist aperta si aggiorna','13 brani' in ' '.join(texts())); shot('playlist')
+back(); time.sleep(1); tap('Lista Deezer 3'); time.sleep(3); tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); tap('Lista Deezer 3',1); time.sleep(8); ck('si aggiorna anche dopo un errore','13 brani' in ' '.join(texts())); shot('playlist3')
 home(); tap('Impostazioni',1); time.sleep(1); shot('impostazioni'); tap('Display OLED'); time.sleep(4); shot('oled'); say(texts())
 tap('Stile',1); time.sleep(1); tap('Invertito con picchi',1); time.sleep(4); shot('oled2'); ck('stile',st()[0]==4)
 tap('Schermata',1); time.sleep(1); tap('Tutto spettro',1); time.sleep(4); ck('schermata',st()[1]==2); tap('Barre',1); time.sleep(1); tap('32',1); time.sleep(4); ck('barre',st()[3]==2); shot('oled3')

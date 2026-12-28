@@ -464,8 +464,15 @@ class Player(GObject.Object):
     def dz_resume(self):
         self.dzdo(self._c("resume"), "Deezer: riprende")
 
-    def dz_to_playlist(self, p, track):
-        self.dzdo(lambda a: a.call("/playlist/add", {"playlist": p.id, "track": track}) and None, f"aggiunto a {p.title}")
+    def dz_to_playlist(self, p, track, after):
+        """after() alla fine, anche dopo un errore: il brano puo' esserci gia', o essere entrato senza che arrivasse la risposta."""
+        def go(a):
+            try:
+                a.call("/playlist/add", {"playlist": p.id, "track": track})
+            finally:
+                GLib.idle_add(lambda: (after(), False)[1])
+                GLib.timeout_add(5000, lambda: (after(), False)[1])  # il catalogo di Deezer si aggiorna con un po' di ritardo
+        self.dzdo(go, f"aggiunto a {p.title}")
 
     @property
     def name(self):
