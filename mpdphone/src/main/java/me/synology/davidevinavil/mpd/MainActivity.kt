@@ -5,8 +5,31 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -51,6 +74,26 @@ class MainActivity : ComponentActivity() {
 fun App(nav: Nav, exit: () -> Unit) {
     BackHandler { if (!nav.back()) exit() }
     if (DzAdd.what != null) DzAddSheet()
+    Box(Modifier.fillMaxSize()) {
+        Screen(nav)
+        Note(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** Com'e' andata l'ultima azione: su tutte le pagine, sopra i comandi. */
+@Composable
+private fun Note(m: Modifier) {
+    val t = Player.note ?: return
+    Row(m.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 96.dp).shadow(8.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+        .background(if (Player.noteOk) Color(0xFF0F6E56) else Color(0xFF8A2F1B)).padding(horizontal = 18.dp, vertical = 12.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (Player.noteOk) Icons.Filled.Check else Icons.Filled.Info, null, Modifier.size(20.dp), tint = Color.White)
+        Text(t, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+@Composable
+private fun Screen(nav: Nav) {
     val r = nav.top
     when {
         r == "home" -> HomeScreen(nav)

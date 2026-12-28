@@ -236,10 +236,11 @@ object Deezer {
     /** Mette un brano in fondo a una propria playlist; dice com'e' andata. */
     suspend fun addTo(p: DzItem, track: Long): Boolean {
         val a = api ?: run { Player.say("Deezer non risponde"); return false }
+        Player.say("aggiungo a ${p.title}…", true)
         return try {
             a.call("/playlist/add", JSONObject().put("playlist", p.id).put("track", track))
             true
-        } catch (e: DzError) { Player.say(e.message ?: "Deezer: comando rifiutato"); false }
+        } catch (e: DzError) { Player.say(e.message.orEmpty().let { if ("c'è già" in it) "c'è già in ${p.title}" else it.ifEmpty { "Deezer: comando rifiutato" } }); false }
         catch (e: IOException) { Player.say("Deezer non risponde"); false }
         // anche dopo un errore: il brano puo' esserci gia', o essere entrato senza che arrivasse la risposta
         finally { changed(p); later.launch { delay(5000); changed(p) } }   // il catalogo di Deezer si aggiorna con un po' di ritardo

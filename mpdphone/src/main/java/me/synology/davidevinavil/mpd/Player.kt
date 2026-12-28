@@ -52,6 +52,8 @@ object Player {
     var failed by mutableStateOf(false); private set
     var stats by mutableStateOf(Stats()); private set
     var note by mutableStateOf<String?>(null); private set
+    /** verde se e' andata bene, rosso se no */
+    var noteOk by mutableStateOf(false); private set
     /** cresce quando cambia la coda */
     private var mQueueVer by mutableStateOf(0)
     val queueVer: Int get() = mQueueVer + Deezer.queueVer
@@ -177,7 +179,7 @@ object Player {
     /** Posizione nel brano adesso. */
     fun now(): Double = (status.elapsed + if (status.playing) (SystemClock.elapsedRealtime() - at) / 1000.0 else 0.0).let { if (status.duration > 0) it.coerceAtMost(status.duration) else it }
 
-    fun say(t: String) { note = t; noteJob?.cancel(); noteJob = scope.launch { delay(3500); note = null } }
+    fun say(t: String, ok: Boolean = false) { note = t; noteOk = ok; noteJob?.cancel(); noteJob = scope.launch { delay(3500); note = null } }
 
     /** Esegue con il collegamento dei comandi. Null = non riuscito (l'avviso e' gia' dato). */
     suspend fun <T> io(block: (Mpd) -> T): T? {
@@ -208,7 +210,7 @@ object Player {
     /** Stato di Deezer cambiato: qui lo schermo si aggiorna da solo. */
     fun dzChanged() { }
     /** Azioni di Deezer che devono finire anche se si cambia pagina. */
-    fun deezer(done: String? = null, f: suspend () -> Boolean) { scope.launch { if (f() && done != null) say(done) } }
+    fun deezer(done: String? = null, f: suspend () -> Boolean) { scope.launch { if (f() && done != null) say(done, true) } }
 
     /** Richiesta al player stesso (spettro, display): stesso indirizzo e stessa strada di MPD. Chiamata bloccante. */
     fun local(port: Int, path: String): java.net.HttpURLConnection {
@@ -244,7 +246,8 @@ object Player {
         scope.launch {
             val n = io { block(it, how) } ?: return@launch
             reread()
-            say(when (how) { How.REPLACE -> "$label: in riproduzione"; How.END -> (if (n == 1) "1 brano" else "$n brani") + " in coda"; How.START -> (if (n == 1) "1 brano" else "$n brani") + " all'inizio" })
+            val done = (when (how) { How.REPLACE -> "$label: in riproduzione"; How.END -> (if (n == 1) "1 brano" else "$n brani") + " in coda"; How.START -> (if (n == 1) "1 brano" else "$n brani") + " all'inizio" })
+            say(done, true)
         }
     }
 

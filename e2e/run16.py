@@ -69,6 +69,11 @@ cover(); time.sleep(1); shot('copertina2'); ck('tornata la copertina',blog()[-1]
 home(); tap('Deezer'); time.sleep(3); tap('Lista Deezer 1'); time.sleep(3); say(texts()[:8]); ck('12 brani','12 brani' in ' '.join(texts()))
 tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); tap('Lista Deezer 1',1); time.sleep(8); say(texts()[:8]); ck('playlist aperta si aggiorna','13 brani' in ' '.join(texts())); shot('playlist')
 back(); time.sleep(1); tap('Lista Deezer 3'); time.sleep(3); tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); tap('Lista Deezer 3',1); time.sleep(8); ck('si aggiorna anche dopo un errore','13 brani' in ' '.join(texts())); shot('playlist3')
+home(); tap('Canzone Deezer 2'); time.sleep(3)
+def agg(x,name):
+    tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); b=[c for t,c in nodes() if t==x][0]
+    sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.2); shot(name); t=texts(); say([v for v in t if 'Lista' in v]); return t
+ck('dice aggiunto','aggiunto a Lista Deezer 4' in agg('Lista Deezer 4','aggiunto')); time.sleep(4); ck('poi sparisce',not any('aggiunto a' in x for x in texts())); ck('dice che c e gia',"c'è già in Lista Deezer 3" in agg('Lista Deezer 3','gia'))
 home(); tap('Impostazioni',1); time.sleep(1); shot('impostazioni'); tap('Display OLED'); time.sleep(4); shot('oled'); say(texts())
 tap('Stile',1); time.sleep(1); tap('Invertito con picchi',1); time.sleep(4); shot('oled2'); ck('stile',st()[0]==4)
 tap('Schermata',1); time.sleep(1); tap('Tutto spettro',1); time.sleep(4); ck('schermata',st()[1]==2); tap('Barre',1); time.sleep(1); tap('32',1); time.sleep(4); ck('barre',st()[3]==2); shot('oled3')

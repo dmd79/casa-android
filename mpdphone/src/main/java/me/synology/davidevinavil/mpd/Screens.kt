@@ -114,7 +114,6 @@ fun Page(bar: @Composable () -> Unit, nav: Nav, mini: Boolean = true, content: @
     Column(Modifier.fillMaxSize().background(pal.bg)) {
         bar()
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-        Player.note?.let { Text(it, color = pal.text, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(pal.head).padding(8.dp)) }
         if (mini) Box(Modifier.navigationBarsPadding()) { MiniBar(onOpen = { nav.go("now") }, onTune = { tune = true }) }
         else Spacer(Modifier.navigationBarsPadding())
     }
@@ -327,7 +326,7 @@ fun QueueScreen(nav: Nav) {
         val scope = rememberCoroutineScope()
         AlertDialog(onDismissRequest = { save = false }, title = { Text("Salva la coda") },
             text = { OutlinedTextField(name, { name = it }, label = { Text("Nome della playlist") }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { val n = name.trim(); if (n.isNotEmpty()) scope.launch { if (Player.io { it.cmd("save", n) } != null) Player.say("playlist “$n” salvata") }; save = false }) { Text("Salva") } },
+            confirmButton = { TextButton(onClick = { val n = name.trim(); if (n.isNotEmpty()) scope.launch { if (Player.io { it.cmd("save", n) } != null) Player.say("playlist “$n” salvata", true) }; save = false }) { Text("Salva") } },
             dismissButton = { TextButton(onClick = { save = false }) { Text("Annulla") } })
     }
 }

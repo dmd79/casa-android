@@ -2,17 +2,6 @@ name: Prova spettro
 on: { push: { branches: [prova-spettro] } }
 permissions: { contents: write }
 jobs:
-  ubuntu:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/w" -w /w ubuntu:26.04 bash e2e/u.sh 2>&1 | tee log.txt
-      - if: always()
-        run: |
-          sudo chown -R $USER shots; cp log.txt shots/run.txt; cd shots && git init -q -b s && git add -A
-          git -c user.name=ci -c user.email=ci@local commit -qm schermate
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:mpd-shots5
   prova:
     runs-on: ubuntu-latest
     strategy:
