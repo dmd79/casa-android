@@ -354,12 +354,8 @@ class Window(Adw.ApplicationWindow):
         self.sc_sub = label("", "dim-label", margin_start=28, margin_end=28)
         self.scene.append(self.sc_song)
         self.scene.append(self.sc_sub)
-<<<<<<< HEAD
-        self.scene.append(Spectrum(self.conf, self.bars, vexpand=True, margin_start=28, margin_end=28, margin_top=24, margin_bottom=28))
-=======
         self.scene_spec = Spectrum(self.conf, self.bars, vexpand=True, margin_start=28, margin_end=28, margin_top=24, margin_bottom=28)
         self.scene.append(self.scene_spec)
->>>>>>> stable
         back.append(self.scene)
         o.set_child(back)
         self.over_spec = Spectrum(self.conf, self.bars, True)
@@ -426,11 +422,7 @@ class Window(Adw.ApplicationWindow):
 
     def _bars_got(self, f):
         self.bars.put(f)
-<<<<<<< HEAD
-        for w in Spectrum.all:
-=======
         for w in (self.pan_spec, self.scene_spec, self.over_spec):
->>>>>>> stable
             if w.get_mapped():
                 w.queue_draw()
 
@@ -453,11 +445,7 @@ class Window(Adw.ApplicationWindow):
         seen = (spec or self.view == "song" and self.conf["sp_panel"]) and self.get_mapped() and not self.props.suspended
         s = self.p.s
         self.feed.want((s.ip, s.server["dz_port"], 2 if self.conf["sp_type"] > 4 else self.conf["sp_bars"]) if seen and s and self.p.ready else None)
-<<<<<<< HEAD
-        for w in Spectrum.all:
-=======
         for w in (self.pan_spec, self.scene_spec, self.over_spec):
->>>>>>> stable
             w.queue_draw()
 
     def _spec_menu(self, w):

@@ -4,10 +4,6 @@ import json
 import socket
 import threading
 import time
-<<<<<<< HEAD
-import weakref
-=======
->>>>>>> stable
 
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 
@@ -120,18 +116,9 @@ class Feed:
 class Spectrum(Gtk.Widget):
     """Le barre. over = sopra la copertina: sfondo scurito e barre trasparenti nella parte bassa."""
 
-<<<<<<< HEAD
-    all = weakref.WeakSet()
-
     def __init__(self, conf, bars, over=False, **p):
         super().__init__(**p)
         self.conf, self.bars, self.over = conf, bars, over
-        Spectrum.all.add(self)
-=======
-    def __init__(self, conf, bars, over=False, **p):
-        super().__init__(**p)
-        self.conf, self.bars, self.over = conf, bars, over
->>>>>>> stable
         if over:
             self.set_can_target(False)
 

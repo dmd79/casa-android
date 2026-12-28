@@ -36,10 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-<<<<<<< HEAD
-=======
 import androidx.lifecycle.repeatOnLifecycle
->>>>>>> stable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -147,12 +144,8 @@ private fun OledView(s: OledState) {
 fun OledScreen(nav: Nav) = Page({ Bar("Display OLED", onBack = { nav.back() }) }, nav) {
     val o = remember { Oled() }
     val ready = Player.info == null
-<<<<<<< HEAD
-    LaunchedEffect(ready) { if (ready) o.loop() }
-=======
     val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(life, ready) { if (ready) life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { o.loop() } }
->>>>>>> stable
     val s = o.state
     Column(Modifier.verticalScroll(rememberScrollState())) {
         val note = if (!ready) "Il player non è collegato" else o.error ?: if (s == null) "Cerco il display…" else null
