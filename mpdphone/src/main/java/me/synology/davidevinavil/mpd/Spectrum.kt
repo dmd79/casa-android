@@ -100,7 +100,7 @@ val SP_STYLES = listOf("Pieno", "Pieno con picchi", "Punti", "Invertito", "Inver
 /** Per ogni quadrante: gradi, e se e' speculare. Coricate, le lancette salgono sempre dal basso. */
 private val TURNS = (0f to false).let { a -> (-90f to false).let { l -> (90f to true).let { r -> listOf(listOf(a, a), listOf(180f to false, 180f to false), listOf(l, l), listOf(r, r), listOf(l, r)) } } }
 val SP_LAMPS = listOf("Calda", "Blu", "Verde", "Spenta")
-private val LIGHT = listOf(Color(0xFFFFC469) to Color(0xFFFFE8B3), Color(0xFF4596FF) to Color(0xFFBFDBFF), Color(0xFF4FE68C) to Color(0xFFC7FFDB))
+private val BULBS = listOf(Color(0xFFFFC469) to Color(0xFFFFE8B3), Color(0xFF4596FF) to Color(0xFFBFDBFF), Color(0xFF4FE68C) to Color(0xFFC7FFDB))
 val SP_BASES = listOf("Nero", "Ottone", "Tono del quadrante")
 val SP_LOOKS = listOf("LED", "LED tondi", "Fluorescente")
 val BARS = listOf(6, 16, 32)
@@ -288,7 +288,7 @@ fun DrawScope.needles(b: Bars, style: Int, at: Offset, box: Size, phase: Float, 
             clipPath(glass) {
                 drawRect(if (light) (if (lamp < 3) Color(0xFFB89E6B) else Color(0xFFD9CCAB)) else Color(0xFF0D1113), half, whole)
                 if (lamp < 3) {   // con la musica forte la luce si rinforza un poco
-                    val (deep, near) = LIGHT[lamp]; val k = 0.84f + 0.16f * v
+                    val (deep, near) = BULBS[lamp]; val k = 0.84f + 0.16f * v
                     for (lx in listOf(-0.34f, 0.34f)) drawRect(Brush.radialGradient(0f to near.copy(alpha = if (light) 0.95f else 0.7f), 0.35f to deep.copy(alpha = if (light) 0.6f else 0.34f), 1f to deep.copy(alpha = 0f),
                         center = Offset(s * lx, s * 0.46f), radius = s * 0.78f), half, whole, k)
                     drawRect(Brush.radialGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = if (light) 0.34f else 0.5f), center = Offset(0f, s * 0.1f), radius = s * 0.8f), half, whole)
@@ -299,7 +299,7 @@ fun DrawScope.needles(b: Bars, style: Int, at: Offset, box: Size, phase: Float, 
                 // l'ombra cade dalla parte opposta alla lampadina piu' vicina
                 withTransform({ translate(-kotlin.math.cos(a) * s * 0.024f, py - s * 0.013f); rotate(deg(a) + 90f, Offset.Zero) }) { shade(s, light) }
                 withTransform({ translate(0f, py); rotate(deg(a) + 90f, Offset.Zero) }) { coil(s); needle(s, color) }
-                for ((x, k) in listOf(0.16f to 0.07f, -0.1f to 0.06f)) drawPath(shape(half, Offset(s * x, -s / 2), Offset(-s / 2, s * x)), Color.White.copy(alpha = k))   // riflesso sul vetro
+                for ((x, k) in listOf(0.16f to 0.07f, -0.1f to 0.06f)) drawPath(shape(listOf(half, Offset(s * x, -s / 2), Offset(-s / 2, s * x))), Color.White.copy(alpha = k))   // riflesso sul vetro
             }
             drawRoundRect(Color(0xFF292E33), half, whole, CornerRadius(s * 0.04f), Stroke(maxOf(1f, s * 0.01f)))
         }
@@ -307,7 +307,7 @@ fun DrawScope.needles(b: Bars, style: Int, at: Offset, box: Size, phase: Float, 
     if (alpha < 1f) drawContext.canvas.restore()
 }
 
-private fun shape(vararg p: Offset) = Path().apply { p.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
+private fun shape(p: List<Offset>) = Path().apply { p.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
 
 private fun DrawScope.plate(c: Color, x: Float, y: Float, w: Float, h: Float, r: Float) = drawRoundRect(c, Offset(x, y), Size(w, h), CornerRadius(r))
 
@@ -346,7 +346,7 @@ private fun DrawScope.base(s: Float, py: Float, light: Boolean) {
 
 private fun DrawScope.needle(s: Float, c: Color) {
     val r = s * 0.63f; val t = 0.1f * s
-    drawPath(shape(Offset(-0.011f * s, 0f), Offset(-0.0028f * s, -r), Offset(0.0028f * s, -r), Offset(0.011f * s, 0f), Offset(0.008f * s, t), Offset(-0.008f * s, t)), c)
+    drawPath(shape(listOf(Offset(-0.011f * s, 0f), Offset(-0.0028f * s, -r), Offset(0.0028f * s, -r), Offset(0.011f * s, 0f), Offset(0.008f * s, t), Offset(-0.008f * s, t))), c)
     plate(c, -0.02f * s, 0.075f * s, 0.04f * s, 0.04f * s, 0.008f * s)
     drawCircle(Color(0xFFD9B35C), s * 0.021f, Offset.Zero)
     drawRect(Color(0xFF6B5221), Offset(-s * 0.016f, -s * 0.003f), Size(s * 0.032f, s * 0.006f))
@@ -354,7 +354,7 @@ private fun DrawScope.needle(s: Float, c: Color) {
 
 private fun DrawScope.shade(s: Float, light: Boolean) {
     val r = s * 0.63f; val t = 0.1f * s; val c = Color.Black.copy(alpha = if (light) 0.26f else 0.42f)
-    drawPath(shape(Offset(-0.012f * s, 0f), Offset(-0.004f * s, -r), Offset(0.004f * s, -r), Offset(0.012f * s, 0f), Offset(0.01f * s, t), Offset(-0.01f * s, t)), c)
+    drawPath(shape(listOf(Offset(-0.012f * s, 0f), Offset(-0.004f * s, -r), Offset(0.004f * s, -r), Offset(0.012f * s, 0f), Offset(0.01f * s, t), Offset(-0.01f * s, t))), c)
     plate(c, -0.104f * s, -0.046f * s, 0.208f * s, 0.092f * s, 0.014f * s)
 }
 
