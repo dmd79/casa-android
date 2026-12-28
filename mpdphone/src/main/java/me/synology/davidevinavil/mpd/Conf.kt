@@ -32,12 +32,19 @@ object Conf {
     var notify by mutableStateOf(true); private set
 
     /** in riproduzione: solo copertina, solo spettro, tutti e due, spettro sopra la copertina (si cambia toccandola) */
-    var spMode by mutableStateOf(SpMode.COVER); private set
+    var spMode by mutableStateOf(SpMode.BOTH); private set
     var spType by mutableStateOf(1); private set
     var spBars by mutableStateOf(32); private set
     var spColor by mutableStateOf(0); private set
+    var spLook by mutableStateOf(0); private set
+    /** quadrante delle lancette chiaro */
+    var spLight by mutableStateOf(false); private set
+    /** testi: grandezza (0-3), al centro, spettro dietro */
+    var lySize by mutableStateOf(1); private set
+    var lyCenter by mutableStateOf(false); private set
+    var lySpec by mutableStateOf(false); private set
     /** quanto coprono le barre sopra la copertina, per cento */
-    var spAlpha by mutableStateOf(72); private set
+    var spAlpha by mutableStateOf(85); private set
 
     val server get() = servers.firstOrNull { it.id == active } ?: servers.firstOrNull()
 
@@ -49,9 +56,11 @@ object Conf {
         theme = Theme.entries.firstOrNull { it.name == p.getString("theme", null) } ?: Theme.SYSTEM
         cover = p.getBoolean("cover", true); seek = p.getInt("seek", 10)
         stopKey = p.getBoolean("stopKey", true); stopHold = p.getBoolean("stopHold", true); notify = p.getBoolean("notify", true)
-        spMode = SpMode.entries.firstOrNull { it.name == p.getString("spMode", null) } ?: SpMode.COVER
-        spType = p.getInt("spType", 1).coerceIn(0, 9); spBars = p.getInt("spBars", 32).let { if (it in BARS) it else 32 }
-        spColor = p.getInt("spColor", 0).coerceIn(0, SP_COLORS.size - 1); spAlpha = p.getInt("spAlpha", 72).coerceIn(20, 100)
+        spMode = SpMode.entries.firstOrNull { it.name == p.getString("spMode", null) } ?: SpMode.BOTH
+        spType = p.getInt("spType", 1).coerceIn(0, SP_STYLES.size - 1); spBars = p.getInt("spBars", 32).let { if (it in BARS) it else 32 }
+        spColor = p.getInt("spTint", 0).coerceIn(0, SP_COLORS.size - 1); spAlpha = p.getInt("spAlpha", 85).coerceIn(20, 100)
+        spLook = p.getInt("spLook", 0).coerceIn(0, 2); spLight = p.getBoolean("spLight", false)
+        lySize = p.getInt("lySize", 1).coerceIn(0, 3); lyCenter = p.getBoolean("lyCenter", false); lySpec = p.getBoolean("lySpec", false)
     }
 
     fun parse(s: String?): List<Server> = try {
@@ -74,7 +83,12 @@ object Conf {
     fun spMode(v: SpMode) { spMode = v; p.edit().putString("spMode", v.name).apply() }
     fun spType(v: Int) { spType = v; p.edit().putInt("spType", v).apply() }
     fun spBars(v: Int) { spBars = v; p.edit().putInt("spBars", v).apply() }
-    fun spColor(v: Int) { spColor = v; p.edit().putInt("spColor", v).apply() }
+    fun spColor(v: Int) { spColor = v; p.edit().putInt("spTint", v).apply() }
+    fun spLook(v: Int) { spLook = v; p.edit().putInt("spLook", v).apply() }
+    fun spLight(v: Boolean) { spLight = v; p.edit().putBoolean("spLight", v).apply() }
+    fun lySize(v: Int) { lySize = v; p.edit().putInt("lySize", v).apply() }
+    fun lyCenter(v: Boolean) { lyCenter = v; p.edit().putBoolean("lyCenter", v).apply() }
+    fun lySpec(v: Boolean) { lySpec = v; p.edit().putBoolean("lySpec", v).apply() }
     fun spAlpha(v: Int) { spAlpha = v; p.edit().putInt("spAlpha", v).apply() }
     fun notify(v: Boolean) { notify = v; p.edit().putBoolean("notify", v).apply() }
 }

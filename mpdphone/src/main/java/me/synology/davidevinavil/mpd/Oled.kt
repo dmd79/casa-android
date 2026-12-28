@@ -127,8 +127,8 @@ private fun OledView(s: OledState) {
         val gap = if (s.vu) 10 else when (s.bars) { 6 -> if (s.screen == 0) 2 else 6; 16 -> 2; else -> 1 }
         val room = (if (s.screen == 0) 64 else 128) - gap * (s.bars - 1)
         val wide = s.bars * (room / s.bars) + gap * (s.bars - 1)   // come sul display: barre di punti interi
-        line(high - 1, wide.toFloat(), 1)
-        if (b.h.size == s.bars) spectrum(b, s.type, Color.White, box = Size(wide * z, high * z), space = gap * z, thick = z)
+        if (s.type > 9) needles(b, s.type, Offset.Zero, Size((if (s.screen == 0) 64 else 128) * z, high * z), 0f, 1f, true)
+        else { line(high - 1, wide.toFloat(), 1); if (b.h.size == s.bars) plain(b, s.type, Color.White, Size(wide * z, high * z), gap * z, z) }
         val done = if (st.duration > 0) (Player.now() / st.duration).toFloat() else 0f
         when (s.screen) {
             0 -> {

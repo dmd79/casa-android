@@ -5,45 +5,13 @@ import socket
 import threading
 import time
 
-from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
+from gi.repository import Adw, Gdk, GLib, Graphene, Gsk, Gtk, Pango
 
-from .widgets import button
+from .disegni import DIALS, EFFECTS, HEX, LOOKS, STYLES, TINTS, Bars, Painter, rect, rgba
+from .widgets import Cover, Full, button
 
-# gli stessi di mpd_oled, nello stesso ordine: da 5 in poi sono VU, un canale per lato
-STYLES = ["Pieno", "Pieno con picchi", "Punti", "Invertito", "Invertito con picchi", "VU pieno", "VU con picchi", "VU punti", "VU invertito", "VU invertito con picchi"]
-MODES = [("only", "Solo spettro"), ("both", "Accanto alla copertina"), ("over", "Sopra la copertina")]
-COLORS = [("auto", "Automatico", None), ("white", "Bianco", "#ffffff"), ("green", "Verde acqua", "#5dcaa5"), ("blue", "Azzurro", "#6cb4f5"), ("amber", "Ambra", "#f5b942"), ("red", "Rosso", "#f0776b")]
-
-
-def rgba(text, alpha=1.0):
-    c = Gdk.RGBA()
-    c.parse(text)
-    c.alpha = alpha
-    return c
-
-
-def rect(x, y, w, h):
-    return Graphene.Rect().init(x, y, w, h)
-
-
-class Bars:
-    """Altezze (0-255) e picchi, che restano su un momento e poi scendono come sul display."""
-
-    def __init__(self):
-        self.h, self.peak, self.hold = [], [], []
-
-    def put(self, frame):
-        n = len(frame)
-        if n != len(self.h):
-            self.peak, self.hold = [0] * n, [0] * n
-        self.h = list(frame)
-        for i, v in enumerate(self.h):
-            if v >= self.peak[i]:
-                self.peak[i], self.hold[i] = v, 20
-            elif self.hold[i]:
-                self.hold[i] -= 1
-            else:
-                self.peak[i] = max(v, self.peak[i] - 4)
+MODES = [("both", "Sotto la copertina"), ("over", "Sopra la copertina"), ("only", "Da solo")]
+LETTERS = ["Piccolo", "Normale", "Grande", "Molto grande"]
 
 
 class Feed:
@@ -114,23 +82,199 @@ class Feed:
 
 
 class Spectrum(Gtk.Widget):
-    """Le barre. over = sopra la copertina: sfondo scurito e barre trasparenti nella parte bassa."""
+    """Le barre, larghe il doppio dell'altezza come il display."""
 
-    def __init__(self, conf, bars, over=False, **p):
+    def __init__(self, conf, bars, **p):
         super().__init__(**p)
-        self.conf, self.bars, self.over = conf, bars, over
-        if over:
-            self.set_can_target(False)
+        self.conf, self.bars, self.paint = conf, bars, Painter()
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, orientation, for_size):
+        low, n = (100, 100) if orientation == Gtk.Orientation.HORIZONTAL else (50, max(50, min(for_size // 2, 400)))
+        return low, n, -1, -1
+
+    def do_snapshot(self, sn):
+        self.paint.draw(sn, 0, 0, self.get_width(), self.get_height(), self.bars, self.conf, phase(), widget=self)
+
+
+def phase():
+    """Punto dell'arcobaleno che scorre: un giro in 9 secondi."""
+    return GLib.get_monotonic_time() / 9e6 % 1
+
+
+class Stage(Full):
+    """Vista grande: copertina da sola, con lo spettro sotto o sopra, o spettro da solo. Lo spettro e' sempre 2:1, come il display."""
+
+    def __init__(self, conf, bars):
+        super().__init__(conf)
+        self.keep, self.bars, self.paint, self.mode = True, bars, Painter(), None  # mode None = solo copertina
+        self.set_visible(True)
+
+    @property
+    def alone(self):
+        """Senza copertina, o con lo spettro da solo: in alto si leggono titolo e artista."""
+        return self.mode is not None and (self.mode == "only" or not self.tex or not Cover.on)
+
+    def places(self):
+        """Riquadri di copertina e spettro (x, y, larghezza, altezza), o None."""
+        w, h, m = self.get_width(), self.get_height(), 24
+        if self.mode is None:
+            return (0, 0, w, h), None
+        up, down = 56, 100  # barre dei comandi: compaiono sopra, ma non coprono niente
+        if self.alone:
+            top = 190
+            n = max(20, min(w - 2 * m, 2 * (h - top - down)))
+            return None, ((w - n) / 2, top + (h - top - down - n / 2) / 2, n, n / 2)
+        if self.mode == "over":
+            n = max(20, min(w - 2 * m, h - up - down))
+            x, y = (w - n) / 2, up + (h - up - down - n) / 2
+            return (x, y, n, n), (x, y + n / 2, n, n / 2)
+        gap = 14
+        n = max(20, min(w - 2 * m, (h - up - down - gap) / 1.5))
+        x, y = (w - n) / 2, up + (h - up - down - n * 1.5 - gap) / 2
+        return (x, y, n, n), (x, y + n + gap, n, n / 2)
+
+    def hit(self, x, y):
+        """Cosa c'e' sotto il mouse: "spec", "cover" o niente."""
+        c, s = self.places()
+        for name, r in (("spec", s), ("cover", c)):
+            if r and r[0] <= x <= r[0] + r[2] and r[1] <= y <= r[1] + r[3]:
+                return name
+        return None
 
     def do_snapshot(self, sn):
         w, h = self.get_width(), self.get_height()
-        color = next((c for k, _, c in COLORS if k == self.conf["sp_color"]), None) or ("#ffffff" if self.over else "#5dcaa5")
-        x = y = 0
-        if self.over:
-            sn.append_color(rgba("#000000", 0.28), rect(0, 0, w, h))
-            x, y = 16, h * 0.4
-            w, h = w - 32, h - y - 14
-        draw(sn, x, y, w, h, self.bars, self.conf["sp_type"], rgba(color, self.conf["sp_alpha"] / 100 if self.over else 1.0))
+        if not w or not h:
+            return None
+        if self.mode is None:
+            return Full.do_snapshot(self, sn) if Cover.on else None
+        c, s = self.places()
+        if self.tex and Cover.on:
+            self.blur(sn, w, h, 0.6)
+        if c:
+            r = rect(*c)
+            sn.push_clip(r)
+            tw, th = self.tex.get_width(), self.tex.get_height()
+            z = max(c[2] / tw, c[3] / th)
+            sn.append_scaled_texture(self.tex, Gsk.ScalingFilter.TRILINEAR, rect(c[0] + (c[2] - tw * z) / 2, c[1] + (c[3] - th * z) / 2, tw * z, th * z))
+            sn.pop()
+        over = self.mode == "over" and not self.alone
+        if over:
+            sn.append_color(rgba((0, 0, 0), 0.28), rect(*c))
+        p = 12 if over else 0
+        self.paint.draw(sn, s[0] + p, s[1], s[2] - 2 * p, s[3] - p, self.bars, self.conf, phase(), over, self)
+        return None
+
+
+class Swatch(Gtk.Widget):
+    """Tondino di colore da scegliere."""
+
+    def __init__(self, c, tip):
+        super().__init__(width_request=26, height_request=26, tooltip_text=tip, focusable=True)
+        self.c, self.on = c, False
+        self.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+
+    def do_snapshot(self, sn):
+        def disc(d, c):
+            k = Gsk.RoundedRect()
+            k.init_from_rect(rect(13 - d / 2, 13 - d / 2, d, d), d / 2)
+            sn.push_rounded_clip(k)
+            sn.append_color(c, rect(0, 0, 26, 26))
+            sn.pop()
+        if self.on:
+            disc(26, self.get_color())
+            back = Gdk.RGBA()
+            back.parse("#333333" if Adw.StyleManager.get_default().get_dark() else "#ffffff")
+            disc(22, back)
+        disc(18, rgba((0.5, 0.5, 0.5)))
+        disc(17, rgba(self.c))
+
+
+def colors(conf, changed):
+    """Righe per scegliere il colore: tinte e, sotto, effetti."""
+    names = ["Una tinta", *(t for _, t in EFFECTS)]
+    keys = [None, *(k for k, _ in EFFECTS)]
+    g, dots = Gtk.Grid(column_spacing=4, row_spacing=4, halign=Gtk.Align.END, valign=Gtk.Align.CENTER), []
+    d = Gtk.DropDown.new_from_strings(names)
+
+    def show():
+        for k, w in dots:
+            w.on = conf["sp_color"] == k
+            w.queue_draw()
+        d.set_selected(keys.index(conf["sp_color"]) if conf["sp_color"] in keys else 0)
+
+    def put(k):
+        if conf["sp_color"] != k:
+            conf["sp_color"] = k
+            changed()
+        show()
+    for i, (k, t, _) in enumerate(TINTS):
+        w = Swatch(HEX[k], t)
+        c = Gtk.GestureClick()
+        c.connect("released", lambda *_, k=k: put(k))
+        w.add_controller(c)
+        g.attach(w, i % 6, i // 6, 1, 1)
+        dots.append((k, w))
+    show()
+    d.connect("notify::selected", lambda d, _: put(keys[d.get_selected()] or (conf["sp_color"] if conf["sp_color"] in HEX else "green")))
+    return ("Tinta", g), ("Effetto", d)
+
+
+def options(widget, x, y, conf, changed, what):
+    """Finestrella con le impostazioni della vista, aperta sull'elemento premuto."""
+    g = Gtk.Grid(row_spacing=8, column_spacing=14, margin_top=8, margin_bottom=8, margin_start=8, margin_end=8)
+    rows = [0]
+
+    def row(text, w):
+        w.set_hexpand(True)
+        g.attach(Gtk.Label(label=text, xalign=0), 0, rows[0], 1, 1)
+        g.attach(w, 1, rows[0], 1, 1)
+        rows[0] += 1
+
+    def put(k, v):
+        conf[k] = v
+        changed()
+
+    def pick(text, k, names, values):
+        d = Gtk.DropDown.new_from_strings(names)
+        d.set_selected(values.index(conf[k]) if conf[k] in values else 0)
+        d.connect("notify::selected", lambda d, _: put(k, values[d.get_selected()]))
+        row(text, d)
+
+    def switch(text, k):
+        s = Gtk.Switch(active=conf[k], halign=Gtk.Align.END)
+        s.connect("notify::active", lambda s, _: put(k, s.get_active()))
+        row(text, s)
+    if what == "lyrics":
+        pick("Grandezza del testo", "ly_size", LETTERS, list(range(len(LETTERS))))
+        pick("Allineamento", "ly_center", ["A sinistra", "Al centro"], [False, True])
+        switch("Spettro sotto la copertina", "ly_spec")
+    else:
+        pick("Spettro", "sp_mode", [t for _, t in MODES], [k for k, _ in MODES])
+    if what == "cover":
+        pick("A tutta finestra", "fit", ["Intera", "Riempie la finestra"], [True, False])
+        switch("Mostra le copertine", "covers")
+    elif what == "spec":
+        pick("Aspetto", "sp_look", [t for _, t in LOOKS], [k for k, _ in LOOKS])
+        pick("Stile", "sp_type", STYLES, list(range(len(STYLES))))
+        pick("Quadrante delle lancette", "sp_dial", [t for _, t in DIALS], [k for k, _ in DIALS])
+        pick("Barre", "sp_bars", ["6", "16", "32"], [6, 16, 32])
+        for text, w in colors(conf, changed):
+            row(text, w)
+    if what != "lyrics":
+        a = Gtk.Scale(adjustment=Gtk.Adjustment(lower=20, upper=100, step_increment=5, page_increment=10, value=conf["sp_alpha"]), draw_value=True, digits=0, value_pos=Gtk.PositionType.RIGHT, width_request=190)
+        a.connect("value-changed", lambda a: put("sp_alpha", round(a.get_value())))
+        row("Opacità sulla copertina", a)
+    p = Gtk.Popover(child=g)
+    p.set_parent(widget)
+    r = Gdk.Rectangle()
+    r.x, r.y, r.width, r.height = int(x), int(y), 1, 1
+    p.set_pointing_to(r)
+    p.connect("closed", lambda p: GLib.timeout_add(300, lambda: (p.unparent() if p.get_parent() else None, False)[1]))
+    p.popup()
+    return p
 
 
 def draw(sn, x, y, w, h, bars, style, color, gap=None, line=None):
@@ -260,7 +404,7 @@ class Screen(Gtk.Widget):
     def __init__(self, p):
         super().__init__(width_request=384, height_request=192, halign=Gtk.Align.CENTER, overflow=Gtk.Overflow.HIDDEN)
         self.add_css_class("oled")
-        self.p, self.s, self.bars = p, None, Bars()
+        self.p, self.s, self.bars, self.paint = p, None, Bars(), Painter()
 
     def do_measure(self, orientation, for_size):
         n = 384 if orientation == Gtk.Orientation.HORIZONTAL else 192
@@ -276,13 +420,13 @@ class Screen(Gtk.Widget):
             l.set_ellipsize(Pango.EllipsizeMode.END)
         sn.save()
         sn.translate(Graphene.Point().init(x, y))
-        sn.append_layout(l, rgba("#ffffff"))
+        sn.append_layout(l, rgba((1, 1, 1)))
         sn.restore()
 
     def do_snapshot(self, sn):
         z = min(self.get_width() / 128, self.get_height() / 64)
-        white = rgba("#ffffff")
-        sn.append_color(rgba("#000000"), rect(0, 0, self.get_width(), self.get_height()))
+        white = rgba((1, 1, 1))
+        sn.append_color(rgba((0, 0, 0)), rect(0, 0, self.get_width(), self.get_height()))
         s = self.s
         if not s:
             return
@@ -290,10 +434,14 @@ class Screen(Gtk.Widget):
         view, style = int(s["full_spectrum"]), int(s["spectrum_type"])
         w, h = (128 if view else 64), (32, 48, 64)[view]
         n = 2 if style > 4 else presets(s)[0][presets(s)[1]]
+        dial = style > 9
         gap = 10 if style > 4 else {6: 6 if view else 2, 16: 2}.get(n, 1)
         w = n * ((w - gap * (n - 1)) // n) + gap * (n - 1)  # come sul display: barre di punti interi
-        sn.append_color(white, rect(0, h - 1, w, 1))
-        if len(self.bars.h) == n:
+        if dial:
+            self.paint.needles(sn, 0, 0, 128 if view else 64, h, self.bars, {"sp_type": style, "sp_dial": "dark", "sp_color": "white", "sp_look": "led"}, 0, False, None, True)
+        else:
+            sn.append_color(white, rect(0, h - 1, w, 1))
+        if not dial and len(self.bars.h) == n:
             draw(sn, 0, 0, w, h, self.bars, style, white, gap, 1)
         g, st = self.p.song, self.p.status
         done = st.duration and self.p.now() / st.duration or 0

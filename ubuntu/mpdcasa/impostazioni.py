@@ -10,7 +10,8 @@ from .conf import label as name_of
 from .deezer import Api, DzError
 from .mpd import Mpd, MpdError, num, status
 from .player import address, why
-from .spettro import COLORS, MODES, STYLES, oled_page
+from .disegni import DIALS, EFFECTS, LOOKS, STYLES, TINTS
+from .spettro import LETTERS, MODES, oled_page
 from .widgets import button
 
 E = GLib.markup_escape_text
@@ -245,12 +246,24 @@ def settings(win):
     r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
     g = group("look", "Spettro", "Lo calcola il player mentre lo guardi. Serve deezer-ponte 1.7, ma vale anche per la musica di MPD.")
-    combo(g, "Con la copertina", "Nella vista Spettro", [t for _, t in MODES], [k for k, _ in MODES], conf["sp_mode"], put("sp_mode", win.refresh))
+    combo(g, "Dove", "Nella vista Spettro. Si cambia anche cliccando su copertina e spettro", [t for _, t in MODES], [k for k, _ in MODES], conf["sp_mode"], put("sp_mode", win.refresh))
     combo(g, "Stile", "Gli stessi del display", STYLES, list(range(len(STYLES))), conf["sp_type"], put("sp_type", win.refresh))
     combo(g, "Barre", "Non per gli stili VU", ["6", "16", "32"], [6, 16, 32], conf["sp_bars"], put("sp_bars", win.refresh))
-    combo(g, "Colore", "", [t for _, t, _ in COLORS], [k for k, _, _ in COLORS], conf["sp_color"], put("sp_color", win.refresh))
+    names = [*EFFECTS, *((k, t) for k, t, _ in TINTS)]
+    combo(g, "Colore", "", [t for _, t in names], [k for k, _ in names], conf["sp_color"], put("sp_color", win.refresh))
+    combo(g, "Aspetto", "", [t for _, t in LOOKS], [k for k, _ in LOOKS], conf["sp_look"], put("sp_look", win.refresh))
+    combo(g, "Quadrante delle lancette", "", [t for _, t in DIALS], [k for k, _ in DIALS], conf["sp_dial"], put("sp_dial", win.refresh))
     spin(g, "Opacità sopra la copertina", "Per cento", 20, 100, 5, conf["sp_alpha"], put("sp_alpha", win.refresh))
     switch(g, "Anche nel pannello del brano", "Accanto all'elenco, sotto la copertina", conf["sp_panel"], put("sp_panel", win.refresh))
+    g = group("look", "Testi")
+
+    def words():
+        win.lyrics.look()
+        win.pan_lyrics.look()
+        win.refresh()
+    combo(g, "Grandezza", "", LETTERS, list(range(len(LETTERS))), conf["ly_size"], put("ly_size", words))
+    combo(g, "Allineamento", "", ["A sinistra", "Al centro"], [False, True], conf["ly_center"], put("ly_center", words))
+    switch(g, "Spettro sotto la copertina", "Nella vista del testo", conf["ly_spec"], put("ly_spec", words))
     g = group("look", "Deezer")
     combo(g, "Brani, album, playlist e artisti", "Si cambia anche dal pulsante in alto nelle pagine di Deezer", ["A icone", "A elenco"], [True, False], conf["dz_icons"], put("dz_icons", win.dz_views))
     g = group("look", "Voci nella barra laterale")

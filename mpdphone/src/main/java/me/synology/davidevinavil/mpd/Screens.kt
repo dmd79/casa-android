@@ -196,6 +196,7 @@ fun NowScreen(nav: Nav) {
     LaunchedEffect(song?.file) { song?.let { Art.want(it, large = true) } }
     val img = if (Conf.cover && k != null) Art.big[k] ?: Art.small[k] else null
     var tune by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
     var pos by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(st, dragging) { while (!dragging) { pos = Player.now().toFloat(); delay(500) } }
@@ -208,22 +209,18 @@ fun NowScreen(nav: Nav) {
                 BarIcon(Icons.AutoMirrored.Filled.QueueMusic, "Coda", fg) { nav.go("queue") }
                 if (song != null) BarIcon(Icons.Filled.Lyrics, "Testo", fg) { nav.go("lyrics") }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                // un tocco: copertina, spettro, tutti e due, sovrapposti; tenendo premuto le opzioni dello spettro
-                val hold = androidx.compose.ui.platform.LocalHapticFeedback.current
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0x33000000))
-                    .combinedClickable(onClickLabel = "Copertina o spettro", onClick = { Conf.spMode(Conf.spMode.next()) },
-                        onLongClick = { hold.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); nav.go("spectrum") }),
-                    contentAlignment = Alignment.Center) { CoverOrSpectrum(img) }
-            }
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { CoverOrSpectrum(img, song?.let { it.file + it.id }) { sheet = it } }
+            ViewIcons(false) { if (it == null) nav.go("lyrics") else Conf.spMode(it) }
             Column(Modifier.fillMaxWidth().background(Color(0x55000000)).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DeezerTag()
                     if (st.state == "load") Text("carico…", color = Color(0xFFB9B2B4), fontSize = 14.sp)
                     else if (st.pos >= 0) Text("Brano ${st.pos + 1} di ${st.len}", color = Color(0xFFB9B2B4), fontSize = 14.sp)
                 }
-                Text(song?.sub ?: "", color = Color(0xFFCFC8CA), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.fillMaxWidth().press("Testo", { if (song != null) nav.go("lyrics") }, { tune = true })) {
+                    Text(song?.sub ?: "", color = Color(0xFFCFC8CA), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = fg, modifier = Modifier.size(40.dp)) }
                     IconButton(onClick = { Player.seekBy(-Conf.seek) }) { Icon(Icons.Filled.FastRewind, "Indietro di ${Conf.seek} secondi", tint = fg) }
@@ -261,6 +258,7 @@ fun NowScreen(nav: Nav) {
         }
     }
     if (tune) TuneDialog { tune = false }
+    sheet?.let { w -> OptionsSheet(w) { sheet = null } }
 }
 
 // ── coda ──────────────────────────────────────────────────
