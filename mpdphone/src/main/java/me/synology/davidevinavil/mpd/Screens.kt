@@ -210,10 +210,12 @@ fun NowScreen(nav: Nav) {
                 if (song != null) BarIcon(Icons.Filled.Lyrics, "Testo", fg) { nav.go("lyrics") }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0x33000000)), contentAlignment = Alignment.Center) {
-                    if (img != null) Image(img.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Icon(Icons.Filled.MusicNote, null, Modifier.size(96.dp), tint = Color(0x66FFFFFF))
-                }
+                // un tocco: copertina, spettro, tutti e due, sovrapposti; tenendo premuto le opzioni dello spettro
+                val hold = androidx.compose.ui.platform.LocalHapticFeedback.current
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0x33000000))
+                    .combinedClickable(onClickLabel = "Copertina o spettro", onClick = { Conf.spMode(Conf.spMode.next()) },
+                        onLongClick = { hold.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); nav.go("spectrum") }),
+                    contentAlignment = Alignment.Center) { CoverOrSpectrum(img) }
             }
             Column(Modifier.fillMaxWidth().background(Color(0x55000000)).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -425,7 +427,7 @@ fun SearchScreen(nav: Nav) {
 // ── impostazioni ──────────────────────────────────────────
 
 @Composable
-private fun SetRow(title: String, value: String? = null, sub: String? = null, onClick: () -> Unit) =
+fun SetRow(title: String, value: String? = null, sub: String? = null, onClick: () -> Unit) =
     ListRow(onClick = onClick) {
         Two(title, sub)
         if (value != null) Text(value, color = pal.accent, fontSize = 15.sp, modifier = Modifier.padding(end = 16.dp))
@@ -445,6 +447,8 @@ fun SettingsScreen(nav: Nav) {
             SetRow("Uscite audio") { nav.go("outputs") }
             SetRow("Tema", Conf.theme.label) { theme = true }
             SetRow("Avanti e indietro veloce", "${Conf.seek} s") { seek = true }
+            SetRow("Spettro", Conf.spMode.label) { nav.go("spectrum") }
+            SetRow("Display OLED", sub = "schermata, stile e barre del display collegato al player") { nav.go("oled") }
             ListRow(onClick = { Conf.notify(!Conf.notify); if (!Conf.notify) Notify.stop(ctx) }) {
                 Two("Notifica come player", "tendina e schermata di blocco, con l'app chiusa")
                 Switch(Conf.notify, { Conf.notify(it); if (!it) Notify.stop(ctx) }, modifier = Modifier.padding(end = 14.dp))

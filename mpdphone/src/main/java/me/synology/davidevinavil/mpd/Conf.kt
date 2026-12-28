@@ -31,6 +31,14 @@ object Conf {
     /** notifica come player con l'app chiusa */
     var notify by mutableStateOf(true); private set
 
+    /** in riproduzione: solo copertina, solo spettro, tutti e due, spettro sopra la copertina (si cambia toccandola) */
+    var spMode by mutableStateOf(SpMode.COVER); private set
+    var spType by mutableStateOf(1); private set
+    var spBars by mutableStateOf(32); private set
+    var spColor by mutableStateOf(0); private set
+    /** quanto coprono le barre sopra la copertina, per cento */
+    var spAlpha by mutableStateOf(72); private set
+
     val server get() = servers.firstOrNull { it.id == active } ?: servers.firstOrNull()
 
     fun init(ctx: Context) {
@@ -41,6 +49,9 @@ object Conf {
         theme = Theme.entries.firstOrNull { it.name == p.getString("theme", null) } ?: Theme.SYSTEM
         cover = p.getBoolean("cover", true); seek = p.getInt("seek", 10)
         stopKey = p.getBoolean("stopKey", true); stopHold = p.getBoolean("stopHold", true); notify = p.getBoolean("notify", true)
+        spMode = SpMode.entries.firstOrNull { it.name == p.getString("spMode", null) } ?: SpMode.COVER
+        spType = p.getInt("spType", 1).coerceIn(0, 9); spBars = p.getInt("spBars", 32).let { if (it in BARS) it else 32 }
+        spColor = p.getInt("spColor", 0).coerceIn(0, SP_COLORS.size - 1); spAlpha = p.getInt("spAlpha", 72).coerceIn(20, 100)
     }
 
     fun parse(s: String?): List<Server> = try {
@@ -60,5 +71,10 @@ object Conf {
     fun seek(v: Int) { seek = v; p.edit().putInt("seek", v).apply() }
     fun stopKey(v: Boolean) { stopKey = v; p.edit().putBoolean("stopKey", v).apply() }
     fun stopHold(v: Boolean) { stopHold = v; p.edit().putBoolean("stopHold", v).apply() }
+    fun spMode(v: SpMode) { spMode = v; p.edit().putString("spMode", v.name).apply() }
+    fun spType(v: Int) { spType = v; p.edit().putInt("spType", v).apply() }
+    fun spBars(v: Int) { spBars = v; p.edit().putInt("spBars", v).apply() }
+    fun spColor(v: Int) { spColor = v; p.edit().putInt("spColor", v).apply() }
+    fun spAlpha(v: Int) { spAlpha = v; p.edit().putInt("spAlpha", v).apply() }
     fun notify(v: Boolean) { notify = v; p.edit().putBoolean("notify", v).apply() }
 }
