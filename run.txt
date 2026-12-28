@@ -1,0 +1,563 @@
+Unable to find image 'ubuntu:26.04' locally
+26.04: Pulling from library/ubuntu
+9598104fee80: Download complete
+Digest: sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+Status: Downloaded newer image for ubuntu:26.04
++ export DEBIAN_FRONTEND=noninteractive
++ DEBIAN_FRONTEND=noninteractive
++ apt-get update -q
++ apt-get install -yq xvfb bubblewrap xdotool imagemagick dbus-x11 dbus mpd mpc ffmpeg curl git libglib2.0-bin procps fonts-ubuntu yaru-theme-icon
++ sh ubuntu/build.sh /tmp
+MPD-Ubuntu.deb 1.10 (11)
++ apt-get install -yq /tmp/MPD-Ubuntu.deb
++ tail -5
+Setting up gir1.2-gtk-4.0:amd64 (4.22.4+ds-0ubuntu0.2) ...
+Setting up libadwaita-1-0:amd64 (1.9.1-0ubuntu0.2) ...
+Setting up gir1.2-adw-1:amd64 (1.9.1-0ubuntu0.2) ...
+Setting up mpd-telecomando (1.10) ...
+Processing triggers for libc-bin (2.43-2ubuntu2.7) ...
++ dpkg -l
++ grep -E 'libadwaita|libgtk-4-1|python3-gi '
+ii  gir1.2-adw-1:amd64                    1.9.1-0ubuntu0.2                     amd64        GObject introspection files for libadwaita
+ii  libadwaita-1-0:amd64                  1.9.1-0ubuntu0.2                     amd64        Library with GTK widgets for mobile phones
+ii  libgtk-4-1:amd64                      4.22.4+ds-0ubuntu0.2                 amd64        GTK graphical user interface library
+ii  python3-gi                            3.56.2-1                             amd64        Python 3 bindings for gobject-introspection libraries
++ python3 --version
+Python 3.14.4
++ bash e2e/mpd.sh
++ python3 e2e/ponte.py 127.0.0.1
++ sleep 1
++ mkdir -p shots
++ export DISPLAY=:77 GSK_RENDERER=cairo
++ DISPLAY=:77
++ GSK_RENDERER=cairo
++ Xvfb :77 -screen 0 1060x720x24
++ sleep 1
+++ dbus-launch --sh-syntax
++ eval 'DBUS_SESSION_BUS_ADDRESS='\''unix:path=/tmp/dbus-lqu4YXlyPl,guid=8a8bcad93947d56e78b57d8f6b32da0e'\'';' export 'DBUS_SESSION_BUS_ADDRESS;' 'DBUS_SESSION_BUS_PID=7891;' 'DBUS_SESSION_BUS_WINDOWID=2097153;'
+++ DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-lqu4YXlyPl,guid=8a8bcad93947d56e78b57d8f6b32da0e
+++ export DBUS_SESSION_BUS_ADDRESS
+++ DBUS_SESSION_BUS_PID=7891
+++ DBUS_SESSION_BUS_WINDOWID=2097153
++ mkdir -p /root/.config/mpd-casa
++ echo '{"servers":[{"id":"a1","name":"Salotto","host":"127.0.0.1","port":6600,"password":"","deezer":true,"dz_port":6611}],"active":"a1"}'
++ . e2e/t10.sh shots
+++ S=shots
+++ sleep 1
+++ python3 e2e/oled.py
+++ python3 e2e/ctrl.py
+++ curl -s -H 'Content-Type: application/json' -d '{"ids":[102,104,105]}' http://127.0.0.1:6611/api/play
+++ avvia
+++ mpd-telecomando
+++ sleep 8
+++ xdotool key ctrl+q
+++ sleep 2
+++ k=0
+++ read -r l
+++ k=1
+++ python3 - sp_type=14
+++ avvia
+++ mpd-telecomando
+++ sleep 8
+++ '[' 1 = 1 ']'
+++ xdotool mousemove 530 450
+++ sleep .3
+++ xdotool click 3
+++ sleep 1.5
+++ '[' 1 = 5 ']'
+++ sleep 1
+++ import -window root shots/1.png
++++ ps -o %cpu= -C python3
++++ sort -n
++++ tail -1
++++ grep -ciE 'trace|error|critical|segm' shots/log.txt
++++ xdotool search --name MPD
++++ wc -l
+1 cpu 48.5 errori 1 finestra 3
+++ echo '1 cpu 48.5 errori 1 finestra 3'
+++ grep -iE 'trace|error|critical' shots/log.txt
+++ head -3
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+++ xdotool key Escape
+++ sleep .5
+++ xdotool key ctrl+q
+++ sleep 2
+++ read -r l
+++ k=2
+++ python3 - sp_type=13 sp_lamp=blue sp_base=dial
+++ avvia
+++ mpd-telecomando
+++ sleep 8
+++ '[' 2 = 1 ']'
+++ '[' 2 = 5 ']'
+++ sleep 1
+++ import -window root shots/2.png
++++ ps -o %cpu= -C python3
++++ sort -n
++++ tail -1
++++ grep -ciE 'trace|error|critical|segm' shots/log.txt
++++ xdotool search --name MPD
++++ wc -l
+2 cpu 26.9 errori 537 finestra 2
+++ echo '2 cpu 26.9 errori 537 finestra 2'
+++ grep -iE 'trace|error|critical' shots/log.txt
+++ head -3
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+Traceback (most recent call last):
+KeyError: 'dial'
+++ xdotool key Escape
+++ sleep .5
+++ xdotool key ctrl+q
+++ sleep 2
+++ read -r l
+++ k=3
+++ python3 - sp_type=10 sp_dial=dark sp_lamp=green sp_base=brass
+++ avvia
+++ mpd-telecomando
+++ sleep 8
+++ '[' 3 = 1 ']'
+++ '[' 3 = 5 ']'
+++ sleep 1
+++ import -window root shots/3.png
++++ ps -o %cpu= -C python3
++++ sort -n
++++ tail -1
++++ grep -ciE 'trace|error|critical|segm' shots/log.txt
++++ xdotool search --name MPD
++++ wc -l
+++ echo '3 cpu 45.9 errori 1 finestra 2'
+3 cpu 45.9 errori 1 finestra 2
+++ head -3
+++ grep -iE 'trace|error|critical' shots/log.txt
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+++ xdotool key Escape
+++ sleep .5
+++ xdotool key ctrl+q
+++ sleep 2
+++ read -r l
+++ k=4
+++ python3 - sp_type=11 sp_lamp=off
+++ avvia
+++ mpd-telecomando
+++ sleep 8
+++ '[' 4 = 1 ']'
+++ '[' 4 = 5 ']'
+++ sleep 1
+++ import -window root shots/4.png
++++ ps -o %cpu= -C python3
++++ sort -n
++++ tail -1
++++ grep -ciE 'trace|error|critical|segm' shots/log.txt
++++ xdotool search --name MPD
++++ wc -l
+++ echo '4 cpu 14.3 errori 1 finestra 2'
+4 cpu 14.3 errori 1 finestra 2
+++ grep -iE 'trace|error|critical' shots/log.txt
+++ head -3
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+++ xdotool key Escape
+++ sleep .5
+++ xdotool key ctrl+q
+++ sleep 2
+++ read -r l
+++ k=5
+++ python3 - sp_type=14
+++ avvia
+++ mpd-telecomando
+++ sleep 8
+++ '[' 5 = 1 ']'
+++ '[' 5 = 5 ']'
++++ seq 40
+++ for i in $(seq 40)
+++ xdotool mousemove 445 165 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 470 200 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 495 235 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 520 270 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 545 305 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 570 340 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 595 375 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 420 410 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 445 445 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 470 480 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 495 515 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 520 130 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 545 165 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 570 200 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 595 235 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 420 270 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 445 305 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 470 340 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 495 375 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 520 410 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 545 445 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 570 480 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 595 515 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 420 130 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 445 165 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 470 200 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 495 235 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 520 270 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 545 305 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 570 340 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 595 375 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 420 410 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 445 445 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 470 480 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 495 515 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 520 130 click 3
+++ sleep .2
+++ xdotool key Escape
+++ sleep .0
+++ for i in $(seq 40)
+++ xdotool mousemove 545 165 click 3
+++ sleep .3
+++ xdotool key Escape
+++ sleep .1
+++ for i in $(seq 40)
+++ xdotool mousemove 570 200 click 3
+++ sleep .4
+++ xdotool key Escape
+++ sleep .2
+++ for i in $(seq 40)
+++ xdotool mousemove 595 235 click 3
+++ sleep .5
+++ xdotool key Escape
+++ sleep .3
+++ for i in $(seq 40)
+++ xdotool mousemove 420 270 click 3
+++ sleep .1
+++ xdotool key Escape
+++ sleep .0
+++ sleep 1
+++ import -window root shots/5.png
++++ ps -o %cpu= -C python3
++++ sort -n
++++ tail -1
++++ grep -ciE 'trace|error|critical|segm' shots/log.txt
++++ xdotool search --name MPD
++++ wc -l
+5 cpu  5.3 errori 1 finestra 6
+++ echo '5 cpu  5.3 errori 1 finestra 6'
+++ grep -iE 'trace|error|critical' shots/log.txt
+++ head -3
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+++ xdotool key Escape
+++ sleep .5
+++ xdotool key ctrl+q
+++ sleep 2
+++ read -r l
++ cat shots/log.txt
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18165ed0 with width -20 and height -10
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.101: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46

@@ -1,0 +1,174 @@
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18165ed0 with width -20 and height -10
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.980: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:22.997: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.012: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.029: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.045: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.062: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.079: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.097: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.101: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.113: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.129: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.146: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x16246c80 with width -2147482598 and height 623
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate AdwBin widget 0x1818b5c0 with width -174 and height 0
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: Trying to measure GtkRevealer 0x18096a30 for width of 0, but it needs at least 81
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: Trying to measure GtkBox 0x18168fc0 for width of 0, but it needs at least 74
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate GtkBox box 0x18168fc0 with width 0 and height -46
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate GtkButton button 0x18166aa0 with width -12 and height 34
+
+(me.synology.davidevinavil.Mpd:8411): Gtk-WARNING **: 21:53:23.163: gtk_widget_size_allocate(): attempt to allocate GtkStack stack 0x17f43820 with width 174 and height -46
