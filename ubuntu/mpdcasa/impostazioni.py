@@ -10,6 +10,7 @@ from .conf import label as name_of
 from .deezer import Api, DzError
 from .mpd import Mpd, MpdError, num, status
 from .player import address, why
+from .spettro import COLORS, MODES, STYLES, oled_page
 from .widgets import button
 
 E = GLib.markup_escape_text
@@ -160,9 +161,9 @@ def edit_player(win, server=None, saved=None):
 
 def settings(win):
     conf, p = win.conf, win.p
-    d = Adw.PreferencesDialog(title="Impostazioni", search_enabled=False, content_width=760, content_height=640)
+    d = Adw.PreferencesDialog(title="Impostazioni", search_enabled=False, content_width=820, content_height=640)
     pages = {}
-    for k, t, icon in (("gen", "Generale", "emblem-system-symbolic"), ("look", "Visualizzazione", "view-dual-symbolic"), ("mpd", "Server MPD", "network-server-symbolic"), ("app", "App", "help-about-symbolic")):
+    for k, t, icon in (("gen", "Generale", "emblem-system-symbolic"), ("look", "Aspetto", "view-dual-symbolic"), ("oled", "Display", "video-display-symbolic"), ("mpd", "Server MPD", "network-server-symbolic"), ("app", "App", "help-about-symbolic")):
         pages[k] = Adw.PreferencesPage(title=t, icon_name=icon)
         d.add(pages[k])
 
@@ -229,7 +230,7 @@ def settings(win):
     act(g, "Copertine salvate", win.art.size(), "Cancella", wipe)
 
     # --- visualizzazione ---
-    g = group("look", "Vista all'avvio", "Si cambia al volo dal pulsante nella barra in basso, o con Ctrl+1, 2, 3, 4")
+    g = group("look", "Vista all'avvio", "Si cambia al volo dal pulsante nella barra in basso, o con Ctrl+1, 2, 3, 4, 5")
     first = None
     for v, t in win.views:
         c = Gtk.CheckButton(active=conf["view"] == v, group=first, valign=Gtk.Align.CENTER)
@@ -243,6 +244,13 @@ def settings(win):
     c = switch(g, "Mostra le copertine", "", conf["covers"], put("covers", win.covers))
     r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+    g = group("look", "Spettro", "Lo calcola il player mentre lo guardi. Serve deezer-ponte 1.7, ma vale anche per la musica di MPD.")
+    combo(g, "Con la copertina", "Nella vista Spettro", [t for _, t in MODES], [k for k, _ in MODES], conf["sp_mode"], put("sp_mode", win.refresh))
+    combo(g, "Stile", "Gli stessi del display", STYLES, list(range(len(STYLES))), conf["sp_type"], put("sp_type", win.refresh))
+    combo(g, "Barre", "Non per gli stili VU", ["6", "16", "32"], [6, 16, 32], conf["sp_bars"], put("sp_bars", win.refresh))
+    combo(g, "Colore", "", [t for _, t, _ in COLORS], [k for k, _, _ in COLORS], conf["sp_color"], put("sp_color", win.refresh))
+    spin(g, "Opacità sopra la copertina", "Per cento", 20, 100, 5, conf["sp_alpha"], put("sp_alpha", win.refresh))
+    switch(g, "Anche nel pannello del brano", "Accanto all'elenco, sotto la copertina", conf["sp_panel"], put("sp_panel", win.refresh))
     g = group("look", "Deezer")
     combo(g, "Brani, album, playlist e artisti", "Si cambia anche dal pulsante in alto nelle pagine di Deezer", ["A icone", "A elenco"], [True, False], conf["dz_icons"], put("dz_icons", win.dz_views))
     g = group("look", "Voci nella barra laterale")
@@ -254,8 +262,10 @@ def settings(win):
                 win.go("coda")
         r = switch(g, t, "Compare solo se il ponte risponde" if k == "deezer" else "", k not in conf["hide"], show)
         r.add_prefix(Gtk.Image(icon_name=icon))
-    g = group("look", "Aspetto")
+    g = group("look", "Colori")
     combo(g, "Tema", "", ["Come il sistema", "Chiaro", "Scuro"], ["system", "light", "dark"], conf["theme"], put("theme", win.app.theme))
+
+    oled_page(win, d, pages["oled"], lambda title, text=None: group("oled", title, text), Adw)
 
     # --- server MPD ---
     g = group("mpd", "Player")

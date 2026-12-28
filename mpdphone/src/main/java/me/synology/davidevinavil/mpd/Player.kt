@@ -210,6 +210,12 @@ object Player {
     /** Azioni di Deezer che devono finire anche se si cambia pagina. */
     fun deezer(done: String? = null, f: suspend () -> Boolean) { scope.launch { if (f() && done != null) say(done) } }
 
+    /** Richiesta al player stesso (spettro, display): stesso indirizzo e stessa strada di MPD. Chiamata bloccante. */
+    fun local(port: Int, path: String): java.net.HttpURLConnection {
+        val h = ip ?: Conf.server?.host ?: throw IOException("nessun player")
+        return Net.http(app, java.net.URL("http://${if (h.contains(':')) "[$h]" else h}:$port$path"), Deezer.misses)
+    }
+
     /** Collegamento a internet (testi). */
     fun web(u: java.net.URL) = u.openConnection() as java.net.HttpURLConnection
 
