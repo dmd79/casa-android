@@ -139,9 +139,13 @@ class Full(Cover):
 
         def draw(t, z, f):
             sn.append_scaled_texture(t, f, Graphene.Rect().init((w - tw * z) / 2, (h - th * z) / 2, tw * z, th * z))
-        big = max(w / tw, h / th)
         if not self.conf["fit"]:
-            return draw(self.tex, big, Gsk.ScalingFilter.TRILINEAR)
+            return draw(self.tex, max(w / tw, h / th), Gsk.ScalingFilter.TRILINEAR)
+        self.blur(sn, w, h, 0.35)
+        draw(self.tex, min(w / tw, h / th), Gsk.ScalingFilter.TRILINEAR)
+
+    def blur(self, sn, w, h, dark):
+        """Sfondo: la copertina sfocata e scurita."""
         if self.back_key != self.key:
             # rimpicciolita a pochi punti e poi ingrandita: e' gia' sfocata, senza lavoro a ogni disegno
             n, m, L = GdkPixbuf.InterpType.BILINEAR, 160, self.tex.save_to_png_bytes()
@@ -149,11 +153,37 @@ class Full(Cover):
             for d in (90, 9, 27, 81, m):
                 p = p.scale_simple(d, d, n)
             self.back, self.back_key = Gdk.Texture.new_for_pixbuf(p), self.key
-        draw(self.back, big * 1.05, Gsk.ScalingFilter.LINEAR)
+        tw, th = self.back.get_width(), self.back.get_height()
+        z = max(w / tw, h / th) * 1.05
+        sn.append_scaled_texture(self.back, Gsk.ScalingFilter.LINEAR, Graphene.Rect().init((w - tw * z) / 2, (h - th * z) / 2, tw * z, th * z))
         c = Gdk.RGBA()
-        c.parse("rgba(0,0,0,0.35)")
+        c.parse("black")
+        c.alpha = dark
         sn.append_color(c, Graphene.Rect().init(0, 0, w, h))
-        draw(self.tex, min(w / tw, h / th), Gsk.ScalingFilter.TRILINEAR)
+
+
+def touch(widget, click=None, hold=None):
+    """Clic, e pressione lunga o tasto destro: click(x, y) e hold(x, y)."""
+    g, long, done = Gtk.GestureClick(), Gtk.GestureLongPress(), [False]
+
+    def pressed(*_):
+        done[0] = False
+
+    def held(_, x, y):
+        done[0] = True  # il clic che arriva alzando il dito non conta
+        long.set_state(Gtk.EventSequenceState.CLAIMED)
+        hold(x, y)
+    g.connect("pressed", pressed)
+    g.connect("released", lambda _, n, x, y: done[0] or click and click(x, y))
+    widget.add_controller(g)
+    if hold:
+        long.connect("pressed", held)
+        widget.add_controller(long)
+        long.group(g)
+        r = Gtk.GestureClick(button=3)
+        r.connect("pressed", lambda g, n, x, y: (g.set_state(Gtk.EventSequenceState.CLAIMED), hold(x, y)))
+        widget.add_controller(r)
+    widget.set_cursor(Gdk.Cursor.new_from_name("pointer"))
 
 
 class Row(GObject.Object):

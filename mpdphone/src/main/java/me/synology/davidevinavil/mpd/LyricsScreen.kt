@@ -39,7 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -66,6 +70,8 @@ fun LyricsScreen(nav: Nav) {
         try { found = Lyrics.of(song, if (song.stream && !Deezer.active) 0 else song.secs.takeIf { it > 0 } ?: Player.status.duration.toInt(), Player::web); msg = if (found == null) "testo non trovato" else null }
         catch (e: CancellationException) { throw e } catch (e: Exception) { msg = "testo non raggiungibile: controlla internet" }
     }
+    var sheet by remember { mutableStateOf(false) }
+    if (sheet) OptionsSheet(Sheet.LYRICS) { sheet = false }
     val view = LocalView.current
     val on = found != null && st.going
     DisposableEffect(on) { view.keepScreenOn = on; onDispose { view.keepScreenOn = false } }
@@ -79,7 +85,13 @@ fun LyricsScreen(nav: Nav) {
         if (img != null && Build.VERSION.SDK_INT >= 31) Image(img.asImageBitmap(), null, Modifier.fillMaxSize().blur(60.dp), contentScale = ContentScale.Crop, alpha = 0.25f)
         Column(Modifier.fillMaxSize()) {
             Bar(song?.title ?: "Testo", sub = song?.sub, onBack = { nav.back() }, bg = Color.Transparent, fg = fg) { DeezerTag(); Box(Modifier.size(14.dp)) }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures(onLongPress = { sheet = true }) }) {
+                if (Conf.lySpec) {
+                    val bars = rememberBars(if (Conf.spType > 4) 2 else Conf.spBars); Luck.turn(song?.let { it.file + it.id })
+                    val w = minOf(maxWidth - 20.dp, maxHeight * 2)
+                    Canvas(Modifier.align(Alignment.BottomCenter).size(w, w / 2).alpha(0.45f)) { spectrum(bars, true) }
+                }
+                val big = floatArrayOf(0.78f, 1f, 1.28f, 1.6f)[Conf.lySize]; val side = if (Conf.lyCenter) TextAlign.Center else TextAlign.Start
                 val f = found
                 val lines = f?.lines.orEmpty().takeIf { song?.stream != true || song.id?.startsWith("d") == true }.orEmpty()
                 if (f == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -101,16 +113,17 @@ fun LyricsScreen(nav: Nav) {
                         try { list.animateScrollToItem(cur) } finally { auto = false }
                     }
                     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = maxHeight * 0.32f, bottom = maxHeight * 0.5f)) {
-                        if (lines.isEmpty()) itemsIndexed(rows) { _, t -> Text(t, color = fg, fontSize = 24.sp, lineHeight = 34.sp) }
+                        if (lines.isEmpty()) itemsIndexed(rows) { _, t -> Text(t, Modifier.fillMaxWidth(), color = fg, fontSize = 24.sp * big, lineHeight = 34.sp * big, textAlign = side) }
                         else itemsIndexed(lines) { i, l ->
-                            Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().clickable(enabled = st.duration > 0) { hand = 0; Player.seekTo(l.ms / 1000.0 + 0.05) }.padding(vertical = 10.dp),
-                                color = if (i == cur) Color.White else dim, fontSize = if (i == cur) 34.sp else 24.sp, lineHeight = if (i == cur) 41.sp else 31.sp,
+                            Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().press("Vai a questo verso", { if (st.duration > 0) { hand = 0; Player.seekTo(l.ms / 1000.0 + 0.05) } }, { sheet = true }).padding(vertical = 10.dp),
+                                color = if (i == cur) Color.White else dim, fontSize = (if (i == cur) 34.sp else 24.sp) * big, lineHeight = (if (i == cur) 41.sp else 31.sp) * big, textAlign = side,
                                 fontWeight = if (i == cur) FontWeight.Bold else FontWeight.Normal)
                         }
                         item { Text("testo da ${f.from}" + if (lines.isEmpty()) " · senza tempi: scorre in modo indicativo" else "", color = dim, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp)) }
                     }
                 }
             }
+            ViewIcons(true) { if (it != null) { Conf.spMode(it); nav.back() } }
             Column(Modifier.fillMaxWidth().background(Color(0x55000000)).padding(horizontal = 20.dp, vertical = 10.dp).navigationBarsPadding()) {
                 if (st.duration > 0) {
                     LinearProgressIndicator(progress = { (now / st.duration).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = Color.White, trackColor = Color(0x55FFFFFF))

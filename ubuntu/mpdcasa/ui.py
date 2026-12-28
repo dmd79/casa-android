@@ -14,12 +14,13 @@ from . import APP_ID, NOME, VERSIONE, lyrics, mpd  # noqa: E402
 from .art import Art  # noqa: E402
 from .conf import Conf  # noqa: E402
 from .deezer import Item, releases  # noqa: E402
+from .disegni import Bars, Luck  # noqa: E402
 from .impostazioni import edit_player, settings  # noqa: E402
 from .mpd import END, REPLACE, START  # noqa: E402
 from .mpris import Mpris  # noqa: E402
 from .player import Player  # noqa: E402
-from .spettro import MODES, STYLES, Bars, Feed, Spectrum  # noqa: E402
-from .widgets import Cover, Full, Grid, List, Row, Tree, button, clock, label, menu  # noqa: E402
+from .spettro import Feed, Spectrum, Stage, options  # noqa: E402
+from .widgets import Cover, Grid, List, Row, Tree, button, clock, label, menu, touch  # noqa: E402
 
 V, H = Gtk.Orientation.VERTICAL, Gtk.Orientation.HORIZONTAL
 RELEASE = "https://github.com/dmd79/casa-android/releases/latest/download/"
@@ -53,11 +54,13 @@ CSS = """
 .verso { font-size: 1.7em; font-weight: 600; padding: 8px 14px; border-radius: 10px; opacity: 0.42; }
 .verso.fisso { opacity: 0.9; font-weight: 500; font-size: 1.5em; }
 .verso.ora { opacity: 1; font-size: 2.15em; font-weight: 800; }
+.lettere0 { font-size: 0.78em; }
+.lettere2 { font-size: 1.3em; }
+.lettere3 { font-size: 1.65em; }
 .pannello .verso { font-size: 1.15em; padding: 5px 4px; }
 .pannello .verso.ora { font-size: 1.4em; }
 .piena { background: @window_bg_color; }
 .piena headerbar { background: alpha(@headerbar_bg_color, 0.85); }
-.scena { background: #0d1214; color: #eef1f2; }
 .piena.scura { background: #0d1214; }
 .chiaro { color: #eef1f2; }
 .oled { border-radius: 10px; background: black; }
@@ -121,12 +124,15 @@ class Page(Adw.NavigationPage):
 class Lyrics(Gtk.ScrolledWindow):
     """Testo del brano: il verso in corso resta al centro, un clic su un verso ci va."""
 
-    def __init__(self, player):
+    def __init__(self, player, conf, hold):
         super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, hexpand=True)
         self.p, self.song, self.found, self.cur, self.hold, self.anim = player, None, None, -2, 0, None
         self.rows = []
         self.box = Gtk.Box(orientation=V, margin_start=12, margin_end=24)
         self.set_child(self.box)
+        self.conf, self.hold_of = conf, hold
+        touch(self.box, None, lambda x, y: hold(self.box, x, y, "lyrics"))
+        self.box.set_cursor(None)
         for c, sig in ((Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL), "scroll"),):
             c.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
             c.connect(sig, lambda *_: (setattr(self, "hold", GLib.get_monotonic_time() + 5000000), False)[1])
@@ -175,17 +181,26 @@ class Lyrics(Gtk.ScrolledWindow):
                 l.add_css_class("fisso")
                 l.set_selectable(True)
             else:
-                g = Gtk.GestureClick()
-                g.connect("released", lambda *_, ms=ms: self._go(ms))
-                l.add_controller(g)
-                l.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+                touch(l, lambda *_, ms=ms: self._go(ms), lambda x, y, l=l: self.hold_of(l, x, y, "lyrics"))
             self.box.append(l)
             self.rows.append(l)
         if not f.lines:
             self.box.prepend(label("Testo senza tempi: scorre in modo indicativo", "dim-label", "caption", margin_start=14))
         self.box.append(label(f"Testo: {f.source}", "dim-label", "caption", margin_start=14, margin_top=20, margin_bottom=200))
         self.rows and self.rows[0].set_margin_top(60)
+        self.look()
         GLib.timeout_add(80, lambda: (self.tick(), False)[1])
+
+    def look(self):
+        """Grandezza e allineamento scelti; il verso in corso torna al centro."""
+        for i in range(4):
+            (self.box.add_css_class if i == self.conf["ly_size"] else self.box.remove_css_class)(f"lettere{i}")
+        mid = self.conf["ly_center"]
+        for l in self.rows:
+            l.set_xalign(0.5 if mid else 0)
+            l.set_justify(Gtk.Justification.CENTER if mid else Gtk.Justification.LEFT)
+        self.hold = 0
+        GLib.timeout_add(60, lambda: (self._center(), False)[1])
 
     def _go(self, ms):
         self.hold = 0
@@ -236,6 +251,7 @@ class Window(Adw.ApplicationWindow):
         self.section, self.kept, self.was_ready, self.drag, self.turn = None, {}, False, 0, -1
         self.who = self.conf.server and [self.conf.server[k] for k in ("id", "host", "port")]
         self.view, self.base, self.seen = None, "list" if self.conf["view"] == "list" else "song", 0
+        self.big, self.before = "spec", self.base
         Cover.on = self.conf["covers"]
         self.bars = Bars()
         self.feed = Feed(self._bars_got, self._bars_error)
@@ -324,11 +340,15 @@ class Window(Adw.ApplicationWindow):
         b = Gtk.Box(orientation=V, spacing=6, margin_start=18, margin_end=18, margin_bottom=12, vexpand=True)
         b.add_css_class("pannello")
         self.pan_cover = Cover(290, css="grande", small=100, margin_bottom=8, vexpand=False)
+        touch(self.pan_cover, lambda *_: self.pick("cover"), lambda x, y: self.hold(self.pan_cover, x, y, "cover"))
         self.pan_song = label("", "title-4", wrap=True, lines=3, max_width_chars=20)
         self.pan_sub = label("", "dim-label", wrap=True, lines=2, max_width_chars=20)
         self.pan_next = label("", "dim-label", "caption", margin_top=8, max_width_chars=20)
-        self.pan_lyrics = Lyrics(self.p)
-        self.pan_spec = Spectrum(self.conf, self.bars, height_request=70, margin_top=8, visible=self.conf["sp_panel"])
+        self.pan_lyrics = Lyrics(self.p, self.conf, self.hold)
+        self.pan_spec = Spectrum(self.conf, self.bars, margin_top=4, margin_bottom=4, vexpand=False, visible=self.conf["sp_panel"])
+        touch(self.pan_spec, lambda *_: self.pick("spec"), lambda x, y: self.hold(self.pan_spec, x, y, "spec"))
+        for w in (self.pan_song, self.pan_sub):
+            touch(w, lambda *_: self.pick("text"), lambda x, y, w=w: self.hold(w, x, y, "text"))
         for x in (self.pan_cover, self.pan_spec, self.pan_song, self.pan_sub, self.pan_next, self.pan_lyrics):
             b.append(x)
         tb = Adw.ToolbarView(content=b)
@@ -339,35 +359,24 @@ class Window(Adw.ApplicationWindow):
         """Copertina a tutta finestra: i comandi compaiono muovendo il mouse."""
         o = Gtk.Overlay()
         o.add_css_class("piena")
-        self.full = Full(self.conf)
+        self.full = Stage(self.conf, self.bars)
+        touch(self.full, lambda x, y: self.pick(self.full.hit(x, y)), lambda x, y: self.hold(self.full, x, y, self.full.hit(x, y)))
         words = Gtk.Box(orientation=V, spacing=10, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, margin_start=32, margin_end=32)
         self.full_song = label("", "gigante", wrap=True, lines=4, xalign=0.5, justify=Gtk.Justification.CENTER)
         self.full_sub = label("", "title-2", "dim-label", wrap=True, lines=2, xalign=0.5, justify=Gtk.Justification.CENTER)
         words.append(self.full_song)
         words.append(self.full_sub)
         self.words = words
-        self.stage = back = Gtk.Box(homogeneous=True)
-        back.append(self.full)
-        self.scene = Gtk.Box(orientation=V, spacing=4)  # spettro da solo o accanto alla copertina
-        self.scene.add_css_class("scena")
-        self.sc_song = label("", "title-2", wrap=True, lines=2, margin_start=28, margin_end=28, margin_top=56)
-        self.sc_sub = label("", "dim-label", margin_start=28, margin_end=28)
-        self.scene.append(self.sc_song)
-        self.scene.append(self.sc_sub)
-        self.scene_spec = Spectrum(self.conf, self.bars, vexpand=True, margin_start=28, margin_end=28, margin_top=24, margin_bottom=28)
-        self.scene.append(self.scene_spec)
-        back.append(self.scene)
-        o.set_child(back)
-        self.over_spec = Spectrum(self.conf, self.bars, True)
-        o.add_overlay(self.over_spec)
+        o.set_child(self.full)
+        words.set_can_target(False)
         self.sc_note = label("", "title-4", wrap=True, xalign=0.5, justify=Gtk.Justification.CENTER, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, max_width_chars=44, ellipsize=Pango.EllipsizeMode.NONE, visible=False)
         self.sc_note.add_css_class("avviso")
+        self.sc_note.set_can_target(False)
         o.add_overlay(self.sc_note)
         o.add_overlay(words)
         h = Adw.HeaderBar(title_widget=Gtk.Box())
         h.pack_start(button("go-down-symbolic", "Torna agli elenchi (Esc)", lambda: self.set_view(self.base)))
-        self.sp_menu = button("view-more-symbolic", "Disposizione e stile dello spettro", self._spec_menu)
-        h.pack_end(self.sp_menu)
+        h.set_title_widget(self._views())
         self.full_top = Gtk.Revealer(child=h, valign=Gtk.Align.START, transition_type=Gtk.RevealerTransitionType.CROSSFADE)
         self.full_bar = Gtk.Revealer(valign=Gtk.Align.END, transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
         o.add_overlay(self.full_top)
@@ -401,6 +410,10 @@ class Window(Adw.ApplicationWindow):
         old, self.view = self.view, v
         if v in ("list", "song"):
             self.base = v
+        if v in BIG:
+            self.big = v  # vista grande in cui tornare
+        if v == "text" and old not in (None, "text"):
+            self.before = old
         full = v in BIG
         if full != (old in BIG):  # la barra dei comandi e' una sola: sotto la finestra o sopra la copertina
             if full:
@@ -422,7 +435,7 @@ class Window(Adw.ApplicationWindow):
 
     def _bars_got(self, f):
         self.bars.put(f)
-        for w in (self.pan_spec, self.scene_spec, self.over_spec):
+        for w in (self.pan_spec, self.now_spec, self.full):
             if w.get_mapped():
                 w.queue_draw()
 
@@ -434,26 +447,76 @@ class Window(Adw.ApplicationWindow):
         """Sistema la vista dello spettro, e lo riceve solo mentre si vede."""
         spec, mode = self.view == "spec", self.conf["sp_mode"]
         self.pan_spec.set_visible(self.conf["sp_panel"])
-        self.sp_menu.set_visible(spec)
-        self.scene.set_visible(spec and mode != "over")
-        self.over_spec.set_visible(spec and mode == "over")
+        self.full.mode = mode if spec else None
         self.sc_note.set_visible(spec and bool(self.sc_note.get_label()))
         for w, css in ((self.full_box, "scura"), (self.words, "chiaro")):
             (w.add_css_class if spec else w.remove_css_class)(css)
         self.words.set_valign(Gtk.Align.START if spec else Gtk.Align.CENTER)  # le barre stanno sotto
-        self.words.set_margin_top(90 if spec else 0)
-        seen = (spec or self.view == "song" and self.conf["sp_panel"]) and self.get_mapped() and not self.props.suspended
+        self.words.set_margin_top(62 if spec else 0)
+        for k, b in self.view_tabs:
+            b.set_active(k == ((mode if spec else self.view)))
+        self.now_spec.set_visible(self.conf["ly_spec"])
+        n = 290 if self.conf["ly_spec"] else 360  # con lo spettro sotto, la copertina resta quadrata
+        if self.now_cover.size != n:
+            self.now_cover.size = n
+            self.now_cover.queue_resize()
+        self.now_cover.set_halign(Gtk.Align.START if self.conf["ly_spec"] else Gtk.Align.FILL)
+        seen = (spec or self.view == "text" and self.conf["ly_spec"] or self.view == "song" and self.conf["sp_panel"]) and self.get_mapped() and not self.props.suspended
         s = self.p.s
         self.feed.want((s.ip, s.server["dz_port"], 2 if self.conf["sp_type"] > 4 else self.conf["sp_bars"]) if seen and s and self.p.ready else None)
-        for w in (self.pan_spec, self.scene_spec, self.over_spec):
+        for w in (self.pan_spec, self.now_spec, self.full):
             w.queue_draw()
 
-    def _spec_menu(self, w):
-        def put(k, v):
-            self.conf[k] = v
-            self.refresh()
-        menu(w, [(t, lambda k=k: put("sp_mode", k), self.conf["sp_mode"] == k) for k, t in MODES] + [None]
-             + [(t, lambda i=i: put("sp_type", i), self.conf["sp_type"] == i) for i, t in enumerate(STYLES)])
+    # --- clic sugli elementi: uno solo in grande, un altro clic li rimette insieme ---
+
+    def show(self, what):
+        """cover, both, over, only, text"""
+        if what in ("both", "over", "only"):
+            self.conf["sp_mode"] = what
+            self.set_view("spec")
+        else:
+            self.set_view(what)
+
+    def pick(self, what):
+        if what == "cover":
+            self.show("both" if self.view == "cover" else "cover")
+        elif what == "spec":
+            self.show("both" if self.view == "spec" and self.full.alone else "only")
+        elif what == "text":
+            self.set_view(self.before if self.view == "text" else "text")
+
+    def hold(self, w, x, y, what):
+        """Pressione lunga o tasto destro: impostazioni di quell'elemento."""
+        if what == "text":
+            return self._more(w)
+        if what:
+            on = self.conf["covers"]
+
+            def changed():
+                nonlocal on
+                if self.conf["covers"] != on:
+                    on = self.conf["covers"]
+                    self.covers()
+                if what == "lyrics":
+                    self.lyrics.look()
+                    self.pan_lyrics.look()
+                self.refresh()
+            options(w, x, y, self.conf, changed, what)
+        return None
+
+    def _views(self):
+        """Le viste, da scegliere direttamente."""
+        b = Gtk.Box(halign=Gtk.Align.CENTER)
+        b.add_css_class("linked")
+        if not hasattr(self, "view_tabs"):
+            self.view_tabs = []
+        for k, icon, tip in (("cover", "mpd-copertina-symbolic", "Copertina"), ("both", "mpd-sotto-symbolic", "Copertina con lo spettro sotto"), ("over", "mpd-sopra-symbolic", "Spettro sopra la copertina"),
+                             ("only", "mpd-spettro-symbolic", "Solo spettro"), ("text", "media-view-subtitles-symbolic", "Testo")):
+            t = Gtk.ToggleButton(icon_name=icon, tooltip_text=tip)
+            t.connect("clicked", lambda *_, k=k: (self.show(k), self.spectrum()))
+            b.append(t)
+            self.view_tabs.append((k, t))
+        return b
 
     def sections(self):
         """Voci della barra laterale accese nelle impostazioni."""
@@ -470,10 +533,9 @@ class Window(Adw.ApplicationWindow):
         left = Gtk.Box(spacing=12)
         left.append(self.cover)
         left.append(t)
-        g = Gtk.GestureClick()
-        g.connect("released", lambda *_: self.show_now())
-        left.add_controller(g)
-        left.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        # copertina piccola: dagli elenchi alla vista grande e ritorno; titolo: testo
+        touch(self.cover, lambda *_: self.set_view(self.big if self.view in ("list", "song") else self.base), lambda x, y: self.hold(self.cover, x, y, "cover"))
+        touch(t, lambda *_: self.pick("text"), lambda x, y: self.hold(t, x, y, "text"))
         mid = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
         self.play = button("media-playback-start-symbolic", "Riproduci o pausa (spazio)", p.toggle, "circular", "suggested-action")
         self.play.set_size_request(44, 44)
@@ -512,12 +574,15 @@ class Window(Adw.ApplicationWindow):
     def _now(self):
         tb = Adw.ToolbarView()
         self.now_title = Adw.WindowTitle(title="In riproduzione")
-        h = Adw.HeaderBar(title_widget=self.now_title)
+        h = Adw.HeaderBar()
         h.pack_start(button("go-down-symbolic", "Torna agli elenchi (Esc)", lambda: self.show_now(False)))
+        h.pack_start(self.now_title)
+        h.set_title_widget(self._views())
         tb.add_top_bar(h)
         self.now_box = Gtk.Box(spacing=24, margin_start=32, margin_end=12, margin_bottom=12)
         left = Gtk.Box(orientation=V, spacing=8, valign=Gtk.Align.CENTER)
         self.now_cover = Cover(360, css="grande", small=160)
+        touch(self.now_cover, lambda *_: self.show("both"), lambda x, y: self.hold(self.now_cover, x, y, "cover"))
         self.now_song = label("", "title-2", wrap=True, lines=2, max_width_chars=26, margin_top=8)
         self.now_sub = label("", "dim-label", wrap=True, lines=2, max_width_chars=34)
         tags = Gtk.Box(spacing=10)
@@ -527,9 +592,13 @@ class Window(Adw.ApplicationWindow):
         tags.append(self.now_audio)
         self.now_slot = Gtk.Box()
         self.now_slot.append(self.now_cover)
-        for x in (self.now_slot, self.now_song, self.now_sub, tags):
+        self.now_spec = Spectrum(self.conf, self.bars, vexpand=False, width_request=290, halign=Gtk.Align.START, visible=self.conf["ly_spec"])
+        touch(self.now_spec, lambda *_: self.pick("spec"), lambda x, y: self.hold(self.now_spec, x, y, "spec"))
+        for w in (self.now_song, self.now_sub):
+            touch(w, lambda *_: self.pick("text"), lambda x, y, w=w: self.hold(w, x, y, "text"))
+        for x in (self.now_slot, self.now_spec, self.now_song, self.now_sub, tags):
             left.append(x)
-        self.lyrics = Lyrics(self.p)
+        self.lyrics = Lyrics(self.p, self.conf, self.hold)
         self.now_box.append(left)
         self.now_box.append(self.lyrics)
         tb.set_content(self.now_box)
@@ -590,6 +659,7 @@ class Window(Adw.ApplicationWindow):
         self.head.set_subtitle(p.name if p.ready else p.info or "")
         self.head.set_tooltip_text(None if p.ready else p.info)
         self.sections()
+        Luck.turn(s and (s.file, s.id))
         on = s and st.state != "stop"
         self.title.set_label(s.title if s else "Niente in riproduzione" if p.ready else p.info or "")
         self.artist.set_label((s.sub or ("Deezer" if p.deezer else "")) if s else "")
@@ -617,8 +687,6 @@ class Window(Adw.ApplicationWindow):
             self.pan_lyrics.set_visible(text)
             self.pan_lyrics.update()
         elif self.view in BIG:
-            self.sc_song.set_label(name)
-            self.sc_sub.set_label(sub)
             self.full.set(self.art, self.art.key(s), s and s.file, True)
             self.full_song.set_label(name)
             self.full_sub.set_label(sub)
@@ -677,9 +745,7 @@ class Window(Adw.ApplicationWindow):
 
     def _words(self):
         """Senza copertina (radio, o copertine spente) si leggono titolo e artista."""
-        mode = self.conf["sp_mode"] if self.view == "spec" else "over"
-        self.full.set_visible(Cover.on and mode != "only" and (mode == "over" or self.full.tex is not None))
-        self.words.set_visible((not self.full.tex or not Cover.on) and (self.view == "cover" or self.conf["sp_mode"] == "over"))
+        self.words.set_visible(self.full.alone if self.view == "spec" else not self.full.tex or not Cover.on)
 
     def _tick(self):
         if self.view in BIG:
