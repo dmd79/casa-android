@@ -269,6 +269,10 @@ class Window(Adw.ApplicationWindow):
         self.root.add_named(self._now(), "now")
         self.root.add_named(self._full(), "full")
 
+        self.pop, self.pops = None, []
+        c = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        c.connect("pressed", self._outside)
+        self.add_controller(c)
         k = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         k.connect("key-pressed", self._key)
         self.add_controller(k)
@@ -501,8 +505,22 @@ class Window(Adw.ApplicationWindow):
                     self.lyrics.look()
                     self.pan_lyrics.look()
                 self.refresh()
-            options(w, x, y, self.conf, changed, what)
+            self.close_options()
+            self.pop = options(w, x, y, self.conf, changed, what, self.p.s and self.p.s.ip)
         return None
+
+    def close_options(self):
+        """Chiude il popup delle impostazioni, se e' aperto."""
+        p, self.pop = self.pop, None
+        if p and p.get_mapped():
+            p.popdown()
+            return True
+        return False
+
+    def _outside(self, g, *_):
+        """Clic nella finestra: dopo una scelta da una tendina il popup a volte non si accorge piu' dei clic fuori."""
+        if self.pop and g.get_current_event().get_surface() == self.get_surface() and self.close_options():
+            g.set_state(Gtk.EventSequenceState.CLAIMED)
 
     def _views(self):
         """Le viste, da scegliere direttamente."""
@@ -616,6 +634,8 @@ class Window(Adw.ApplicationWindow):
                 d.close()  # anche quando nessuna voce e' scelta
                 return True
             return False
+        if key == Gdk.KEY_Escape and self.close_options():
+            return True
         f = self.get_focus()
         ctrl = mod & Gdk.ModifierType.CONTROL_MASK
         if ctrl:
@@ -751,8 +771,10 @@ class Window(Adw.ApplicationWindow):
         if self.view in BIG:
             self._words()
             f = self.get_focus()
-            busy = self.over.contains_pointer() or f and f.get_ancestor(Gtk.Popover)
-            if not busy and GLib.get_monotonic_time() - self.seen > 3000000:
+            pop = f and f.get_ancestor(Gtk.Popover)
+            busy = pop and pop.get_mapped() or self.pop and self.pop.get_mapped()
+            # sui comandi si aspetta di piu', ma non per sempre: chiuso un menu il mouse puo' risultare ancora li'
+            if not busy and GLib.get_monotonic_time() - self.seen > (8000000 if self.over.contains_pointer() else 3000000):
                 self._controls(False)
         if self.p.status.state == "play" and self.get_mapped():
             self._time()

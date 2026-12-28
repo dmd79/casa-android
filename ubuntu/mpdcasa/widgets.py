@@ -24,6 +24,28 @@ def button(icon, tip, f, *css):
     return b
 
 
+def popover(widget, p, x=None, y=None):
+    """Attacca un popup alla finestra, puntato su un elemento o su un suo punto. Smontarne uno appena chiuso fa bloccare GTK."""
+    win = widget.get_root()
+    root, old = win.get_content(), win.pops
+    for q in old:
+        q.popdown()
+    p.set_parent(root)
+    # si smontano solo quelli chiusi da un pezzo
+    win.pops = old[-3:] + [p]
+    for q in old[:-3]:
+        q.unparent()
+    ok, b = widget.compute_bounds(root)
+    r = Gdk.Rectangle()
+    if x is None:
+        r.x, r.y, r.width, r.height = int(b.get_x()), int(b.get_y()), int(b.get_width()), int(b.get_height())
+    else:
+        px, py = widget.translate_coordinates(root, x, y)
+        r.x, r.y, r.width, r.height = int(px), int(py), 1, 1
+    p.set_pointing_to(r)
+    return p
+
+
 def menu(widget, items, x=None, y=None):
     """items = [(testo, funzione)]; None = riga di separazione."""
     g, model, sec = Gio.SimpleActionGroup(), Gio.Menu(), Gio.Menu()
@@ -41,17 +63,11 @@ def menu(widget, items, x=None, y=None):
         if len(on) > 1:
             voce.set_attribute_value("accel", GLib.Variant("s", on[1]))
         sec.append_item(voce)
-    p = Gtk.PopoverMenu.new_from_model(model)
+    p = popover(widget, Gtk.PopoverMenu.new_from_model(model), x, y)
     p.insert_action_group("voce", g)
-    p.set_parent(widget)
     if x is not None:
-        r = Gdk.Rectangle()
-        r.x, r.y, r.width, r.height = int(x), int(y), 1, 1
-        p.set_pointing_to(r)
         p.set_has_arrow(False)
         p.set_halign(Gtk.Align.START)
-    # si stacca dopo: l'azione scelta parte quando il menu e' gia' chiuso
-    p.connect("closed", lambda p: GLib.timeout_add(300, lambda: (p.unparent() if p.get_parent() else None, False)[1]))
     p.popup()
     return p
 

@@ -7,8 +7,8 @@ import time
 
 from gi.repository import Adw, Gdk, GLib, Graphene, Gsk, Gtk, Pango
 
-from .disegni import DIALS, EFFECTS, HEX, LOOKS, STYLES, TINTS, Bars, Painter, rect, rgba
-from .widgets import Cover, Full, button
+from .disegni import BASES, DIALS, EFFECTS, HEX, LAMPS, LOOKS, STYLES, TINTS, Bars, Painter, rect, rgba
+from .widgets import Cover, Full, button, popover
 
 MODES = [("both", "Sotto la copertina"), ("over", "Sopra la copertina"), ("only", "Da solo")]
 LETTERS = ["Piccolo", "Normale", "Grande", "Molto grande"]
@@ -222,26 +222,90 @@ def colors(conf, changed):
     return ("Tinta", g), ("Effetto", d)
 
 
-def options(widget, x, y, conf, changed, what):
+def app_sens(s, conf):
+    """Voce della sensibilita' del display che vale per lo spettro dell'app: la stessa scelta che fa deezer-ponte."""
+    if conf["sp_type"] > 4:
+        return "sens_vu"
+    n = conf["sp_bars"]
+    return f"sens_{64 if n != 32 and s['full_spectrum'] == 0 else 128}_{[6, 16, 32].index(n)}"
+
+
+def sensitivity(conf, ip):
+    """Cursore della sensibilita', la stessa per app e display. Torna (cursore, da chiamare se cambia lo stile, chiusura)."""
+    a = Gtk.Scale(adjustment=Gtk.Adjustment(lower=0, upper=100, step_increment=1, page_increment=10), draw_value=True, value_pos=Gtk.PositionType.RIGHT, width_request=190, sensitive=False)
+    d = {"top": 500, "state": None, "fill": False, "at": 0}
+
+    def value(v):  # corsa quadratica: i valori bassi, che sono i piu' usati, si scelgono con precisione
+        return max(1, round(d["top"] * (v / 100) ** 2))
+    a.set_format_value_func(lambda _, v: str(value(v)) if d["state"] else "—")
+
+    def show(s=None, err=None):
+        if err:
+            a.set_sensitive(False)
+            a.set_tooltip_text(err)
+            return
+        s = d["state"] = s or d["state"]
+        if not s or GLib.get_monotonic_time() < d["at"]:
+            return
+        k = app_sens(s, conf)
+        a.set_sensitive(True)
+        a.set_tooltip_text("La stessa del display: li cambia tutti e due")
+        d["fill"], d["top"] = True, 1000 if k == "sens_vu" else 500
+        a.set_value(100 * (s[k] / d["top"]) ** 0.5)
+        a.queue_draw()
+        d["fill"] = False
+
+    def moved(_):
+        if d["fill"] or not d["state"]:
+            return
+        d["at"] = mine = GLib.get_monotonic_time() + 2500000  # intanto non lo si sposta sotto le dita
+
+        def go():
+            if d["at"] == mine:
+                oled.ask(app_sens(d["state"], conf), value(a.get_value()))
+            return False
+        GLib.timeout_add(300, go)
+    a.connect("value-changed", moved)
+    oled = Oled(ip, show) if ip else None
+    return a, show, oled.close if oled else lambda: None
+
+
+def options(widget, x, y, conf, changed, what, ip=None):
     """Finestrella con le impostazioni della vista, aperta sull'elemento premuto."""
     g = Gtk.Grid(row_spacing=8, column_spacing=14, margin_top=8, margin_bottom=8, margin_start=8, margin_end=8)
     rows = [0]
+    hooks = {"tune": lambda: None, "close": lambda: None}
 
-    def row(text, w):
+    only = []  # voci che servono solo ad alcuni stili: (da, a, etichetta, comando)
+
+    def row(text, w, lo=0, hi=99):
         w.set_hexpand(True)
-        g.attach(Gtk.Label(label=text, xalign=0), 0, rows[0], 1, 1)
+        l = Gtk.Label(label=text, xalign=0)
+        only.append((lo, hi, l, w))
+        for c in list(w.observe_controllers()):
+            if isinstance(w, Gtk.Scale) and isinstance(c, Gtk.EventControllerScroll):  # la rotella scorre il popup
+                c.set_propagation_phase(Gtk.PropagationPhase.NONE)
+        g.attach(l, 0, rows[0], 1, 1)
         g.attach(w, 1, rows[0], 1, 1)
         rows[0] += 1
 
     def put(k, v):
         conf[k] = v
         changed()
+        hooks["tune"]()
+        fit()
 
-    def pick(text, k, names, values):
+    def fit():
+        for lo, hi, l, w in only:
+            on = what != "spec" or lo <= conf["sp_type"] <= hi
+            l.set_visible(on)
+            w.set_visible(on)
+
+    def pick(text, k, names, values, lo=0, hi=99):
         d = Gtk.DropDown.new_from_strings(names)
         d.set_selected(values.index(conf[k]) if conf[k] in values else 0)
         d.connect("notify::selected", lambda d, _: put(k, values[d.get_selected()]))
-        row(text, d)
+        row(text, d, lo, hi)
 
     def switch(text, k):
         s = Gtk.Switch(active=conf[k], halign=Gtk.Align.END)
@@ -257,22 +321,34 @@ def options(widget, x, y, conf, changed, what):
         pick("A tutta finestra", "fit", ["Intera", "Riempie la finestra"], [True, False])
         switch("Mostra le copertine", "covers")
     elif what == "spec":
-        pick("Aspetto", "sp_look", [t for _, t in LOOKS], [k for k, _ in LOOKS])
+        pick("Aspetto", "sp_look", [t for _, t in LOOKS], [k for k, _ in LOOKS], 0, 9)
         pick("Stile", "sp_type", STYLES, list(range(len(STYLES))))
-        pick("Quadrante delle lancette", "sp_dial", [t for _, t in DIALS], [k for k, _ in DIALS])
-        pick("Barre", "sp_bars", ["6", "16", "32"], [6, 16, 32])
+        sens, hooks["tune"], hooks["close"] = sensitivity(conf, ip)
+        row("Sensibilità, anche del display", sens)
+        pick("Quadrante delle lancette", "sp_dial", [t for _, t in DIALS], [k for k, _ in DIALS], 10)
+        pick("Lampadina delle lancette", "sp_lamp", [t for _, t in LAMPS], [k for k, _ in LAMPS], 10)
+        pick("Fondo della bobina", "sp_base", [t for _, t in BASES], [k for k, _ in BASES], 10)
+        pick("Barre", "sp_bars", ["6", "16", "32"], [6, 16, 32], 0, 4)
         for text, w in colors(conf, changed):
             row(text, w)
     if what != "lyrics":
         a = Gtk.Scale(adjustment=Gtk.Adjustment(lower=20, upper=100, step_increment=5, page_increment=10, value=conf["sp_alpha"]), draw_value=True, digits=0, value_pos=Gtk.PositionType.RIGHT, width_request=190)
         a.connect("value-changed", lambda a: put("sp_alpha", round(a.get_value())))
         row("Opacità sulla copertina", a)
-    p = Gtk.Popover(child=g)
-    p.set_parent(widget)
-    r = Gdk.Rectangle()
-    r.x, r.y, r.width, r.height = int(x), int(y), 1, 1
-    p.set_pointing_to(r)
-    p.connect("closed", lambda p: GLib.timeout_add(300, lambda: (p.unparent() if p.get_parent() else None, False)[1]))
+    head = Gtk.Box()
+    head.append(Gtk.Label(label={"cover": "Copertina", "lyrics": "Testo"}.get(what, "Spettro"), xalign=0, hexpand=True, margin_start=8, css_classes=["heading"]))
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    box.append(head)
+    # sempre sopra il punto premuto e mai piu' alto dello spazio che c'e': se non ci sta, GTK si blocca
+    root = widget.get_root()
+    tall = min(g.measure(Gtk.Orientation.VERTICAL, -1)[1], root.get_height() - 130)
+    down = widget.translate_coordinates(root, 0, 0)[1]
+    y = max(y, tall + 110 - down)
+    fit()
+    box.append(Gtk.ScrolledWindow(child=g, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=tall))
+    p = popover(widget, Gtk.Popover(child=box, position=Gtk.PositionType.TOP), x, y)
+    head.append(button("window-close-symbolic", "Chiudi", lambda: p.popdown(), "flat", "circular"))
+    p.connect("closed", lambda *_: hooks["close"]())
     p.popup()
     return p
 
@@ -438,7 +514,7 @@ class Screen(Gtk.Widget):
         gap = 10 if style > 4 else {6: 6 if view else 2, 16: 2}.get(n, 1)
         w = n * ((w - gap * (n - 1)) // n) + gap * (n - 1)  # come sul display: barre di punti interi
         if dial:
-            self.paint.needles(sn, 0, 0, 128 if view else 64, h, self.bars, {"sp_type": style, "sp_dial": "dark", "sp_color": "white", "sp_look": "led"}, 0, False, None, True)
+            self.paint.needles(sn, 0, 0, 128 if view else 64, h, self.bars, {"sp_type": style, "sp_dial": "dark", "sp_lamp": "off", "sp_base": "black", "sp_color": "white", "sp_look": "led"}, 0, False, None, True)
         else:
             sn.append_color(white, rect(0, h - 1, w, 1))
         if not dial and len(self.bars.h) == n:
