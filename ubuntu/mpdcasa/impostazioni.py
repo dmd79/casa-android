@@ -10,7 +10,7 @@ from .conf import label as name_of
 from .deezer import Api, DzError
 from .mpd import Mpd, MpdError, num, status
 from .player import address, why
-from .disegni import DIALS, EFFECTS, LOOKS, STYLES, TINTS
+from .disegni import BASES, DIALS, EFFECTS, LAMPS, LOOKS, STYLES, TINTS
 from .spettro import LETTERS, MODES, oled_page
 from .widgets import button
 
@@ -253,6 +253,8 @@ def settings(win):
     combo(g, "Colore", "", [t for _, t in names], [k for k, _ in names], conf["sp_color"], put("sp_color", win.refresh))
     combo(g, "Aspetto", "", [t for _, t in LOOKS], [k for k, _ in LOOKS], conf["sp_look"], put("sp_look", win.refresh))
     combo(g, "Quadrante delle lancette", "", [t for _, t in DIALS], [k for k, _ in DIALS], conf["sp_dial"], put("sp_dial", win.refresh))
+    combo(g, "Lampadina delle lancette", "", [t for _, t in LAMPS], [k for k, _ in LAMPS], conf["sp_lamp"], put("sp_lamp", win.refresh))
+    combo(g, "Fondo della bobina", "", [t for _, t in BASES], [k for k, _ in BASES], conf["sp_base"], put("sp_base", win.refresh))
     spin(g, "Opacità sopra la copertina", "Per cento", 20, 100, 5, conf["sp_alpha"], put("sp_alpha", win.refresh))
     switch(g, "Anche nel pannello del brano", "Accanto all'elenco, sotto la copertina", conf["sp_panel"], put("sp_panel", win.refresh))
     g = group("look", "Testi")

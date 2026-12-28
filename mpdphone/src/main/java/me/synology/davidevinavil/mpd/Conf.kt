@@ -38,7 +38,9 @@ object Conf {
     var spColor by mutableStateOf(0); private set
     var spLook by mutableStateOf(0); private set
     /** quadrante delle lancette chiaro */
-    var spLight by mutableStateOf(false); private set
+    var spLight by mutableStateOf(true); private set
+    var spLamp by mutableStateOf(0); private set
+    var spBase by mutableStateOf(0); private set
     /** testi: grandezza (0-3), al centro, spettro dietro */
     var lySize by mutableStateOf(1); private set
     var lyCenter by mutableStateOf(false); private set
@@ -59,7 +61,7 @@ object Conf {
         spMode = SpMode.entries.firstOrNull { it.name == p.getString("spMode", null) } ?: SpMode.BOTH
         spType = p.getInt("spType", 1).coerceIn(0, SP_STYLES.size - 1); spBars = p.getInt("spBars", 32).let { if (it in BARS) it else 32 }
         spColor = p.getInt("spTint", 0).coerceIn(0, SP_COLORS.size - 1); spAlpha = p.getInt("spAlpha", 85).coerceIn(20, 100)
-        spLook = p.getInt("spLook", 0).coerceIn(0, 2); spLight = p.getBoolean("spLight", false)
+        spLook = p.getInt("spLook", 0).coerceIn(0, 2); spLight = p.getBoolean("spLight", true); spLamp = p.getInt("spLamp", 0).coerceIn(0, 3); spBase = p.getInt("spBase", 0).coerceIn(0, 2)
         lySize = p.getInt("lySize", 1).coerceIn(0, 3); lyCenter = p.getBoolean("lyCenter", false); lySpec = p.getBoolean("lySpec", false)
     }
 
@@ -86,6 +88,8 @@ object Conf {
     fun spColor(v: Int) { spColor = v; p.edit().putInt("spTint", v).apply() }
     fun spLook(v: Int) { spLook = v; p.edit().putInt("spLook", v).apply() }
     fun spLight(v: Boolean) { spLight = v; p.edit().putBoolean("spLight", v).apply() }
+    fun spLamp(v: Int) { spLamp = v; p.edit().putInt("spLamp", v).apply() }
+    fun spBase(v: Int) { spBase = v; p.edit().putInt("spBase", v).apply() }
     fun lySize(v: Int) { lySize = v; p.edit().putInt("lySize", v).apply() }
     fun lyCenter(v: Boolean) { lyCenter = v; p.edit().putBoolean("lyCenter", v).apply() }
     fun lySpec(v: Boolean) { lySpec = v; p.edit().putBoolean("lySpec", v).apply() }

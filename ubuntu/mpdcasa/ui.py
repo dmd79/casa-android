@@ -269,7 +269,7 @@ class Window(Adw.ApplicationWindow):
         self.root.add_named(self._now(), "now")
         self.root.add_named(self._full(), "full")
 
-        self.pop = None
+        self.pop, self.pops = None, []
         c = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
         c.connect("pressed", self._outside)
         self.add_controller(c)
@@ -506,7 +506,7 @@ class Window(Adw.ApplicationWindow):
                     self.pan_lyrics.look()
                 self.refresh()
             self.close_options()
-            self.pop = options(w, x, y, self.conf, changed, what)
+            self.pop = options(w, x, y, self.conf, changed, what, self.p.s and self.p.s.ip)
         return None
 
     def close_options(self):

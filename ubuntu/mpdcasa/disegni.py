@@ -8,9 +8,13 @@ from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango
 # gli stessi di mpd_oled, nello stesso ordine: 0-4 barre, 5-9 VU a colonne, 10-14 VU a lancetta (sinistra e destra)
 STYLES = ["Pieno", "Pieno con picchi", "Punti", "Invertito", "Invertito con picchi", "VU pieno", "VU con picchi", "VU punti", "VU invertito", "VU invertito con picchi",
           "Lancette in piedi", "Lancette capovolte", "Lancette coricate a sinistra", "Lancette coricate a destra", "Lancette a specchio"]
-TURNS = [(0, 0), (180, 180), (-90, -90), (90, 90), (-90, 90)]
+# per ogni quadrante: gradi, e se e' speculare. Coricate, le lancette salgono sempre dal basso
+TURNS = [((0, False),) * 2, ((180, False),) * 2, ((-90, False),) * 2, ((90, True),) * 2, ((-90, False), (90, True))]
+LAMPS = [("warm", "Calda"), ("blue", "Blu"), ("green", "Verde"), ("off", "Spenta")]
+BASES = [("black", "Nero"), ("brass", "Ottone"), ("tone", "Tono del quadrante")]
+LIGHT = {"warm": ((1, 0.77, 0.41), (1, 0.91, 0.70)), "blue": ((0.27, 0.59, 1), (0.75, 0.86, 1)), "green": ((0.31, 0.90, 0.55), (0.78, 1, 0.86))}
 LOOKS = [("led", "LED"), ("round", "LED tondi"), ("vfd", "Display fluorescente")]
-DIALS = [("dark", "Scuro"), ("light", "Classico chiaro")]
+DIALS = [("light", "Classico chiaro"), ("dark", "Scuro")]
 TINTS = [("white", "Bianco", "#ffffff"), ("green", "Verde acqua", "#5dcaa5"), ("leaf", "Verde", "#4fd15a"), ("lime", "Lime", "#b8e04a"), ("yellow", "Giallo", "#f7dd4c"), ("amber", "Ambra", "#f5b942"),
          ("orange", "Arancio", "#f58a3c"), ("red", "Rosso", "#f0564b"), ("pink", "Rosa", "#f277b0"), ("violet", "Viola", "#a884f3"), ("deep", "Blu", "#5b7cf5"), ("blue", "Azzurro", "#6cb4f5")]
 EFFECTS = [("auto", "Automatico"), ("level", "Verde, giallo, rosso"), ("rainbow", "Arcobaleno"), ("flow", "Arcobaleno che scorre"), ("song", "Casuale a ogni brano"), ("each", "Casuale per ogni barra")]
@@ -193,42 +197,58 @@ class Painter:
             sn.pop()
 
     # --- lancette ---
+    # Coordinate del quadrante: lato s, centro (0, 0), perno in (0, py), scala in alto, lampadine in basso.
+    # Girandolo o specchiandolo si girano e si specchiano anche luce, ombre e riflesso.
 
     def needles(self, sn, x, y, w, h, bars, conf, phase, over, widget, mono=False):
-        turn, light = TURNS[conf["sp_type"] - 10], conf["sp_dial"] == "light" and not mono
         g = 0 if mono else w * 0.03
         s = min((w - g) / 2, h)
-        key = ("dial", round(s), light, mono)
+        light, lamp, base = conf["sp_dial"] == "light", conf["sp_lamp"], conf["sp_base"]
+        lamp = lamp if lamp in LIGHT else "off"
+        base = base if base in dict(BASES) else "black"
+        key = ("dial", round(s), light, lamp, base, mono)
         if key != self.key:
             self.key, self.kept = key, {}
-        ink = (0.23, 0.19, 0.13) if light else (0.79, 0.83, 0.83)
-        if mono:
-            ink = (1, 1, 1)
         if over:
             sn.push_opacity(conf["sp_alpha"] / 100)
-        x0 = x + (w - 2 * s - g) / 2
-        for i in (0, 1):
-            v = (bars.h[i] if i < len(bars.h) else 0) / 255
-            sn.save()
-            sn.translate(Graphene.Point().init(x0 + i * (s + g) + s / 2, y + h / 2))
-            sn.rotate(turn[i])
-            sn.append_node(self._keep("dial", lambda q: self._dial(q, s, light, ink, mono)))
-            z = zones(conf["sp_color"], conf["sp_look"], i * 3, 6, phase)
-            c = ink if mono or light and conf["sp_color"] in ("auto", "white") else next(c for to, c in z if v <= to)
+        x0, py = x + (w - 2 * s - g) / 2, s * 0.33
+        for i, (deg, flip) in enumerate(TURNS[conf["sp_type"] - 10]):
+            v = min(1, (bars.h[i] if i < len(bars.h) else 0) / 255)
             a = self._angle(v)
-            r, py = s * 0.60, s * 0.33
-            line(sn, 0, py, math.cos(a) * r, py + math.sin(a) * r, max(1.2, s * 0.016), c)
-            disc(sn, 0, py, s * 0.036, ink)
-            if widget and not mono:
-                sn.translate(Graphene.Point().init(0, py - s * 0.17))
-                sn.rotate(-turn[i])
-                l = widget.create_pango_layout("LR"[i])
-                d = Pango.FontDescription.from_string("Sans Bold")
-                d.set_absolute_size(max(6, s * 0.075) * Pango.SCALE)
-                l.set_font_description(d)
-                tw, th = l.get_pixel_size()
-                sn.translate(Graphene.Point().init(-tw / 2, -th / 2))
-                sn.append_layout(l, rgba(ink, 0.8))
+            sn.save()
+            sn.translate(point(x0 + i * (s + g) + s / 2, y + h / 2))
+            sn.rotate(deg)
+            if flip:
+                sn.scale(-1, 1)
+            if mono:
+                sn.append_node(self._keep("dial", lambda q: self._mono_dial(q, s)))
+                sn.translate(point(0, py))
+                sn.rotate(math.degrees(a) + 90)
+                sn.append_node(self._keep("needle", lambda q: self._mono_needle(q, s)))
+                sn.restore()
+                continue
+            k = Gsk.RoundedRect()
+            k.init_from_rect(rect(-s / 2, -s / 2, s, s), s * 0.04)
+            sn.push_rounded_clip(k)
+            sn.append_color(rgba(((0.72, 0.62, 0.42) if lamp != "off" else (0.85, 0.80, 0.67)) if light else (0.05, 0.067, 0.075)), rect(-s / 2, -s / 2, s, s))
+            if lamp != "off":  # con la musica forte la luce si rinforza un poco
+                sn.push_opacity(0.84 + 0.16 * v)
+                sn.append_node(self._keep("lamp", lambda q: self._lamp(q, s, light, lamp)))
+                sn.pop()
+            sn.append_node(self._keep(("dial", i, deg), lambda q: self._dial(q, s, light, deg, flip, "LR"[i], widget)))
+            sn.append_node(self._keep("base", lambda q: self._base(q, s, light, base)))
+            z = zones(conf["sp_color"], "led", i * 3, 6, phase)
+            c = ((0.106, 0.082, 0.063) if light else (1, 0.42, 0.24)) if conf["sp_color"] == "auto" else next(c for to, c in z if v <= to)
+            # l'ombra cade dalla parte opposta alla lampadina piu' vicina
+            for name, dx, dy, f in (("shadow", -math.cos(a) * s * 0.024, -s * 0.013, lambda q: self._shadow(q, s, light)), ("coil", 0, 0, lambda q: self._coil(q, s)),
+                                    (("needle", c), 0, 0, lambda q: self._needle(q, s, rgba(c)))):
+                sn.save()
+                sn.translate(point(dx, py + dy))
+                sn.rotate(math.degrees(a) + 90)
+                sn.append_node(self._keep(name, f))
+                sn.restore()
+            sn.append_node(self._keep("glass", lambda q: self._glass(q, s)))
+            sn.pop()
             sn.restore()
         if over:
             sn.pop()
@@ -237,20 +257,164 @@ class Painter:
     def _angle(v):
         return -math.pi / 2 + (min(max(v, 0), 1) - 0.5) * 1.5
 
-    def _dial(self, sn, s, light, ink, mono):
-        b = rect(-s / 2, -s / 2, s, s)
-        k = Gsk.RoundedRect()
-        k.init_from_rect(b, s * 0.05)
-        if not mono:
+    @staticmethod
+    def _lamp(sn, s, light, lamp):
+        b, (deep, near) = rect(-s / 2, -s / 2, s, s), LIGHT[lamp]
+        for lx in (-0.34, 0.34):
+            glow(sn, b, s * lx, s * 0.46, s * 0.78, ((0, near, 0.95 if light else 0.7), (0.35, deep, 0.6 if light else 0.34), (1, deep, 0)))
+        glow(sn, b, 0, s * 0.1, s * 0.8, ((0.3, (0, 0, 0), 0), (1, (0, 0, 0), 0.34 if light else 0.5)))
+
+    @staticmethod
+    def _base(sn, s, light, base):
+        """Fondo circolare incassato dietro alla bobina: prende luce dal basso."""
+        dark, mid, edge = {"black": ("#050607", "#2b2622", "#6b5a3c"), "brass": ("#6d5220", "#c9a452", "#f0d692"),
+                           "tone": ("#8d7548", "#c7ae78", "#f0dcae") if light else ("#070a0b", "#1b2326", "#4a5a5f")}[base]
+        dark, mid, edge = (tuple(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)) for c in (dark, mid, edge))
+        r, y = s * 0.149, s * 0.33
+
+        def clip(d, cy=y):
+            k = Gsk.RoundedRect()
+            k.init_from_rect(rect(-d, cy - d, 2 * d, 2 * d), d)
             sn.push_rounded_clip(k)
-            sn.append_color(rgba((0.95, 0.90, 0.77) if light else (0.086, 0.11, 0.12)), b)
-            sn.pop()
-        r, py, red = s * 0.62, s * 0.33, ink if mono else (0.89, 0.29, 0.29)
-        arc(sn, 0, py, r, self._angle(0), self._angle(0.75), max(1, s * 0.009), ink)
-        arc(sn, 0, py, r, self._angle(0.75), self._angle(1), max(1.5, s * 0.021), red)
-        for i in range(11):
-            a, q = self._angle(i / 10), r - s * 0.045
-            line(sn, math.cos(a) * q, py + math.sin(a) * q, math.cos(a) * r, py + math.sin(a) * r, max(0.8, s * (0.012 if i % 5 == 0 else 0.006)), red if i > 7 else ink)
+            return rect(-d, cy - d, 2 * d, 2 * d)
+        sn.append_color(rgba((0, 0, 0), 0.3), clip(r * 1.06, y - s * 0.008))
+        sn.pop()
+        b = clip(r * 1.03)
+        sn.append_linear_gradient(b, point(0, y - r), point(0, y + r), stops((0, edge, 1), (1, dark, 1)))
+        sn.pop()
+        glow(sn, clip(r * 0.95), 0, y + r * 0.6, r * 1.5, ((0, mid, 1), (1, dark, 1)))
+        sn.pop()
+
+    def _dial(self, sn, s, light, deg, flip, name, widget):
+        ink, red = ((0.17, 0.14, 0.09), (0.76, 0.15, 0.11)) if light else ((0.83, 0.86, 0.86), (1, 0.35, 0.29))
+        r, py = s * 0.60, s * 0.33
+
+        def at(v, d):
+            a = self._angle(v)
+            return math.cos(a) * d, py + math.sin(a) * d
+        arc(sn, 0, py, r, self._angle(0), self._angle(0.72), max(1, s * 0.008), ink)
+        arc(sn, 0, py, r + s * 0.009, self._angle(0.72), self._angle(1), max(1.5, s * 0.026), red)
+        for i in range(21):
+            big = i % 4 == 0
+            line(sn, *at(i / 20, r), *at(i / 20, r + s * (0.055 if big else 0.03)), max(0.8, s * (0.012 if big else 0.006)), red if i / 20 > 0.72 else ink)
+
+        def text(t, x, y, size, c, font="Sans Bold"):
+            if not widget:
+                return
+            l = widget.create_pango_layout(t)
+            d = Pango.FontDescription.from_string(font)
+            d.set_absolute_size(max(5, size) * Pango.SCALE)
+            l.set_font_description(d)
+            tw, th = l.get_pixel_size()
+            sn.save()
+            sn.translate(point(x, y))
+            if flip:
+                sn.scale(-1, 1)
+            sn.rotate(-deg)  # le scritte restano dritte
+            sn.translate(point(-tw / 2, -th / 2))
+            sn.append_layout(l, rgba(c))
+            sn.restore()
+        if s > 90:
+            for i, t in enumerate(("20", "10", "5", "0", "3", "5")):
+                text(t, *at(i / 5, r - s * 0.055), s * 0.052, red if i > 3 else ink)
+        text(f"VU {name}", 0, py - s * 0.29, s * 0.07, ink, "Serif Bold")
+
+    @staticmethod
+    def _needle(sn, s, c):
+        r = s * 0.63
+        fill(sn, ((-0.011 * s, 0), (-0.0028 * s, -r), (0.0028 * s, -r), (0.011 * s, 0), (0.008 * s, 0.1 * s), (-0.008 * s, 0.1 * s)), c)
+        plate(sn, -0.02 * s, 0.075 * s, 0.04 * s, 0.04 * s, 0.008 * s, c)
+        disc(sn, 0, 0, s * 0.021, (0.85, 0.70, 0.36))
+        sn.append_color(rgba((0.42, 0.32, 0.13)), rect(-s * 0.016, -s * 0.003, s * 0.032, s * 0.006))
+
+    @staticmethod
+    def _shadow(sn, s, light):
+        r, c = s * 0.63, rgba((0, 0, 0), 0.26 if light else 0.42)
+        fill(sn, ((-0.012 * s, 0), (-0.004 * s, -r), (0.004 * s, -r), (0.012 * s, 0), (0.01 * s, 0.1 * s), (-0.01 * s, 0.1 * s)), c)
+        plate(sn, -0.104 * s, -0.046 * s, 0.208 * s, 0.092 * s, 0.014 * s, c)
+
+    @staticmethod
+    def _coil(sn, s):
+        """La bobina mobile: telaio, filo di rame e molla a spirale. Gira con la lancetta."""
+        m = s * 0.105
+        plate(sn, -m * 0.98, -m * 0.42, m * 1.96, m * 0.84, m * 0.12, rgba((0.54, 0.29, 0.11)))
+        for i in range(7):
+            sn.append_color(rgba((0.89, 0.60, 0.33) if i % 2 else (0.71, 0.42, 0.17)), rect(-m * 0.92, -m * 0.37 + i * m * 0.113, m * 1.84, m * 0.06))
+        plate(sn, -m * 0.27, -m * 0.48, m * 0.54, m * 0.96, m * 0.08, rgba((0.80, 0.64, 0.30)))
+        old = None
+        for i in range(91):
+            f = i / 90
+            p = math.cos(f * 6 * math.pi) * m * (0.14 + 0.44 * f), math.sin(f * 6 * math.pi) * m * (0.14 + 0.44 * f)
+            if old:
+                line(sn, *old, *p, max(0.7, s * 0.0045), (0.36, 0.25, 0.08))
+            old = p
+
+    @staticmethod
+    def _glass(sn, s):
+        """Riflesso sul vetro, dal lato opposto alle lampadine, e cornice."""
+        fill(sn, ((-s / 2, -s / 2), (s * 0.16, -s / 2), (-s / 2, s * 0.16)), rgba((1, 1, 1), 0.07))
+        fill(sn, ((-s / 2, -s / 2), (-s * 0.1, -s / 2), (-s / 2, -s * 0.1)), rgba((1, 1, 1), 0.06))
+        k = Gsk.RoundedRect()
+        k.init_from_rect(rect(-s / 2, -s / 2, s, s), s * 0.04)
+        sn.append_border(k, [max(1, s * 0.01)] * 4, [rgba((0.16, 0.18, 0.2))] * 4)
+
+    # come li disegna mpd_oled: bianco su nero
+    def _mono_dial(self, sn, s):
+        r, py = s * 0.70, s * 0.33
+
+        def at(v, d):
+            a = -math.pi / 2 + (v - 0.5) * 1.5
+            return math.cos(a) * d, py + math.sin(a) * d
+        w = (1, 1, 1)
+        arc(sn, 0, py, r, self._angle(0), self._angle(1), s / 64, w)
+        arc(sn, 0, py, r + s / 64, self._angle(0.75), self._angle(1), s / 64, w)
+        arc(sn, 0, py, 10 * s / 64, 0, 2 * math.pi, s / 64, w)
+        for i in range(9):
+            line(sn, *at(i / 8, r - (5 if i % 4 == 0 else 3) * s / 64), *at(i / 8, r), s / 64, w)
+
+    @staticmethod
+    def _mono_needle(sn, s):
+        u, w = s / 64, rgba((1, 1, 1))
+        sn.append_color(w, rect(-u, -s * 0.59, 2 * u, s * 0.59))
+        for i in range(4):
+            sn.append_color(w, rect(-7 * u, (-3 + 2 * i) * u, 14 * u, u))
+        sn.append_color(w, rect(-7 * u, -3 * u, u, 7 * u))
+        sn.append_color(w, rect(6 * u, -3 * u, u, 7 * u))
+
+
+def point(x, y):
+    return Graphene.Point().init(x, y)
+
+
+def fill(sn, points, c):
+    """Poligono pieno."""
+    b = Gsk.PathBuilder.new()
+    b.move_to(*points[0])
+    for p in points[1:]:
+        b.line_to(*p)
+    b.close()
+    sn.append_fill(b.to_path(), Gsk.FillRule.WINDING, c)
+
+
+def plate(sn, x, y, w, h, r, c):
+    k = Gsk.RoundedRect()
+    k.init_from_rect(rect(x, y, w, h), r)
+    sn.push_rounded_clip(k)
+    sn.append_color(c, rect(x, y, w, h))
+    sn.pop()
+
+
+def stops(*l):
+    r = []
+    for at, c, alpha in l:
+        t = Gsk.ColorStop()
+        t.offset, t.color = at, rgba(c, alpha)
+        r.append(t)
+    return r
+
+
+def glow(sn, box, x, y, r, l):
+    sn.append_radial_gradient(box, point(x, y), r, r, 0, 1, stops(*l))
 
 
 def line(sn, x0, y0, x1, y1, width, c):
