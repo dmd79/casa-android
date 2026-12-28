@@ -9,9 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -76,15 +76,15 @@ fun App(nav: Nav, exit: () -> Unit) {
     if (DzAdd.what != null) DzAddSheet()
     Box(Modifier.fillMaxSize()) {
         Screen(nav)
-        Note(Modifier.align(Alignment.BottomCenter))
+        Note(Modifier.align(Alignment.TopCenter))
     }
 }
 
-/** Com'e' andata l'ultima azione: su tutte le pagine, sopra i comandi. */
+/** Com'e' andata l'ultima azione: su tutte le pagine, in alto per non coprire i comandi. */
 @Composable
 private fun Note(m: Modifier) {
     val t = Player.note ?: return
-    Row(m.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 96.dp).shadow(8.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+    Row(m.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 72.dp).shadow(8.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
         .background(if (Player.noteOk) Color(0xFF0F6E56) else Color(0xFF8A2F1B)).padding(horizontal = 18.dp, vertical = 12.dp)
         .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Icon(if (Player.noteOk) Icons.Filled.Check else Icons.Filled.Info, null, Modifier.size(20.dp), tint = Color.White)

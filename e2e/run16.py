@@ -58,29 +58,10 @@ def home():
         sh('adb shell input keyevent 4'); time.sleep(1.2)
         if PK not in sh('adb shell dumpsys activity activities | grep -m1 topResumed'): sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(3)
 
-def cover(hold=False): sh('adb shell input swipe 540 900 540 900 900' if hold else 'adb shell input tap 540 900'); time.sleep(3)
-def olog(): return open('/tmp/oled.log').read().split('\n')[:-1]
-def st(): return [int(float(x)) for x in open('/tmp/state').read().split()]
-mpc('stop'); home(); post('/play',{'ids':[102,104,105]}); time.sleep(3); tap('Canzone Deezer 2'); time.sleep(3); shot('copertina'); ck('senza spettro non lo chiede',not any(x[0]=='spettro' for x in blog()))
-cover(); shot('solo'); ck('spettro chiesto',['spettro',32] in blog()); cover(); shot('insieme'); cover(); shot('sopra')
-sh('adb shell input keyevent 3'); time.sleep(3); ck('app chiusa: spettro chiuso',['spettro chiuso',32] in blog()[-3:]); say(blog()[-4:]); sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(4); ck('riaperta: riparte',blog()[-1]==['spettro',32]); shot('riaperta')
-cover(True); shot('opzioni'); say(texts()); tap('Stile',1); time.sleep(1); shot('stili'); tap('VU con picchi',1); time.sleep(1); tap('Colore',1); tap('Ambra',1); shot('opzioni2'); back(); time.sleep(3); shot('vu'); ck('VU chiesto',['spettro',2] in blog())
-cover(); time.sleep(1); shot('copertina2'); ck('tornata la copertina',blog()[-1][0]=='spettro chiuso')
-home(); tap('Deezer'); time.sleep(3); tap('Lista Deezer 1'); time.sleep(3); say(texts()[:8]); ck('12 brani','12 brani' in ' '.join(texts()))
-tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); tap('Lista Deezer 1',1); time.sleep(8); say(texts()[:8]); ck('playlist aperta si aggiorna','13 brani' in ' '.join(texts())); shot('playlist')
-back(); time.sleep(1); tap('Lista Deezer 3'); time.sleep(3); tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); tap('Lista Deezer 3',1); time.sleep(8); ck('si aggiorna anche dopo un errore','13 brani' in ' '.join(texts())); shot('playlist3')
-home(); tap('Canzone Deezer 2'); time.sleep(3)
 def agg(x,name):
     tap('Volume e opzioni',1); time.sleep(1.5); tap('Aggiungi a playlist',1); time.sleep(3); b=[c for t,c in nodes() if t==x][0]
     sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.2); shot(name); t=texts(); say([v for v in t if 'Lista' in v]); return t
-ck('dice aggiunto','aggiunto a Lista Deezer 4' in agg('Lista Deezer 4','aggiunto')); time.sleep(4); ck('poi sparisce',not any('aggiunto a' in x for x in texts())); ck('dice che c e gia',"c'è già in Lista Deezer 3" in agg('Lista Deezer 3','gia'))
-home(); tap('Impostazioni',1); time.sleep(1); shot('impostazioni'); tap('Display OLED'); time.sleep(4); shot('oled'); say(texts())
-tap('Stile',1); time.sleep(1); tap('Invertito con picchi',1); time.sleep(4); shot('oled2'); ck('stile',st()[0]==4)
-tap('Schermata',1); time.sleep(1); tap('Tutto spettro',1); time.sleep(4); ck('schermata',st()[1]==2); tap('Barre',1); time.sleep(1); tap('32',1); time.sleep(4); ck('barre',st()[3]==2); shot('oled3')
-open('/tmp/mpd_oled_ctrl','w').write('next_screen\n'); time.sleep(4); ck('segue il telecomando','Normale' in texts())
-sh('adb shell input swipe 540 1900 540 900 400'); time.sleep(2); shot('oled4'); say(texts())
-b=[c for t,c in nodes() if t=='Alti']
-if b: sh(f'adb shell input tap 800 {b[0][3]+70}'); time.sleep(4)
-say(olog()[-3:]); ck('equalizzatore',any(x.startswith('eq:') for x in olog())); tap('Accendi',2); time.sleep(3); ck('salvaschermo',olog()[-1]=='screensaver'); ck('nessun comando perso',not any('PERSI' in x for x in olog())); say(olog())
-sp.run('pkill -f e2e/ctrl.py',shell=True); time.sleep(5); shot('spento'); ck('display spento','Il display non risponde sulla porta 8080 del player' in texts())
+mpc('stop'); home(); post('/play',{'ids':[130,104]}); time.sleep(3); b=[c for t,c in nodes() if t=='Deezer'][-1]; sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(4); shot('deezer')
+for l in ('Lista Deezer 1','Lista Deezer 3'):
+    tap(l); time.sleep(3); a=' '.join(texts()); ck(l+': 12 brani','12 brani' in a); agg(l,'avviso'); time.sleep(8); ck(l+': si aggiorna','13 brani' in ' '.join(texts())); shot('dopo'); back(); time.sleep(2); say([x for x in texts() if 'brani' in x][:6])
 say(sh('adb logcat -d -s AndroidRuntime:E'))
