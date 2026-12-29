@@ -497,7 +497,7 @@ fun OptionsSheet(what: Sheet, onDismiss: () -> Unit) =
 fun Choose(title: String, names: List<String>, now: Int, onDismiss: () -> Unit, pick: (Int) -> Unit) = AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
     Column(Modifier.verticalScroll(rememberScrollState())) {
         names.forEachIndexed { i, t ->
-            Row(Modifier.fillMaxWidth().clickable { pick(i); onDismiss() }, verticalAlignment = Alignment.CenterVertically) { RadioButton(i == now, { pick(i); onDismiss() }); Text(t) }
+            Row(Modifier.fillMaxWidth().clickable { onDismiss(); pick(i) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(i == now, { onDismiss(); pick(i) }); Text(t) }
         }
     }
 }, confirmButton = {})
