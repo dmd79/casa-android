@@ -45,6 +45,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.IOException
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Stato di mpd_oled, come lo da' mpd_oled_ctrl_server.py (porta 8080 del player). */
 class OledState(val j: JSONObject) {
@@ -123,6 +130,64 @@ class Oled {
     }
 }
 
+/** Sul display le lancette sono stilizzate: 10-14 a lama, 15-19 con l'arco a blocchi. */
+val OLED_STYLES = SP_STYLES.take(10) + listOf("Lama in piedi", "Lama capovolta", "Lama coricata a sinistra", "Lama coricata a destra", "Lama a specchio",
+    "Arco in piedi", "Arco capovolto", "Arco coricato a sinistra", "Arco coricato a destra", "Arco a specchio")
+private val POINTS_TO = listOf(0 to 0, 1 to 1, 2 to 2, 3 to 3, 2 to 3)
+
+/** Gli stessi punti di draw_needles in mpd_oled: due strumenti con cornice. kind 0-4 lama, 5-9 arco. row = punti accesi in fila. */
+fun oledNeedles(w: Int, h: Int, kind: Int, values: List<Double>, row: (x: Int, y: Int, n: Int) -> Unit) {
+    if (kind !in 0..9) return
+    val arc = kind > 4; val big = h > 40; val half = w / 2; val bottom = h - 1
+    val on = Array(h) { BooleanArray(w) }
+    fun put(x: Int, y: Int) { if (y in 0 until h && x in 0 until w) on[y][x] = true }
+    for (side in 0..1) {
+        val to = POINTS_TO[kind % 5].let { if (side == 0) it.first else it.second }
+        val v = values[side].coerceIn(0.0, 1.0)
+        val left = side * half + (if (side == 1) 2 else 0); val right = left + half - 3
+        for (x in left + 2..right - 2) { put(x, 0); put(x, bottom) }
+        for (y in 2..bottom - 2) { put(left, y); put(right, y) }
+        put(left + 1, 1); put(right - 1, 1); put(left + 1, bottom - 1); put(right - 1, bottom - 1)
+        val px: Double; val py: Double; val r: Double; val a0: Double; val a1: Double
+        if (to < 2) {
+            r = minOf(h - 12.0, (half / 2.0 - (if (big) 8 else 5)) / sin(0.8))
+            px = (left + right) / 2.0
+            val y = floor((h + r) / 2 + 0.5) - (if (big) 1 else 0); val turn = if (to == 1) PI else 0.0
+            py = if (to == 1) bottom - y else y
+            a0 = -0.8 + turn; a1 = 0.8 + turn
+        } else {
+            r = minOf(half - (if (big) 19.0 else 14.0), (h / 2.0 - 5) / sin(0.72))
+            val m = (half - r - (if (big) 6 else 3)) / 2 + (if (big) 3 else 0)
+            px = if (to == 2) right - m else left + m
+            py = bottom / 2.0
+            a0 = if (to == 2) -PI / 2 - 0.72 else PI / 2 + 0.72; a1 = if (to == 2) -PI / 2 + 0.72 else PI / 2 - 0.72
+        }
+        val span = a1 - a0; val nx = sin(a0 + span * v); val ny = -cos(a0 + span * v)
+        fun dot(u: Double, dist: Double, plus: Boolean) {
+            val a = a0 + span * u; val x = floor(px + sin(a) * dist + 0.5).toInt(); val y = floor(py - cos(a) * dist + 0.5).toInt()
+            put(x, y); if (plus) { put(x - 1, y); put(x + 1, y); put(x, y - 1); put(x, y + 1) }
+        }
+        val blocks = if (big) 14 else 9; val thick = if (big) 5 else 3; val lit = floor(v * blocks + 0.5).toInt()
+        if (arc) for (i in lit until blocks) dot((i + 0.58) / blocks, r - thick / 2.0, false) else for (i in 0..8) dot(i / 8.0, r - 1, big && i > 5)
+        val start = (if (big) (if (arc) 0.3 else 0.2) else 0.1) * r
+        val end = r - (if (arc) thick + (if (big) 3 else 1) else if (big) 6 else 4)
+        for (y in 1 until bottom) for (x in left + 1 until right) {
+            val dx = x - px; val dy = y - py; val along = dx * nx + dy * ny; val across = abs(dy * nx - dx * ny)
+            var lamp = along >= start && along <= end && across <= (if (arc) 0.72 else (if (big) 1.6 else 1.3) * (1.35 - 0.95 * along / r) + 0.12)
+            if (!lamp && arc) {
+                val dist = sqrt(dx * dx + dy * dy)
+                if (dist <= r && dist > r - thick) {
+                    val a = atan2(dx, -dy) - a0
+                    val p = (a - 2 * PI * floor((a + PI) / (2 * PI))) / span * blocks
+                    lamp = p >= 0 && p < lit && p - floor(p) > blocks * 1.15 / (r * abs(span))
+                }
+            }
+            if (lamp) put(x, y)
+        }
+    }
+    for (y in 0 until h) { var x = 0; while (x < w) { if (!on[y][x]) { x++; continue }; val from = x; while (x < w && on[y][x]) x++; row(from, y, x - from) } }
+}
+
 /** Riproduzione del display, 128x64 punti: schermata e stile sono quelli, le barre vengono dalla musica. */
 @Composable
 private fun OledView(s: OledState) {
@@ -145,7 +210,7 @@ private fun OledView(s: OledState) {
         val gap = if (s.vu) 10 else when (s.bars) { 6 -> if (s.screen == 0) 2 else 6; 16 -> 2; else -> 1 }
         val room = (if (s.screen == 0) 64 else 128) - gap * (s.bars - 1)
         val wide = s.bars * (room / s.bars) + gap * (s.bars - 1)   // come sul display: barre di punti interi
-        if (s.type > 9) needles(b, s.type, Offset.Zero, Size((if (s.screen == 0) 64 else 128) * z, high * z), 0f, 1f, true)
+        if (s.type > 9) { b.frame; oledNeedles(if (s.screen == 0) 64 else 128, high, s.type - 10, List(2) { (b.h.getOrNull(it) ?: 0) / 255.0 }) { x, y, n -> drawRect(Color.White, Offset(x * z, y * z), Size(n * z, z)) } }
         else { line(high - 1, wide.toFloat(), 1); if (b.h.size == s.bars) plain(b, s.type, Color.White, Size(wide * z, high * z), gap * z, z) }
         val done = if (st.duration > 0) (Player.now() / st.duration).toFloat() else 0f
         when (s.screen) {
@@ -173,7 +238,7 @@ fun OledPanel() {
         if (s != null && note == null) {
             Card { Column(Modifier.padding(bottom = 4.dp)) {
             ChooseRow("Schermata", listOf("Normale", "Grande", "Tutto spettro"), s.screen) { o.ask("screen", it) }
-            ChooseRow("Stile", SP_STYLES, s.type) { o.ask("type", it) }
+            ChooseRow("Stile", OLED_STYLES, s.type) { o.ask("type", it) }
             if (!s.vu) ChooseRow("Barre", s.presets.map { "$it" }, s.preset) { o.ask("bars", it) }
             NumberRow("Sensibilità " + if (s.vu) "del VU" else "· ${s.bars} barre", s.sens.toInt(), if (s.vu) 1000 else 500, s.sensKey) { o.ask(s.sensKey, it) }
             } }

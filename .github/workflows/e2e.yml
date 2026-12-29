@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: google_apis, profile: pixel_6, py: run16, out: mpd-shots4, mod: mpdphone }
+          - { target: google_apis, profile: pixel_6, py: run17, out: mpd-shots4, mod: mpdphone }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
