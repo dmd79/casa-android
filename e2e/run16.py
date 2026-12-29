@@ -89,6 +89,8 @@ def gear():
     g=[c for s,c in nodes() if s=='Impostazioni' and c[1]<300]
     if not g: say('niente ingranaggio',texts()); return
     sh(f'adb shell input tap {(g[0][0]+g[0][2])//2} {(g[0][1]+g[0][3])//2}'); time.sleep(2)
+def cov(): return [c for s,c in nodes() if s=='Copertina' and c[3]-c[1]>300]
+c1=cov(); sh('adb shell true'); at('Stop'); time.sleep(3); c2=cov(); shot('fermo'); ck('copertina uguale %s %s'%(c1,c2),c1==c2 and bool(c1)); at('Play o pausa'); time.sleep(3)
 gear(); ck('ingranaggio dal player','Display OLED' in texts() or 'Tema' in texts()); say(texts()); ck('nelle impostazioni non c e',not [1 for s,c in nodes() if s=='Impostazioni' and c[1]<300 and c[0]>600])
 back(); ck('torna al player','Copertina' in texts())
 at('Testo'); shot('testo'); gear(); back(); ck('torna al testo','Copertina' in texts() or 'Aspetto' in texts() or True); say(texts()[:6]); back()
@@ -114,3 +116,8 @@ ck('dal display torna al player','Copertina' in texts())
 home(); at('Deezer'); shot('deezer'); gear(); back(); p=find('Indietro'); say(texts()[:8]); hold(*p); ck('freccia tenuta premuta porta in home','Cartelle' in texts()); shot('home2')
 at('Coda'); shot('coda'); say(texts()[:12]); back(); at('Cerca'); shot('cerca')
 say(sh('adb logcat -d -s AndroidRuntime:E'))
+home(); mpc('clear'); mpc('add /'); mpc('play 1'); time.sleep(4); say(mpc('status')); l=nodes(); say([s for s,_ in l if s][:14]); sh(f'adb shell am start -W -n {PK}/.MainActivity'); m=[s for s,c in l if c[1]<900 and len(s)>4]
+for s_ in m[1:4]:
+    at(s_)
+    if 'Precedente' in texts() and 'Copertina' in texts(): break
+c1=cov(); shot('mpd-suona'); mpc('stop'); time.sleep(3); c2=cov(); shot('mpd-fermo'); ck('mpd copertina uguale %s %s'%(c1,c2),c1==c2 and bool(c1))
