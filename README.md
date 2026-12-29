@@ -150,3 +150,9 @@ sulla porta 6611): l'app lo comanda soltanto e non conosce la password.
   se è attivo, se no MPD. A fermare uno quando parte l'altro ci pensa il ponte.
 - Sì/no e porta sono nelle impostazioni di ogni player. Se il ponte non risponde
   la sezione non compare e MPD funziona come sempre.
+
+## Release
+
+A ogni push su `stable` GitHub compila tutto, ma nella release cambiano solo le app la cui cartella
+è stata modificata: le altre restano il file di prima, identico, e nessuno riceve un aggiornamento per niente.
+Le note della release dicono quali app sono cambiate.
