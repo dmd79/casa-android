@@ -93,8 +93,9 @@ def riapri():
     sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(6)
 def foglio(voce,nome):
     at('Canzone Deezer 2',1700,2400,2.5)
-    b=cov(); say('copertina',b)
-    sh('adb shell input swipe 540 1150 540 1150 900'); time.sleep(2.5); say(texts()[:14])
+    b=[c for q,c in nodes() if q=='Spettro' and c[3]-c[1]>120 and c[2]-c[0]>400]; say('spettro',b)
+    x,y=((b[0][0]+b[0][2])//2,(b[0][1]+b[0][3])//2) if b else (540,1700)
+    sh(f'adb shell input swipe {x} {y} {x} {y} 900'); time.sleep(2.5); say(texts()[:14])
     for k in range(8):
         c=box(voce,1200,2330)
         if c: break
@@ -104,6 +105,7 @@ def foglio(voce,nome):
     p=sh('adb shell pidof '+PK).strip(); sh(f'adb shell input tap {(c[0][0]+c[0][2])//2} {(c[0][1]+c[0][3])//2}'); time.sleep(5)
     q=sh('adb shell pidof '+PK).strip(); shot(nome); ck(f'{nome} non si chiude',p==q and p!='')
     if p!=q: say(sh('adb logcat -d -s AndroidRuntime:E')[-6000:]); sh('adb logcat -c'); riapri()
+at('Canzone Deezer 2',1700,2400,2.5); [sh(f'adb shell input tap {(c[0]+c[2])//2} {(c[1]+c[3])//2}') for q,c in nodes() if q=='Spettro sotto la copertina'][:1]; time.sleep(2); say([(q,c) for q,c in nodes() if q in('Spettro','Copertina')]); shot('player0'); sh('adb shell input keyevent 4'); time.sleep(1); tab('In coda')
 for t,s in((1,0),(10,2),(15,0),(19,1)):
-    stato(t,s); time.sleep(1.5); foglio('Display OLED',f'dis-{t}'); say([x for x in texts() if 'Lama' in x or 'Arco' in x or 'Pieno' in x]); tab('In coda')
+    stato(t,s); time.sleep(1.5); foglio('Display OLED',f'dis-{t}'); say([x for x in texts() if 'Lama' in x or 'Arco' in x or 'Pieno' in x]); sh('adb shell input keyevent 4') if 'Close sheet' in texts() else None; time.sleep(1); tab('In coda')
 foglio('Tutte le impostazioni','tutte')
