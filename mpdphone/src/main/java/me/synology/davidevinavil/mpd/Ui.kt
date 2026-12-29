@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -79,16 +82,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Colori dell'app: chiaro (barra blu, fondo bianco) o scuro. */
+/** Colori dell'app, chiari o scuri: gli stessi della pagina web di pure-bit e dell'app per Ubuntu. */
 data class Pal(
     val bar: Color, val onBar: Color, val onBar2: Color, val bg: Color, val head: Color, val text: Color, val sub: Color,
-    val line: Color, val card: Color, val mini: Color, val accent: Color, val now: Color, val dark: Boolean,
+    val line: Color, val card: Color, val mini: Color, val accent: Color, val dark: Boolean,
+    /** barra in basso, schede delle impostazioni, pulsanti, pulsante scelto */
+    val pop: Color, val box: Color, val btn: Color, val sel: Color,
 )
 
-val LIGHT = Pal(Color(0xFF0B3F86), Color.White, Color(0xFFC9D6EE), Color.White, Color(0xFFF6F7FB), Color(0xFF1B1D1F), Color(0xFF6B7177),
-    Color(0xFFE2E4E7), Color(0xFFC9CED6), Color(0xFFDDE3F0), Color(0xFF0B3F86), Color(0xFFF5A524), false)
-val DARK = Pal(Color(0xFF1B2430), Color(0xFFE8EAEB), Color(0xFF9AA3A8), Color(0xFF121416), Color(0xFF181B1E), Color(0xFFE8EAEB), Color(0xFF9AA3A8),
-    Color(0xFF262A2E), Color(0xFF2E353B), Color(0xFF26303D), Color(0xFF7FB0FF), Color(0xFFF5A524), true)
+val LIGHT = Pal(Color(0xFFFAFAFA), Color(0xFF333338), Color(0xFF6B6B70), Color(0xFFFAFAFA), Color(0xFFF3F3F3), Color(0xFF333338), Color(0xFF6B6B70),
+    Color(0x1F000006), Color(0x33000006), Color(0xFFE6E6E6), Color(0xFF1C65BD), false, Color.White, Color.White, Color(0x1A000006), Color(0x4D000006))
+val DARK = Pal(Color(0xFF242424), Color.White, Color(0xFFA6A6A6), Color(0xFF242424), Color(0xFF2A2A2A), Color.White, Color(0xFFA6A6A6),
+    Color(0x1FFFFFFF), Color(0x33FFFFFF), Color(0xFF3D3D3D), Color(0xFF78AEED), true, Color(0xFF303030), Color(0xFF363636), Color(0x1AFFFFFF), Color(0x4DFFFFFF))
 
 val LocalPal = staticCompositionLocalOf { LIGHT }
 val pal: Pal @Composable get() = LocalPal.current
@@ -97,66 +102,38 @@ val pal: Pal @Composable get() = LocalPal.current
 fun MpdTheme(content: @Composable () -> Unit) {
     val dark = when (Conf.theme) { Theme.SYSTEM -> isSystemInDarkTheme(); Theme.LIGHT -> false; Theme.DARK -> true }
     val p = if (dark) DARK else LIGHT
-    val cs = if (dark) darkColorScheme(primary = p.accent, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
-        else lightColorScheme(primary = p.accent, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
-    CompositionLocalProvider(LocalPal provides p) { MaterialTheme(colorScheme = cs, content = content) }
+    val cs = if (dark) darkColorScheme(primary = p.accent, background = p.bg, surface = p.bg, surfaceContainerHigh = Color(0xFF383838), surfaceContainer = Color(0xFF383838), secondaryContainer = Color(0xFF3B4A5E), onSecondaryContainer = Color.White, onSurface = p.text, onBackground = p.text)
+        else lightColorScheme(primary = p.accent, background = p.bg, surface = p.bg, surfaceContainerHigh = Color.White, surfaceContainer = Color.White, secondaryContainer = Color(0xFFD3E4F8), onSecondaryContainer = Color(0xFF123F78), onSurface = p.text, onBackground = p.text)
+    CompositionLocalProvider(LocalPal provides p) { MaterialTheme(colorScheme = cs) { androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(letterSpacing = 0.sp), content) } }
 }
 
-/** Barra in alto: indietro (o niente), titolo con sottotitolo, azioni. */
+/** Titolo della pagina, al centro, con la freccia indietro e le azioni ai lati. */
 @Composable
-fun Bar(title: String, sub: String? = null, onBack: (() -> Unit)? = null, onTitle: (() -> Unit)? = null, bg: Color = pal.bar, fg: Color = pal.onBar,
-        actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().background(bg).statusBarsPadding().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) BackIcon(fg, onBack) else Spacer(Modifier.width(12.dp))
-        Row(Modifier.weight(1f).then(if (onTitle != null) Modifier.clickable(onClick = onTitle) else Modifier).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(title, color = fg, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (sub != null) Text(sub, color = if (bg == pal.bar) pal.onBar2 else fg.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
-            }
-            if (onTitle != null) Icon(Icons.Filled.ArrowDropDown, null, tint = fg)
+fun Bar(title: String, sub: String? = null, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) =
+    Box(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrBlank()) Text(sub, color = pal.sub, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        actions()
-        GearIcon(fg)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) Ib(Ic.back, "Indietro", onClick = onBack)
+            Spacer(Modifier.weight(1f))
+            actions()
+        }
     }
-}
-
-/** Freccia indietro: tenuta premuta porta alla pagina principale. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-fun BackIcon(tint: Color = pal.onBar, onBack: () -> Unit) {
-    val nav = LocalNav.current
-    val h = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).combinedClickable(onLongClickLabel = "Pagina principale",
-        onLongClick = { h.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); nav.home() }, onClick = onBack), contentAlignment = Alignment.Center) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", tint = tint)
-    }
-}
-
-/** Impostazioni da ogni pagina, tranne che dalle impostazioni stesse. */
-@Composable
-fun GearIcon(tint: Color = pal.onBar) {
-    val nav = LocalNav.current
-    if (!nav.inSettings) BarIcon(androidx.compose.material.icons.Icons.Filled.Settings, "Impostazioni", tint) { nav.go("settings") }
-}
 
 @Composable
-fun BarIcon(icon: ImageVector, desc: String, tint: Color = pal.onBar, onClick: () -> Unit) = IconButton(onClick = onClick) { Icon(icon, desc, tint = tint) }
-
-/** Pulsante che apre il testo della canzone. */
-@Composable
-fun TextPill(tint: Color, onClick: () -> Unit) = Box(Modifier.height(48.dp).clickable(onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-    Text("Testo", Modifier.clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 6.dp), color = tint, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-}
+fun BarIcon(icon: ImageVector, desc: String, tint: Color = pal.onBar, onClick: () -> Unit) = Ib(icon, desc, tint, onClick = onClick)
 
 /** Copertina di un brano (miniatura); nota se manca, radio per gli stream. */
 @Composable
-fun Thumb(s: Song, size: Dp, round: Dp = 4.dp, large: Boolean = false) {
+fun Thumb(s: Song, size: Dp, round: Dp = 6.dp, large: Boolean = false) {
     LaunchedEffect(s.file, Conf.cover) { Art.want(s, large) }
     val k = Art.key(s.file)
     val b = if (Conf.cover) (if (large) Art.big[k] ?: Art.small[k] else Art.small[k]) else null
-    Box(Modifier.size(size).clip(RoundedCornerShape(round)).background(pal.line), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(round)).background(pal.btn), contentAlignment = Alignment.Center) {
         if (b != null) Image(b.asImageBitmap(), null, Modifier.size(size), contentScale = ContentScale.Crop)
-        else Icon(if (s.stream) Icons.Filled.Radio else Icons.Filled.MusicNote, null, Modifier.size(size / 2.2f), tint = pal.sub)
+        else Icon(if (s.stream || s.file.endsWith("/radio")) Ic.speaker else Ic.note, null, Modifier.size(size / 2.2f), tint = pal.sub)
     }
 }
 
@@ -165,64 +142,35 @@ fun Thumb(s: Song, size: Dp, round: Dp = 4.dp, large: Boolean = false) {
 fun DirThumb(path: String, size: Dp) {
     LaunchedEffect(path, Conf.cover) { Art.wantDir(path) }
     val b = if (Conf.cover) Art.small[path.trim('/')] else null
-    Box(Modifier.size(size).clip(RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(pal.btn), contentAlignment = Alignment.Center) {
         if (b != null) Image(b.asImageBitmap(), null, Modifier.size(size), contentScale = ContentScale.Crop)
-        else Icon(Icons.Filled.Folder, null, Modifier.size(size * 0.7f), tint = pal.sub)
+        else Icon(Ic.folder, null, Modifier.size(size * 0.45f), tint = pal.sub)
     }
 }
 
-/** Riga di elenco con riga sottile sotto; tocco e, se c'e', tieni premuto. */
+/** Riga di elenco: un tocco, e un menu tenendo premuto o dai tre puntini. */
 @Composable
-fun ListRow(onClick: () -> Unit, onHold: (() -> Unit)? = null, bar: Color? = null, content: @Composable RowScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onHold)) {
-        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(5.dp).fillMaxHeight().background(bar ?: Color.Transparent))
-            content()
-        }
-        HorizontalDivider(color = pal.line, thickness = 0.5.dp)
+fun ListRow(onClick: () -> Unit, onHold: (() -> Unit)? = null, dots: Boolean = onHold != null, content: @Composable RowScope.() -> Unit) {
+    val h = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).clip(RoundedCornerShape(8.dp))
+        .combinedClickable(onClick = onClick, onLongClickLabel = "Altre azioni", onLongClick = onHold?.let { f -> { h.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); f() } })
+        .height(60.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        content()
+        if (dots && onHold != null) Ib(Ic.more, "Altre azioni", onClick = onHold) else Spacer(Modifier.width(8.dp))
     }
 }
 
-/** Testo a due righe: titolo e sottotitolo. */
+/** Testo a due righe: titolo e sottotitolo; bold = il brano in corso. */
 @Composable
 fun RowScope.Two(title: String, sub: String?, bold: Boolean = false) {
-    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-        Text(title, color = pal.text, fontSize = if (bold) 17.sp else 16.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Text(title, color = if (bold) pal.accent else pal.text, fontSize = 15.5.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!sub.isNullOrBlank()) Text(sub, color = pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Scheda con bordo sottile (home). */
 @Composable
-fun CardBox(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).border(0.8.dp, pal.card, RoundedCornerShape(16.dp))
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(16.dp)) { content() }
-}
-
-/** Comandi: stop, indietro, play/pausa, avanti, regolazioni. */
-@Composable
-fun Controls(tint: Color, onTune: () -> Unit) {
-    val st = Player.status
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { Player.stopPlay() }) { Icon(Icons.Filled.Stop, "Stop", tint = tint) }
-        IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = tint) }
-        IconButton(onClick = { Player.toggle() }) { Icon(if (st.going) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = tint, modifier = Modifier.size(32.dp)) }
-        IconButton(onClick = { Player.next() }) { Icon(Icons.Filled.SkipNext, "Successivo", tint = tint) }
-        IconButton(onClick = onTune) { Icon(Icons.Filled.Tune, "Volume e opzioni", tint = tint) }
-    }
-}
-
-/** Barra dei comandi che resta in basso su ogni pagina (tranne la riproduzione). */
-@Composable
-fun MiniBar(onOpen: () -> Unit, onTune: () -> Unit) {
-    val s = Player.song
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).shadow(6.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(pal.mini)
-        .padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(s?.title ?: (Player.info ?: "fermo"), color = pal.accent, fontSize = 15.sp, maxLines = 1,
-            modifier = Modifier.weight(1f).clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 10.dp).basicMarquee(Int.MAX_VALUE))
-        Box(Modifier.weight(2.6f)) { Controls(pal.text, onTune) }
-    }
-}
+fun Secs(s: Int) { if (s > 0) Text(mmss(s.toDouble()), color = pal.sub, fontSize = 14.sp, modifier = Modifier.padding(end = 2.dp)) }
 
 /** Voce di un pannello di scelta. */
 data class Act(val icon: ImageVector, val title: String, val sub: String? = null, val main: Boolean = false, val red: Boolean = false, val run: () -> Unit)
@@ -238,7 +186,7 @@ fun ActionSheet(title: String, sub: String?, lead: (@Composable () -> Unit)?, ac
     val st = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val close: (() -> Unit) -> Unit = { f -> scope.launch { st.hide() }.invokeOnCompletion { onDismiss(); f() } }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = st, containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = st, containerColor = if (pal.dark) Color(0xFF383838) else Color.White) {
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
@@ -249,7 +197,7 @@ fun ActionSheet(title: String, sub: String?, lead: (@Composable () -> Unit)?, ac
             }
             HorizontalDivider(color = pal.line, thickness = 0.5.dp)
             extra?.let { Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) { it() } }
-            acts.forEach { a ->
+            Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) { acts.forEach { a ->
                 Row(Modifier.fillMaxWidth().clickable { close(a.run) }.padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val bg = when { a.red -> Color(0x33D9534F); a.main -> if (pal.dark) Color(0xFF2A3A55) else Color(0xFFD8E2FF); else -> if (pal.dark) Color(0xFF2B2F35) else Color(0xFFE4E7EE) }
                     val fg = when { a.red -> Color(0xFFE5675F); a.main -> if (pal.dark) Color(0xFFA9C7FF) else Color(0xFF0B3F86); else -> if (pal.dark) Color(0xFFCFD6D8) else Color(0xFF3B4250) }
@@ -260,7 +208,7 @@ fun ActionSheet(title: String, sub: String?, lead: (@Composable () -> Unit)?, ac
                         if (a.sub != null) Text(a.sub, color = pal.sub, fontSize = 13.sp)
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -280,23 +228,23 @@ fun HowDialog(title: String, sub: String?, lead: (@Composable () -> Unit)?, txt:
         Act(Icons.AutoMirrored.Filled.PlaylistAdd, "Aggiungi in coda", txt.end) { onPick(How.END) },
     ), onDismiss)
 
-/** Volume, casuale e ripeti. */
+/** Tutto il resto: casuale, ripeti, avanti e indietro, Deezer, volume. */
 @Composable
-fun TuneDialog(onDismiss: () -> Unit) {
+fun TuneDialog(nav: Nav, onDismiss: () -> Unit) {
     val st = Player.status
     var v by remember { mutableFloatStateOf((Player.volAsk ?: st.volume ?: 0).toFloat()) }
-    val dz = Deezer.active
-    val now = Deezer.track
-    ActionSheet(if (dz) "Opzioni" else "Volume ${v.toInt()}", Player.song?.title, { Icon(Icons.Filled.Tune, null, tint = pal.accent, modifier = Modifier.size(28.dp)) }, listOf(
-        Act(Icons.Filled.Shuffle, if (st.random) "Casuale: sì" else "Casuale: no", "ordine dei brani in coda", main = st.random) { Player.random() },
-        Act(if (st.repeat && st.single) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-            if (!st.repeat) "Ripeti: no" else if (st.single) "Ripeti: brano" else "Ripeti: coda", "tocca per cambiare", main = st.repeat) { Player.repeat() },
-    ) + if (now == null) emptyList() else listOf(
-        Act(androidx.compose.material.icons.Icons.Filled.AutoAwesome, "Avvia mix", "brani simili, a partire da questo") { Player.deezer("Mix avviato") { Deezer.mix(now) } },
-        Act(androidx.compose.material.icons.Icons.Filled.LibraryAdd, "Aggiungi a playlist", "una di quelle create da te") { DzAdd.what = now to (Player.song?.title ?: "") },
-    ), onDismiss, extra = if (dz) null else ({
-        if (st.volume == null) Text("questo player non ha il volume", color = pal.sub)
-        else Slider(v, { v = it; Player.volume(it.toInt()) }, valueRange = 0f..100f)
+    val dz = Player.dzId
+    val song = Player.song
+    ActionSheet(song?.title ?: "Riproduzione", song?.sub, if (song == null) null else ({ Thumb(song, 52.dp, 8.dp) }), listOfNotNull(
+        if (dz == null) null else Act(Ic.shuffle, "Avvia mix", "brani simili, a partire da questo", main = true) { Player.deezer("Mix avviato") { Deezer.mix(dz) } },
+        if (dz == null) null else Act(Ic.add, "Aggiungi a playlist", "una di quelle create da te", main = true) { DzAdd.what = dz to (song?.title ?: "") },
+        Act(Icons.Filled.Shuffle, if (st.random) "Casuale: sì" else "Casuale: no", "ordine dei brani in coda") { Player.random() },
+        Act(if (st.repeat && st.single) Icons.Filled.RepeatOne else Icons.Filled.Repeat, if (!st.repeat) "Ripeti: no" else if (st.single) "Ripeti: brano" else "Ripeti: coda", "tocca per cambiare") { Player.repeat() },
+        if (st.duration > 0) Act(Icons.Filled.FastForward, "Avanti di ${Conf.seek} secondi") { Player.seekBy(Conf.seek) } else null,
+        if (st.duration > 0) Act(Icons.Filled.FastRewind, "Indietro di ${Conf.seek} secondi") { Player.seekBy(-Conf.seek) } else null,
+        Act(Ic.gear, "Impostazioni") { nav.go("settings") },
+    ), onDismiss, extra = if (Deezer.active || st.volume == null || PureBit.ora?.fixed == true) null else ({
+        Column { Text("Volume ${v.toInt()}", color = pal.sub, fontSize = 13.sp); Slider(v, { v = it; Player.volume(it.toInt()) }, valueRange = 0f..100f) }
     }))
 }
 
@@ -312,5 +260,5 @@ fun mmss(s: Double): String { val t = s.toInt().coerceAtLeast(0); return if (t >
 
 /** Etichetta: chi sta suonando, quando non e' MPD. */
 @Composable
-fun DeezerTag() { if (Deezer.active) Text("Deezer", color = Color(0xFF3C3489), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFDCD9FA)).padding(horizontal = 9.dp, vertical = 1.dp)) }
+fun DeezerTag() { if (Player.dzId != null) Text("Deezer", color = pal.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(FILL.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 2.dp)) }

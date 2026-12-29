@@ -25,8 +25,13 @@ object Conf {
     var cover by mutableStateOf(true); private set
     /** passo dei tasti avanti/indietro veloce, in secondi */
     var seek by mutableStateOf(10); private set
-    /** stop nella schermata in riproduzione: tasto in basso e/o tenendo premuto play/pausa */
-    var stopKey by mutableStateOf(true); private set
+    /** sezioni tolte dalla barra in alto */
+    var hidden by mutableStateOf<Set<String>>(emptySet()); private set
+    /** Deezer a icone o a elenco */
+    var dzGrid by mutableStateOf(true); private set
+    /** la coda segue il brano in corso */
+    var center by mutableStateOf(true); private set
+    /** stop anche tenendo premuto play/pausa */
     var stopHold by mutableStateOf(true); private set
     /** notifica come player con l'app chiusa */
     var notify by mutableStateOf(true); private set
@@ -57,7 +62,7 @@ object Conf {
         active = p.getString("active", null)
         theme = Theme.entries.firstOrNull { it.name == p.getString("theme", null) } ?: Theme.SYSTEM
         cover = p.getBoolean("cover", true); seek = p.getInt("seek", 10)
-        stopKey = p.getBoolean("stopKey", true); stopHold = p.getBoolean("stopHold", true); notify = p.getBoolean("notify", true)
+        hidden = p.getStringSet("hidden", emptySet())!!.toSet(); dzGrid = p.getBoolean("dzGrid", true); center = p.getBoolean("center", true); stopHold = p.getBoolean("stopHold", true); notify = p.getBoolean("notify", true)
         spMode = SpMode.entries.firstOrNull { it.name == p.getString("spMode", null) } ?: SpMode.BOTH
         spType = p.getInt("spType", 1).coerceIn(0, SP_STYLES.size - 1); spBars = p.getInt("spBars", 32).let { if (it in BARS) it else 32 }
         spColor = p.getInt("spTint", 0).coerceIn(0, SP_COLORS.size - 1); spAlpha = p.getInt("spAlpha", 85).coerceIn(20, 100)
@@ -80,7 +85,9 @@ object Conf {
     fun theme(v: Theme) { theme = v; p.edit().putString("theme", v.name).apply() }
     fun cover(v: Boolean) { cover = v; p.edit().putBoolean("cover", v).apply() }
     fun seek(v: Int) { seek = v; p.edit().putInt("seek", v).apply() }
-    fun stopKey(v: Boolean) { stopKey = v; p.edit().putBoolean("stopKey", v).apply() }
+    fun hidden(v: Set<String>) { hidden = v; p.edit().putStringSet("hidden", v).apply() }
+    fun dzGrid(v: Boolean) { dzGrid = v; p.edit().putBoolean("dzGrid", v).apply() }
+    fun center(v: Boolean) { center = v; p.edit().putBoolean("center", v).apply() }
     fun stopHold(v: Boolean) { stopHold = v; p.edit().putBoolean("stopHold", v).apply() }
     fun spMode(v: SpMode) { spMode = v; p.edit().putString("spMode", v.name).apply() }
     fun spType(v: Int) { spType = v; p.edit().putInt("spType", v).apply() }

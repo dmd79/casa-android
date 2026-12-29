@@ -231,6 +231,8 @@ object Deezer {
 
     /** cresce quando una propria playlist puo' essere cambiata: le pagine aperte si rileggono */
     var listVer by mutableStateOf(0); private set
+    /** Playlist e album si rileggono da capo. */
+    fun reload() { kept.remove("/my/playlists"); kept.remove("/my/albums"); listVer++ }
     private fun changed(p: DzItem) { kept.remove(path("playlist", p.id)); kept.remove("/my/playlists"); listVer++ }
 
     /** Mette un brano in fondo a una propria playlist; dice com'e' andata. */
