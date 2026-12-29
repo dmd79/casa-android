@@ -85,6 +85,7 @@ class Oled {
     fun ask(what: String, v: Any) { todo.remove(what); todo[what] = v; wake.trySend(Unit) }
 
     private fun call(path: String, body: JSONObject? = null): JSONObject {
+        if (PureBit.on) try { return PureBit.call("/api/display", body, 12_000) } catch (e: PbError) { throw DzError(PureBit.text(e)) }
         val c = Player.local(8080, path)
         try {
             c.connectTimeout = 4000; c.readTimeout = 5000; c.useCaches = false; c.setRequestProperty("Connection", "close")
@@ -157,38 +158,37 @@ private fun OledView(s: OledState) {
     }
 }
 
+/** Impostazioni del display collegato al player. */
 @Composable
-fun OledScreen(nav: Nav) = Page({ Bar("Display OLED", onBack = { nav.back() }) }, nav) {
+fun OledPanel() {
     val o = remember { Oled() }
     val ready = Player.info == null
     val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(life, ready) { if (ready) life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { o.loop() } }
     val s = o.state
-    Column(Modifier.imePadding().verticalScroll(rememberScrollState())) {
+    Column {
         val note = if (!ready) "Il player non è collegato" else o.error ?: if (s == null) "Cerco il display…" else null
         if (s != null) OledView(s)
         if (note != null) Text(note, color = pal.sub, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 12.dp))
         if (s != null && note == null) {
+            Card { Column(Modifier.padding(bottom = 4.dp)) {
             ChooseRow("Schermata", listOf("Normale", "Grande", "Tutto spettro"), s.screen) { o.ask("screen", it) }
             ChooseRow("Stile", SP_STYLES, s.type) { o.ask("type", it) }
             if (!s.vu) ChooseRow("Barre", s.presets.map { "$it" }, s.preset) { o.ask("bars", it) }
             NumberRow("Sensibilità " + if (s.vu) "del VU" else "· ${s.bars} barre", s.sens.toInt(), if (s.vu) 1000 else 500, s.sensKey) { o.ask(s.sensKey, it) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Salvaschermo", color = pal.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                OutlinedButton({ o.ask("saver", true) }) { Text("Accendi") }
-                OutlinedButton({ o.ask("saver", false) }) { Text("Spegni") }
-            }
-            Text("Equalizzatore dello spettro", color = pal.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 19.dp, top = 14.dp))
-            Text("cambia solo le barre del display, non il suono", color = pal.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 19.dp, bottom = 4.dp))
+            } }
+            H("Equalizzatore dello spettro"); Hint("Cambia solo le barre, mai il suono.")
             // le modifiche in corso si sommano: si manda sempre l'elenco intero
             var eq by remember { mutableStateOf(s.eq) }
             LaunchedEffect(s) { eq = s.eq }
-            listOf("Bassi", "Medio-bassi", "Medi", "Medio-alti", "Alti").forEachIndexed { i, t ->
+            Card { listOf("Bassi", "Medio-bassi", "Medi", "Medio-alti", "Alti").forEachIndexed { i, t ->
                 SlideRow(t, eq[i].toFloat(), 1f..10f, { "%.1f".format(java.util.Locale.ITALY, it) }) { v ->
                     eq = eq.toMutableList().also { it[i] = Math.round(v * 10) / 10.0 }; o.ask("eq", eq)
                 }
-            }
-            Box(Modifier.padding(horizontal = 19.dp, vertical = 8.dp)) { OutlinedButton({ eq = List(5) { 1.0 }; o.ask("eq", eq) }) { Text("Azzera equalizzatore") } }
+            } }
+            Btns { Btn("Azzera equalizzatore") { eq = List(5) { 1.0 }; o.ask("eq", eq) } }
+            H("Salvaschermo"); Hint("Punti casuali su tutto lo schermo, per rigenerare l'OLED.")
+            Btns { Btn("Avvia") { o.ask("saver", true) }; Btn("Ferma") { o.ask("saver", false) } }
         }
     }
 }

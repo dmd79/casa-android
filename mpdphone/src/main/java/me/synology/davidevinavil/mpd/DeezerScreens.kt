@@ -2,12 +2,14 @@ package me.synology.davidevinavil.mpd
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -78,29 +80,48 @@ private fun rememberDz(path: String): Triple<List<DzItem>?, String?, () -> Unit>
     LaunchedEffect(path, again, Deezer.shown) { if (l == null) { val (a, e) = Deezer.list(path); l = a; err = e } }
     // playlist cambiata: si rilegge, lasciando a schermo l'elenco di prima finche' non arriva il nuovo
     val ver = remember(path) { Deezer.listVer }
-    LaunchedEffect(path, Deezer.listVer) { if (Deezer.listVer != ver && (path == "/my/playlists" || path.startsWith("/playlist/"))) Deezer.list(path).first?.let { l = it } }
+    LaunchedEffect(path, Deezer.listVer) { if (Deezer.listVer != ver && (path.startsWith("/my/") || path.startsWith("/playlist/"))) Deezer.list(path).first?.let { l = it } }
     return Triple(l, err, { err = null; again++ })
 }
 
 @Composable
 private fun Wait(err: String?, retry: () -> Unit) = Column(Modifier.padding(20.dp)) {
-    Text(err ?: "leggo…", color = pal.sub)
+    Text(err ?: "Carico…", color = pal.sub)
     if (err != null) TextButton(onClick = retry) { Text("Riprova") }
 }
 
-/** Playlist, album o artista: tocco apre, tenendo premuto riproduci / casuale / in coda. */
+/** Cosa fare di una playlist, album o artista. */
+@Composable
+private fun DzActs(i: DzItem, s: Song, close: () -> Unit) = ActionSheet(i.title, kind(i.type), { Thumb(s, 52.dp, 8.dp) }, listOf(
+    Act(Icons.Filled.PlayArrow, "Riproduci", "al posto della coda di Deezer", main = true) { Player.deezer("${i.title}: in riproduzione") { Deezer.play(i.type, i.id) } },
+    Act(Icons.Filled.Shuffle, "Casuale") { Player.deezer("${i.title}: in riproduzione") { Deezer.play(i.type, i.id, true) } },
+    Act(Icons.AutoMirrored.Filled.PlaylistAdd, "Aggiungi in coda", "in fondo alla coda di Deezer") { Player.deezer("${i.title}: in coda") { Deezer.add(i.type, i.id) } },
+), close)
+private fun under(i: DzItem) = listOfNotNull(i.artist.ifBlank { null }, count(i.tracks)).joinToString(" · ").ifBlank { null }
+
+/** Playlist, album o artista: tocco apre, il menu suona o mette in coda. */
 @Composable
 private fun DzRow(i: DzItem, nav: Nav) {
     var hold by remember { mutableStateOf(false) }
     val s = remember(i) { Deezer.song(i) }
-    ListRow(onClick = { nav.go("dz:" + Deezer.keep(i)) }, onHold = { hold = true }) {
-        Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp); Two(i.title, listOfNotNull(i.artist.ifBlank { null }, count(i.tracks)).joinToString(" · ").ifBlank { null })
+    ListRow(onClick = { nav.go("dz:" + Deezer.keep(i)) }, onHold = { hold = true }) { Thumb(s, 44.dp); Two(i.title, under(i)) }
+    if (hold) DzActs(i, s) { hold = false }
+}
+
+/** La stessa cosa, a icone. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun DzCell(i: DzItem, nav: Nav) {
+    var hold by remember { mutableStateOf(false) }
+    val s = remember(i) { Deezer.song(i) }
+    val h = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = { nav.go("dz:" + Deezer.keep(i)) }, onLongClickLabel = "Altre azioni", onLongClick = { h.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); hold = true }).padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Thumb(s, 104.dp, 10.dp, large = true)
+        Text(i.title, color = pal.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+        Text(under(i) ?: "", color = pal.sub, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    if (hold) ActionSheet(i.title, kind(i.type), { Thumb(s, 52.dp, 8.dp) }, listOf(
-        Act(Icons.Filled.PlayArrow, "Riproduci", "al posto della coda di Deezer", main = true) { Player.deezer("${i.title}: in riproduzione") { Deezer.play(i.type, i.id) } },
-        Act(Icons.Filled.Shuffle, "Casuale") { Player.deezer("${i.title}: in riproduzione") { Deezer.play(i.type, i.id, true) } },
-        Act(Icons.AutoMirrored.Filled.PlaylistAdd, "Aggiungi in coda", "in fondo alla coda di Deezer") { Player.deezer("${i.title}: in coda") { Deezer.add(i.type, i.id) } },
-    ), { hold = false })
+    if (hold) DzActs(i, s) { hold = false }
 }
 
 /** Brano: tocco chiede se suonarlo (con quelli dopo) o metterlo in coda. */
@@ -108,12 +129,12 @@ private fun DzRow(i: DzItem, nav: Nav) {
 private fun DzTrack(t: DzItem, all: List<DzItem>, cover: Boolean) {
     var ask by remember { mutableStateOf(false) }
     val s = remember(t) { Deezer.song(t) }
-    val now = Deezer.track == t.id
+    val now = Player.dzId == t.id
     val tap: () -> Unit = { if (t.available) ask = true else Player.say("brano non disponibile su Deezer") }
-    ListRow(onClick = tap, onHold = tap, bar = if (now) pal.now else null) {
-        if (cover) { Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp) }
+    ListRow(onClick = tap, onHold = tap) {
+        if (cover) Thumb(s, 44.dp)
         Two(if (t.available) t.title else t.title + " (non disponibile)", s.sub, bold = now)
-        if (t.secs > 0) Text(mmss(t.secs.toDouble()), color = pal.sub, fontSize = 13.sp, modifier = Modifier.padding(end = 14.dp))
+        Secs(t.secs)
     }
     if (ask) ActionSheet(t.title, s.sub, { Thumb(s, 52.dp, 8.dp) }, listOf(
         Act(Icons.Filled.PlayArrow, "Riproduci", if (all.size > 1) "da qui in poi, con tutto l'elenco" else "al posto della coda di Deezer", main = true) { Player.deezer("${t.title}: in riproduzione") { Deezer.playFrom(all, t) } },
@@ -123,38 +144,57 @@ private fun DzTrack(t: DzItem, all: List<DzItem>, cover: Boolean) {
     ), { ask = false })
 }
 
+/** Sezione Deezer: ricerca, da dove riprendere, le proprie playlist e gli album. */
 @Composable
-private fun Entry(icon: ImageVector, bg: Color, fg: Color, title: String, sub: String?, onClick: () -> Unit) = ListRow(onClick = onClick) {
-    Spacer(Modifier.width(10.dp))
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(bg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp)) }
-    Two(title, sub)
-}
-
-/** Sezione Deezer: Flow, preferiti, album e le proprie playlist. */
-@Composable
-fun DeezerScreen(nav: Nav) = Page({ Bar("Deezer", sub = Conf.server?.label, onBack = { nav.back() }) { BarIcon(Icons.Filled.Search, "Cerca su Deezer") { nav.go("dzsearch") } } }, nav) {
-    val (l, err, retry) = rememberDz("/my/playlists")
-    LazyColumn(state = DzKeep.pos.getOrPut("dz") { LazyListState() }) {
-        if (!Deezer.shown || Deezer.offline) item { Text(if (Deezer.offline) "Deezer è spento sul player" else "Deezer non risponde", color = Color(0xFFD9534F), modifier = Modifier.padding(20.dp)) }
-        Deezer.toResume?.let { r -> item { Entry(Icons.Filled.PlayArrow, Color(0xFF0F6E56), Color.White, "Riprendi", r) { Player.deezer("Deezer: riprende") { Deezer.cmd("resume") } } } }
-        item { Entry(Icons.Filled.GraphicEq, Color(0xFF534AB7), Color.White, "Flow", "musica scelta per te: tocca per ascoltarla") { Player.deezer("Flow: in riproduzione") { Deezer.play("flow", 0) } } }
-        item { Entry(Icons.Filled.Favorite, Color(0xFFFBEAF0), Color(0xFF993556), "Brani preferiti", null) { nav.go("dz:" + Deezer.keep(DzItem("favorites", 0, "Brani preferiti"))) } }
-        item { Entry(Icons.Filled.Album, Color(0xFFE6F1FB), Color(0xFF185FA5), "Album", null) { nav.go("dzalbums") } }
-        item { Text("Le mie playlist", color = pal.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)) }
-        when {
-            l == null -> item { Wait(err, retry) }
-            l.isEmpty() -> item { Text("nessuna playlist", color = pal.sub, modifier = Modifier.padding(20.dp)) }
-            else -> itemsIndexed(l) { _, i -> DzRow(i, nav) }
+fun DeezerScreen(nav: Nav) {
+    val (pl, e1, again1) = rememberDz("/my/playlists")
+    val (al, e2, again2) = rememberDz("/my/albums")
+    Page({
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(6.dp)).background(pal.btn).clickable { nav.go("dzsearch") }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.find, null, Modifier.size(16.dp), tint = pal.sub); Text(DzKeep.q.ifBlank { "Cerca su Deezer" }, color = pal.sub, fontSize = 16.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+            }
+            Ib(if (Conf.dzGrid) Ic.list else Ic.grid, if (Conf.dzGrid) "Mostra a elenco" else "Mostra a icone") { Conf.dzGrid(!Conf.dzGrid) }
+            Ib(Ic.refresh, "Ricarica playlist e album") { Deezer.reload() }
+        }
+    }) {
+        val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(if (Conf.dzGrid) androidx.compose.foundation.lazy.grid.GridCells.Adaptive(112.dp) else androidx.compose.foundation.lazy.grid.GridCells.Fixed(1),
+            state = androidx.compose.foundation.lazy.grid.rememberLazyGridState(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
+            if (!Deezer.shown || Deezer.offline) item(span = wide) { Text(if (Deezer.offline) "Deezer non è collegato, o è spento sul player" else "Deezer non risponde", color = BAD, modifier = Modifier.padding(16.dp)) }
+            if (Deezer.offline && PureBit.on) item(span = wide) { Btns { Btn("Collega l'account", main = true) { Section.now = "src"; nav.go("settings") } } }
+            item(span = wide) { Btns {
+                Deezer.toResume?.let { t -> Pill(Ic.play, "Riprendi: $t", main = true) { Player.deezer("Deezer: riprende") { Deezer.cmd("resume") } } }
+                Pill(Ic.shuffle, "Flow") { Player.deezer("Flow: in riproduzione") { Deezer.play("flow", 0) } }
+                Pill(Ic.heart, "Preferiti") { nav.go("dz:" + Deezer.keep(DzItem("favorites", 0, "Brani preferiti"))) }
+            } }
+            fun part(title: String, l: List<DzItem>?, err: String?, retry: () -> Unit) {
+                item(span = wide) { H(title) }
+                when {
+                    l == null -> item(span = wide) { Wait(err, retry) }
+                    l.isEmpty() -> item(span = wide) { Hint("Vuoto") }
+                    else -> items(l.size, key = { "${l[it].type}/${l[it].id}/$it" }) { n -> if (Conf.dzGrid) DzCell(l[n], nav) else DzRow(l[n], nav) }
+                }
+            }
+            part("Le tue playlist", pl, e1, again1); part("I tuoi album", al, e2, again2)
         }
     }
 }
 
-@Composable
-fun DzAlbumsScreen(nav: Nav) = Page({ Bar("Album", sub = "Deezer", onBack = { nav.back() }) }, nav) {
-    val (l, err, retry) = rememberDz("/my/albums")
-    if (l == null) Wait(err, retry)
-    else if (l.isEmpty()) Text("nessun album salvato", color = pal.sub, modifier = Modifier.padding(20.dp))
-    else LazyColumn(state = DzKeep.pos.getOrPut("dzalbums") { LazyListState() }) { itemsIndexed(l) { _, i -> DzRow(i, nav) } }
+/** Album, singoli ed EP dal catalogo pubblico di Deezer, dal piu' recente: tipo in "album", quando in "artist". */
+private suspend fun releases(id: Long): List<DzItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val r = ArrayList<Pair<String, DzItem>>(); var u = "https://api.deezer.com/artist/$id/albums?limit=100"
+    for (n in 1..6) {
+        val c = Player.web(java.net.URL(u)); c.connectTimeout = 6000; c.readTimeout = 12000
+        val j = try { org.json.JSONObject(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }) } finally { c.disconnect() }
+        j.optJSONArray("data").objects().forEach { x ->
+            val d = x.str("release_date").takeIf { !it.startsWith("0000") } ?: ""; val t = x.str("record_type")
+            val when_ = if (d.length >= 7) "gen feb mar apr mag giu lug ago set ott nov dic".split(' ').getOrElse(d.substring(5, 7).toInt() - 1) { "" } + " " + d.take(4) else ""
+            r += d to DzItem("album", x.getLong("id"), x.str("title"), listOf(when (t) { "single" -> "Singolo"; "ep" -> "EP"; "compile" -> "Raccolta"; else -> "Album" }, when_).filter { it.isNotBlank() }.joinToString(" · "), t, x.str("cover_medium").ifBlank { null })
+        }
+        u = j.str("next"); if (!u.startsWith("https://api.deezer.com/")) break
+    }
+    r.distinctBy { Triple(it.second.title.lowercase(), it.first, it.second.album) }.sortedByDescending { it.first }.map { it.second }
 }
 
 /** Playlist, album, artista o preferiti: riproduci, casuale, in coda, e i brani. */
@@ -163,36 +203,27 @@ fun DzListScreen(key: String, nav: Nav) {
     val i = remember(key) { Deezer.kept(key) }
     val (l, err, retry) = rememberDz(Deezer.path(i.type, i.id))
     val s = remember(i) { Deezer.song(i) }
-    Page({ Bar(kind(i.type), sub = "Deezer", onBack = { nav.back() }) }, nav) {
-        LazyColumn(state = DzKeep.pos.getOrPut(key) { LazyListState() }) {
-            item {
-                Column(Modifier.background(pal.head)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (i.type == "favorites") Box(Modifier.size(76.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFBEAF0)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Favorite, null, tint = Color(0xFF993556), modifier = Modifier.size(38.dp)) }
-                        else Thumb(s, 76.dp, 10.dp)
-                        Spacer(Modifier.width(16.dp))
-                        Column {
-                            Text(i.title, color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(listOfNotNull(i.artist.ifBlank { null }, count(l?.size ?: i.tracks)).joinToString(" · "), color = pal.sub, fontSize = 14.sp)
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        @Composable fun Key(icon: ImageVector, t: String, main: Boolean, f: () -> Unit) = Row(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(if (main) pal.accent else pal.mini).clickable(onClick = f).padding(vertical = 11.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            val c = if (main) (if (pal.dark) Color(0xFF0E2140) else Color.White) else pal.text
-                            Icon(icon, null, tint = c, modifier = Modifier.size(19.dp)); Text(" $t", color = c, fontSize = 14.sp, maxLines = 1)
-                        }
-                        Key(Icons.Filled.PlayArrow, "Riproduci", true) { Player.deezer("${i.title}: in riproduzione") { Deezer.play(i.type, i.id) } }
-                        Key(Icons.Filled.Shuffle, "Casuale", false) { Player.deezer("${i.title}: in riproduzione") { Deezer.play(i.type, i.id, true) } }
-                        Key(Icons.AutoMirrored.Filled.PlaylistAdd, "In coda", false) { Player.deezer("${i.title}: in coda") { Deezer.add(i.type, i.id) } }
-                    }
-                }
-                HorizontalDivider(color = pal.line)
-            }
-            if (l == null) item { Wait(err, retry) }
-            else if (l.isEmpty()) item { Text("nessun brano", color = pal.sub, modifier = Modifier.padding(20.dp)) }
-            else itemsIndexed(l) { _, t -> DzTrack(t, l, i.type != "album") }
+    var hold by remember { mutableStateOf(false) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableIntStateOf(0) }   // artista: piu' ascoltati, uscite, discografia
+    var rel by remember(key) { mutableStateOf<List<DzItem>?>(null) }
+    var bad by remember(key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(key, tab, bad) { if (tab > 0 && rel == null && bad == null) try { rel = releases(i.id) } catch (e: java.io.IOException) { bad = "Catalogo Deezer non raggiungibile" } catch (e: org.json.JSONException) { bad = "Catalogo Deezer non leggibile" } }
+    Page({
+        Bar(i.title, listOfNotNull(kind(i.type), i.artist.ifBlank { null }, if (i.type == "artist") null else count(l?.size ?: i.tracks)).joinToString(" · "), onBack = { nav.back() }) { PlayAll { hold = true } }
+        if (i.type == "artist") Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) { Seg(pal.text) {
+            listOf("Più ascoltati", "Ultime uscite", "Discografia").forEachIndexed { n, t -> SegItem(tab == n, null, pal.text, { tab = n }) { Text(t, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold) } }
+        } }
+    }) {
+        LazyColumn(state = DzKeep.pos.getOrPut("$key/$tab") { LazyListState() }) {
+            if (tab > 0) {
+                val x = rel?.let { r -> if (tab == 1) r.take(40) else r.filter { it.album == "album" } }
+                if (x == null) item { Wait(bad) { bad = null } } else itemsIndexed(x) { _, a -> DzRow(a, nav) }
+            } else if (l == null) item { Wait(err, retry) }
+            else if (l.isEmpty()) item { Hint("Nessun brano") }
+            else itemsIndexed(l) { _, t -> DzTrack(t, l, true) }
         }
     }
+    if (hold) DzActs(i, s) { hold = false }
 }
 
 private val TYPES = listOf("track" to "Brani", "album" to "Album", "artist" to "Artisti", "playlist" to "Playlist")
@@ -217,26 +248,19 @@ fun DzSearchScreen(nav: Nav) {
         if (e != null) ask = null
     }
     Page({
-        Row(Modifier.fillMaxWidth().background(pal.bar).statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            BackIcon { nav.back() }
-            OutlinedTextField(DzKeep.q, { DzKeep.q = it }, singleLine = true, placeholder = { Text("cerca su Deezer…", color = pal.onBar2) }, modifier = Modifier.weight(1f).focusRequester(focus),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = pal.onBar, unfocusedTextColor = pal.onBar, focusedBorderColor = pal.onBar2, unfocusedBorderColor = pal.onBar2, cursorColor = pal.onBar))
-            BarIcon(Icons.Filled.Search, "Cerca") { go() }
-            GearIcon()
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ib(Ic.back, "Indietro") { nav.back() }
+            SearchField(DzKeep.q, { DzKeep.q = it }, "Cerca su Deezer", Modifier.weight(1f), focus) { go() }
         }
-    }, nav) {
+    }) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TYPES.forEach { (t, n) -> FilterChip(DzKeep.type == t, { go(t) }, { Text(n) }) }
-            }
-            HorizontalDivider(color = pal.line)
+            Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.Center) { Seg(pal.text) { TYPES.forEach { (t, n) -> SegItem(DzKeep.type == t, null, pal.text, { go(t) }) { Text(n, color = pal.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold) } } } }
             val r = DzKeep.res?.takeIf { DzKeep.done?.second == DzKeep.type }
             when {
-                busy -> Text("cerco…", color = pal.sub, modifier = Modifier.padding(20.dp))
+                busy -> Say("Cerco…")
                 err != null -> Wait(err) { go() }
-                r == null -> Text("scrivi almeno 2 lettere e premi cerca", color = pal.sub, modifier = Modifier.padding(20.dp))
-                r.isEmpty() -> Text("nessun risultato", color = pal.sub, modifier = Modifier.padding(20.dp))
+                r == null -> Say("Scrivi almeno due lettere e premi cerca")
+                r.isEmpty() -> Say("Nessun risultato")
                 else -> LazyColumn(state = DzKeep.pos.getOrPut("dzsearch") { LazyListState() }) { itemsIndexed(r) { _, i -> if (i.type == "track") DzTrack(i, listOf(i), true) else DzRow(i, nav) } }
             }
         }
@@ -253,14 +277,14 @@ fun DzAddSheet() {
     var l by remember { mutableStateOf<List<DzItem>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(id) { val (a, e) = Deezer.mine(); l = a; err = e }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { DzAdd.what = null }, containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { DzAdd.what = null }, containerColor = if (pal.dark) Color(0xFF383838) else Color.White) {
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Text("Aggiungi a playlist", color = pal.text, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp))
             Text(title, color = pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
             LazyColumn {
                 l?.let { all -> itemsIndexed(all) { _, p ->
                     val s = remember(p) { Deezer.song(p) }
-                    ListRow(onClick = { DzAdd.what = null; Player.deezer("aggiunto a ${p.title}") { Deezer.addTo(p, id) } }) { Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp); Two(p.title, count(p.tracks)) }
+                    ListRow(onClick = { DzAdd.what = null; Player.deezer("Aggiunto a ${p.title}") { Deezer.addTo(p, id) } }) { Thumb(s, 44.dp); Two(p.title, count(p.tracks)) }
                 } } ?: item { Text(err ?: "leggo…", color = pal.sub, modifier = Modifier.padding(20.dp)) }
             }
         }

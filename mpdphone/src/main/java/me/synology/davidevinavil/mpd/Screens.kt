@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -108,88 +109,25 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
 
-/** Pagina con barra in alto, contenuto e (se serve) la barra dei comandi in basso. */
+/** Pagina di una sezione: titolo e contenuto; schede e barra del brano le mette App. */
 @Composable
-fun Page(bar: @Composable () -> Unit, nav: Nav, mini: Boolean = true, content: @Composable () -> Unit) {
-    var tune by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(pal.bg)) {
-        bar()
-        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-        if (mini) Box(Modifier.navigationBarsPadding()) { MiniBar(onOpen = { nav.go("now") }, onTune = { tune = true }) }
-        else Spacer(Modifier.navigationBarsPadding())
-    }
-    if (tune) TuneDialog { tune = false }
+fun Page(bar: @Composable () -> Unit, content: @Composable () -> Unit) = Column(Modifier.fillMaxSize()) { bar(); Box(Modifier.weight(1f).fillMaxWidth()) { content() } }
+
+@Composable
+fun Say(t: String, more: (@Composable () -> Unit)? = null) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Text(t, color = pal.sub, fontSize = 15.sp, textAlign = TextAlign.Center); more?.invoke()
 }
 
-/** Titolo della barra: il player, toccandolo si sceglie un altro. */
+/** Pulsante in alto a destra che suona tutta la pagina. */
 @Composable
-fun PlayerTitle(nav: Nav, back: Boolean) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Bar(Conf.server?.label ?: "MPD", onBack = if (back) ({ nav.back() }) else null, onTitle = { open = true }) {
-            BarIcon(Icons.Filled.Search, "Cerca") { nav.go("search") }
-        }
-        Menu(open, { open = false }, Conf.servers.map { s -> (if (s.id == Conf.server?.id) "✓ " else "") + s.label to { if (s.id != Conf.server?.id) { Conf.use(s.id); Player.restart() } } } +
-            listOf("Gestisci player…" to { nav.go("servers") }))
-    }
-}
-
-// ── home ──────────────────────────────────────────────────
-
-@Composable
-fun HomeScreen(nav: Nav) = Page({ PlayerTitle(nav, false) }, nav) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-        val s = Conf.server
-        CardBox {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Filled.Speaker, null, Modifier.size(44.dp), tint = pal.accent)
-                Spacer(Modifier.width(16.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (Player.info != null) {
-                        Text(Player.info ?: "", color = if (Player.failed) Color(0xFFD9534F) else pal.text, fontSize = 15.sp)
-                        if (s == null) Button(onClick = { nav.go("servers") }) { Text("Aggiungi un player") }
-                    } else {
-                        @Composable fun kv(k: String, v: String) = Row { Text(k, color = pal.sub, fontSize = 15.sp, modifier = Modifier.width(110.dp)); Text(v, color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-                        kv("Protocollo", Player.stats.version)
-                        kv("Indirizzo", "${s?.host}:${s?.port}")
-                        kv("Brani", "%,d".format(java.util.Locale.ITALY, Player.stats.songs))
-                        val h = Player.stats.playtime / 3600
-                        kv("Durata", if (h >= 24) "${h / 24} giorni ${h % 24} ore" else "$h ore")
-                    }
-                }
-            }
-        }
-        CardBox(onClick = { nav.go("now") }) {
-            Column {
-                DeezerTag()
-                val song = Player.song
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(song?.title ?: "niente in riproduzione", color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (song != null) Text(song.sub, color = pal.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (song != null) Thumb(song, 64.dp, 10.dp)
-                }
-                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = pal.line)
-                var tune by remember { mutableStateOf(false) }
-                Controls(pal.text) { tune = true }
-                if (tune) TuneDialog { tune = false }
-            }
-        }
-        @Composable fun big(t: String, i: androidx.compose.ui.graphics.vector.ImageVector, go: String) =
-            CardBox(onClick = { nav.go(go) }) { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Icon(i, null, tint = pal.accent, modifier = Modifier.size(30.dp)); Text(t, color = pal.text, fontSize = 15.sp) } }
-        big("Coda", Icons.AutoMirrored.Filled.QueueMusic, "queue")
-        if (Deezer.shown) big("Deezer", Icons.Filled.GraphicEq, "dz")
-        big("Cartelle", Icons.Filled.Folder, "files:")
-        big("Cerca", Icons.Filled.Search, "search")
-        big("Impostazioni", Icons.Filled.Settings, "settings")
-    }
+fun PlayAll(onClick: () -> Unit) = Row(Modifier.height(42.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Ic.play, null, Modifier.size(15.dp), tint = pal.text); Text("Suona", color = pal.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
 }
 
 // ── in riproduzione ───────────────────────────────────────
 
 /** Formato di quello che suona; niente da fermo. */
-private fun quality(): String? {
+fun quality(): String? {
     if (Deezer.active) return Deezer.audio
     val p = Player.audio?.split(':') ?: return null
     val khz = p.getOrNull(0)?.toDoubleOrNull()?.let { "%.1f kHz".format(java.util.Locale.ITALY, it / 1000) }
@@ -200,67 +138,25 @@ private fun quality(): String? {
 @Composable
 fun NowScreen(nav: Nav) {
     val song = Player.song
-    val st = Player.status
     val k = song?.let { Art.key(it.file) }
     LaunchedEffect(song?.file) { song?.let { Art.want(it, large = true) } }
     val img = if (Conf.cover && k != null) Art.big[k] ?: Art.small[k] else null
-    var tune by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
-    var pos by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(st, dragging) { while (!dragging) { pos = Player.now().toFloat(); delay(500) } }
-    val fg = Color(0xFFEEEEEE)
-    Box(Modifier.fillMaxSize().background(Color(0xFF1E1A1B))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0D1214))) {
         // sfondo: la copertina sfocata
-        if (img != null) Image(img.asImageBitmap(), null, Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(40.dp) else Modifier), contentScale = ContentScale.Crop, alpha = 0.45f)
+        if (img != null) Image(img.asImageBitmap(), null, Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(55.dp) else Modifier), contentScale = ContentScale.Crop, alpha = 0.45f)
         Column(Modifier.fillMaxSize()) {
-            Bar(Conf.server?.label ?: "MPD", onBack = { nav.back() }, bg = Color.Transparent, fg = fg) {
-                BarIcon(Icons.AutoMirrored.Filled.QueueMusic, "Coda", fg) { nav.go("queue") }
-                if (song != null) BarIcon(Icons.Filled.Lyrics, "Testo", fg) { nav.go("lyrics") }
+            StageHead(nav, Color.White)
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) { CoverOrSpectrum(img, song?.let { it.file + it.id }) { sheet = it } }
+            // sempre alta uguale, anche da fermo: copertina e spettro non devono cambiare misura
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+                Lamp(Color.White, Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text(if (Player.status.state == "load") "carico…" else quality() ?: "", color = Color(0xFFC4CACC), fontSize = 12.5.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { CoverOrSpectrum(img, song?.let { it.file + it.id }) { sheet = it } }
-            ViewIcons(false) { if (it == null) nav.go("lyrics") else Conf.spMode(it) }
-            Column(Modifier.fillMaxWidth().background(Color(0x55000000)).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
-                // sempre alta uguale, anche da fermo: copertina e spettro non devono cambiare misura
-                Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeezerTag()
-                    if (st.state == "load") Text("carico…", color = Color(0xFFB9B2B4), fontSize = 14.sp)
-                    else if (st.pos >= 0) Text((if (Deezer.active) "" else "Brano ") + "${st.pos + 1} di ${st.len}", color = Color(0xFFB9B2B4), fontSize = 14.sp, maxLines = 1)
-                    Text(quality() ?: "", color = Color(0xFFBDB6B8), fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                }
-                Column(Modifier.fillMaxWidth().press("Testo", { if (song != null) nav.go("lyrics") }, { tune = true })) {
-                    Text(song?.sub ?: "", color = Color(0xFFCFC8CA), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee(Int.MAX_VALUE))   // una riga sola: la copertina resta uguale
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = fg, modifier = Modifier.size(40.dp)) }
-                    IconButton(onClick = { Player.seekBy(-Conf.seek) }) { Icon(Icons.Filled.FastRewind, "Indietro di ${Conf.seek} secondi", tint = fg) }
-                    // tenendo premuto (se scelto in Impostazioni): stop, con vibrazione e l'icona per un attimo
-                    val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-                    var held by remember { mutableStateOf(false) }
-                    LaunchedEffect(held) { if (held) { delay(900); held = false } }
-                    Box(Modifier.size(72.dp).clip(CircleShape).background(if (held) Color(0x47FFFFFF) else Color(0x22FFFFFF))
-                        .combinedClickable(onClick = { Player.toggle() },
-                            onLongClick = if (Conf.stopHold) ({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); held = true; Player.stopPlay() }) else null),
-                        contentAlignment = Alignment.Center) {
-                        Icon(if (held) Icons.Filled.Stop else if (st.going) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = fg, modifier = Modifier.size(44.dp))
-                    }
-                    IconButton(onClick = { Player.seekBy(Conf.seek) }) { Icon(Icons.Filled.FastForward, "Avanti di ${Conf.seek} secondi", tint = fg) }
-                    IconButton(onClick = { Player.next() }) { Icon(Icons.Filled.SkipNext, "Successivo", tint = fg, modifier = Modifier.size(40.dp)) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (Conf.stopKey) IconButton(onClick = { Player.stopPlay() }) { Icon(Icons.Filled.Stop, "Stop", tint = fg) }
-                    Text(mmss(pos.toDouble()), color = Color(0xFFBDB6B8), fontSize = 13.sp)
-                    Slider(pos, { dragging = true; pos = it }, onValueChangeFinished = { Player.seekTo(pos.toDouble()); dragging = false },
-                        valueRange = 0f..(st.duration.toFloat().coerceAtLeast(1f)), modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)))
-                    Text("−" + mmss((st.duration - pos).coerceAtLeast(0.0)), color = Color(0xFFBDB6B8), fontSize = 13.sp)
-                    IconButton(onClick = { tune = true }) { Icon(Icons.Filled.Tune, "Volume e opzioni", tint = fg) }
-                }
-            }
+            DzPills(Color.White)
         }
     }
-    if (tune) TuneDialog { tune = false }
     sheet?.let { w -> OptionsSheet(w) { sheet = null } }
 }
 
@@ -272,51 +168,50 @@ fun QueueScreen(nav: Nav) {
     var menu by remember { mutableStateOf(false) }
     var save by remember { mutableStateOf(false) }
     val state = rememberLazyListState()
-    LaunchedEffect(Player.queueVer) {
-        val l = Player.queue()
-        val first = list == null
-        list = l ?: list
-        if (first && l != null) { val i = l.indexOfFirst { it.id == Player.status.songId }; if (i > 2) state.scrollToItem(i - 2) }
+    val dz = Deezer.active || PureBit.ready
+    val cur = Player.status.songId
+    LaunchedEffect(Player.queueVer) { Player.queue()?.let { list = it } }
+    // il brano in corso si porta in vista: subito all'apertura, poi quando cambia, se non si sta scorrendo a mano
+    var hand by remember { mutableStateOf(0L) }
+    var auto by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress && !auto) hand = android.os.SystemClock.elapsedRealtime() }
+    LaunchedEffect(cur, list) {
+        val i = list?.indexOfFirst { it.id == cur } ?: return@LaunchedEffect
+        if (i < 0) return@LaunchedEffect
+        if (first) { first = false; if (Conf.center || i > 2) state.scrollToItem((i - 3).coerceAtLeast(0)); return@LaunchedEffect }
+        if (!Conf.center || android.os.SystemClock.elapsedRealtime() - hand < 4000) return@LaunchedEffect
+        auto = true
+        try { state.animateScrollToItem((i - 3).coerceAtLeast(0)) } finally { auto = false }
     }
+    val l = list
     Page({
-        Box {
-            Bar("Coda", onBack = { nav.back() }) { DeezerTag(); if (!Deezer.active) BarIcon(Icons.Filled.MoreVert, "Altro") { menu = true } }
-            Menu(menu, { menu = false }, listOf("Salva come playlist" to { save = true }, "Svuota la coda" to { Player.clear() }))
+        Bar("In coda", if (l.isNullOrEmpty()) null else "${l.size} brani" + l.sumOf { it.secs }.let { if (it > 0) " · " + mmss(it.toDouble()) else "" }) {
+            if (!dz && !l.isNullOrEmpty()) Box { Ib(Ic.more, "Opzioni della coda") { menu = true }
+                Menu(menu, { menu = false }, listOf("Salva come playlist" to { save = true }, "Svuota la coda" to { Dia.ask("Svuotare la coda?", null, "Svuota", true) { Player.clear() } })) }
         }
-    }, nav) {
-        val l = list
-        Column {
-            if (l != null) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
-                Icon(Icons.Filled.MusicNote, null, tint = pal.sub, modifier = Modifier.size(18.dp)); Text(" ${l.size}", color = pal.sub, fontSize = 14.sp)
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Filled.Schedule, null, tint = pal.sub, modifier = Modifier.size(18.dp)); Text(" " + mmss(l.sumOf { it.secs }.toDouble()), color = pal.sub, fontSize = 14.sp)
-            }
-            HorizontalDivider(color = pal.line)
-            when {
-                l == null -> Text(Player.info ?: "leggo…", color = pal.sub, modifier = Modifier.padding(20.dp))
-                l.isEmpty() -> Text("la coda è vuota", color = pal.sub, modifier = Modifier.padding(20.dp))
-                else -> LazyColumn(state = state) {
-                    items(l, key = { it.id ?: it.file }) { s ->
-                        val now = s.id == Player.status.songId
-                        var hold by remember { mutableStateOf(false) }
-                        Box {
-                            ListRow(onClick = { s.id?.let(Player::play) }, onHold = { hold = true }, bar = if (now) pal.now else null) {
-                                Two(s.title, s.sub, bold = now)
-                                Box(contentAlignment = Alignment.Center) {
-                                    Thumb(s, 64.dp, 0.dp)
-                                    if (now) Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                                        Icon(if (Player.status.going) Icons.Filled.PlayArrow else Icons.Filled.Pause, null, tint = Color.White)
-                                    }
-                                }
-                            }
-                            if (hold) s.id?.let { id ->
-                                ActionSheet(s.title, s.sub, { Thumb(s, 52.dp, 8.dp) }, if (id.startsWith("d")) listOf(Act(Icons.Filled.PlayArrow, "Suona adesso", main = true) { Player.play(id) }) else listOf(
-                                    Act(Icons.Filled.PlayArrow, "Suona adesso", main = true) { Player.play(id) },
-                                    Act(Icons.Filled.SkipNext, "Suona dopo quello in corso", "si sposta subito dopo") { Player.playNext(id) },
-                                    Act(Icons.Filled.Delete, "Togli dalla coda", red = true) { Player.remove(id) },
-                                ), { hold = false })
-                            }
-                        }
+    }) {
+        when {
+            Conf.server == null -> Say("Nessun player: aggiungilo a mano o cercalo in rete") { Btn("Aggiungi un player", main = true) { nav.go("servers") } }
+            Player.info != null && l.isNullOrEmpty() -> Say(Player.info ?: "")
+            l == null -> Say("Carico…")
+            l.isEmpty() -> Say("La coda è vuota. Scegli qualcosa da Cartelle, Radio o Deezer.")
+            else -> LazyColumn(state = state) {
+                items(l, key = { it.id ?: it.file }) { s ->
+                    var hold by remember { mutableStateOf(false) }
+                    val now = s.id == cur
+                    // quello che dice la radio, al posto dell'indirizzo
+                    val x = if (now && s.stream) Player.song ?: s else s
+                    ListRow(onClick = { s.id?.let(Player::play) }, onHold = { hold = true }) { if (Conf.cover) Thumb(x, 44.dp); Two(x.title, x.sub, bold = now); Secs(s.secs) }
+                    if (hold) s.id?.let { id ->
+                        val n = s.file.takeIf { it.startsWith("deezer:") }?.substringAfterLast('/')?.toLongOrNull()
+                        ActionSheet(x.title, x.sub, { Thumb(x, 52.dp, 8.dp) }, listOf(Act(Icons.Filled.PlayArrow, "Suona adesso", main = true) { Player.play(id) }) + if (n != null) listOf(
+                            Act(Ic.shuffle, "Avvia mix", "brani simili, a partire da questo") { Player.deezer("Mix avviato") { Deezer.mix(n) } },
+                            Act(Ic.add, "Aggiungi a playlist", "una di quelle create da te") { DzAdd.what = n to s.title },
+                        ) else listOf(
+                            Act(Icons.Filled.SkipNext, "Suona dopo quello in corso", "si sposta subito dopo") { Player.playNext(id) },
+                            Act(Icons.Filled.Delete, "Togli dalla coda", red = true) { Player.remove(id) },
+                        ), { hold = false })
                     }
                 }
             }
@@ -327,180 +222,137 @@ fun QueueScreen(nav: Nav) {
         val scope = rememberCoroutineScope()
         AlertDialog(onDismissRequest = { save = false }, title = { Text("Salva la coda") },
             text = { OutlinedTextField(name, { name = it }, label = { Text("Nome della playlist") }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { val n = name.trim(); if (n.isNotEmpty()) scope.launch { if (Player.io { it.cmd("save", n) } != null) Player.say("playlist “$n” salvata", true) }; save = false }) { Text("Salva") } },
+            confirmButton = { TextButton(onClick = { val n = name.trim(); if (n.isNotEmpty()) scope.launch { if (Player.io { it.cmd("save", n) } != null) Player.say("Playlist “$n” salvata", true) }; save = false }) { Text("Salva") } },
             dismissButton = { TextButton(onClick = { save = false }) { Text("Annulla") } })
     }
 }
 
-// ── cartelle ──────────────────────────────────────────────
+// ── cartelle, playlist, cerca ─────────────────────────────
+
+@Composable
+private fun Where(how: Pick?, close: () -> Unit) { how?.let { p -> HowDialog(p.title, p.sub, p.lead, p.txt, { h -> Player.put(p.title, h, p.run) }, close) } }
+
+/** Brani di una cartella o playlist: scegliendo "sostituisci" si suona tutto l'elenco da li'. */
+@Composable
+private fun SongRow(s: Song, all: List<Song>, txt: HowText, pick: (Pick) -> Unit) {
+    val go: () -> Unit = { pick(Pick(s.title, "brano · " + s.sub, { Thumb(s, 52.dp, 8.dp) }, txt) { m, h -> if (h == How.REPLACE && all.size > 1) Cmd.songs(m, all.map { it.file }, all.indexOf(s), h) else Cmd.songs(m, listOf(s.file), 0, h) }) }
+    ListRow(onClick = go, onHold = go) { if (Conf.cover) Thumb(s, 44.dp); Two(s.title, s.sub, bold = s.file == Player.song?.file); Secs(s.secs) }
+}
 
 @Composable
 fun FilesScreen(path: String, nav: Nav) {
     val dir = path.trim('/')
-    var data by remember(dir) { mutableStateOf<Pair<List<Entry>, List<Song>>?>(null) }
+    var data by remember(dir) { mutableStateOf<Triple<List<Entry>, List<Entry>, List<Song>>?>(null) }
     var fail by remember(dir) { mutableStateOf(false) }
     var how by remember { mutableStateOf<Pick?>(null) }
     LaunchedEffect(dir, Player.info == null) {
-        val r = Player.big { m -> (if (dir.isEmpty()) m.cmd("lsinfo") else m.cmd("lsinfo", dir)).let { Parse.dirs(it) to Parse.songs(it) } }
+        val r = Player.big { m -> (if (dir.isEmpty()) m.cmd("lsinfo") else m.cmd("lsinfo", dir)).let { x -> Triple(Parse.dirs(x).filter { it.path != "RADIO" }, if (dir.isEmpty()) emptyList() else Parse.playlists(x), Parse.songs(x)) } }
         if (r == null) fail = Player.info == null else { data = r; fail = false }
     }
     val d = data
-    Page({ Bar("Cartelle", sub = "per nome", onBack = { nav.back() }) { if (d != null) Text("${d.first.size + d.second.size}", color = pal.onBar, modifier = Modifier.padding(end = 4.dp)) } }, nav) {
-        Column {
-            Row(Modifier.fillMaxWidth().background(pal.head).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (dir.isEmpty()) "Musica" else dir.substringAfterLast('/'), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (dir.isNotEmpty()) Row(Modifier.clickable { nav.back() }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = pal.text, modifier = Modifier.size(20.dp))
-                        Text("   " + (dir.substringBeforeLast('/', "").substringAfterLast('/').ifEmpty { "Musica" }), color = pal.sub, fontSize = 14.sp)
-                    }
+    val here = dir.substringAfterLast('/')
+    Page({ Bar(here.ifEmpty { "Cartelle" }, if (dir.contains('/')) dir.substringBeforeLast('/').replace("/", " / ") else null, onBack = if (dir.isEmpty()) null else ({ nav.back() })) {
+        if (dir.isNotEmpty()) PlayAll { how = Pick(here, "cartella", { DirThumb(dir, 52.dp) }, FOLDER_TXT) { m, h -> Cmd.folder(m, dir, h) } }
+    } }) {
+        when {
+            fail -> Say("Cartella non disponibile")
+            d == null -> Say(Player.info ?: "Carico…")
+            d.first.isEmpty() && d.second.isEmpty() && d.third.isEmpty() -> Say(if (dir.isEmpty()) "La libreria è vuota." + if (PureBit.on) " In Impostazioni, Sorgenti, collega il NAS e premi «Aggiorna libreria»." else "" else "Cartella vuota")
+            else -> LazyColumn {
+                items(d.first, key = { "d" + it.path }) { e ->
+                    ListRow(onClick = { nav.go("files:" + e.path) }, onHold = { how = Pick(e.name, "cartella", { DirThumb(e.path, 52.dp) }, FOLDER_TXT) { m, h -> Cmd.folder(m, e.path, h) } }) { DirThumb(e.path, 44.dp); Two(e.name, null) }
                 }
-                if (dir.isEmpty()) Icon(Icons.Filled.Folder, null, tint = pal.text, modifier = Modifier.size(44.dp)) else DirThumb(dir, 56.dp)
-            }
-            HorizontalDivider(color = pal.line)
-            when {
-                fail -> Text("cartella non disponibile", color = pal.sub, modifier = Modifier.padding(20.dp))
-                d == null -> Text(Player.info ?: "leggo…", color = pal.sub, modifier = Modifier.padding(20.dp))
-                d.first.isEmpty() && d.second.isEmpty() -> Text("cartella vuota", color = pal.sub, modifier = Modifier.padding(20.dp))
-                else -> LazyColumn {
-                    items(d.first, key = { "d" + it.path }) { e ->
-                        // tocco: entra; tieni premuto: sostituisci, aggiungi all'inizio o in coda
-                        ListRow(onClick = { nav.go("files:" + e.path) }, onHold = { how = Pick(e.name, "cartella · " + (dir.substringAfterLast('/').ifEmpty { "Musica" }), { DirThumb(e.path, 52.dp) }, FOLDER_TXT) { m, h -> Cmd.folder(m, e.path, h) } }) {
-                            Spacer(Modifier.width(10.dp)); DirThumb(e.path, 44.dp); Two(e.name, null)
-                        }
-                    }
-                    items(d.second, key = { "f" + it.file }) { s ->
-                        val pick: () -> Unit = { how = Pick(s.title, "brano · " + s.sub, { Thumb(s, 52.dp, 8.dp) }, SONG_IN_DIR_TXT) { m, h -> if (h == How.REPLACE) Cmd.songs(m, d.second.map { it.file }, d.second.indexOf(s), h) else Cmd.songs(m, listOf(s.file), 0, h) } }
-                        ListRow(onClick = pick, onHold = pick, bar = if (s.file == Player.song?.file) pal.now else null) {
-                            Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp); Two(s.title, s.sub)
-                            if (s.secs > 0) Text(mmss(s.secs.toDouble()), color = pal.sub, fontSize = 13.sp, modifier = Modifier.padding(end = 14.dp))
-                        }
-                    }
-                }
+                items(d.second, key = { "l" + it.path }) { e -> ListItem(e, "Playlist", null) { how = it } }
+                items(d.third, key = { "f" + it.file }) { s -> SongRow(s, d.third, SONG_IN_DIR_TXT) { how = it } }
             }
         }
     }
-    how?.let { p -> HowDialog(p.title, p.sub, p.lead, p.txt, { h -> Player.put(p.title, h, p.run) }, { how = null }) }
+    Where(how) { how = null }
 }
 
-// ── cerca ─────────────────────────────────────────────────
+@Composable
+private fun ListItem(e: Entry, sub: String?, open: (() -> Unit)?, pick: (Pick) -> Unit) {
+    val go: () -> Unit = { pick(Pick(e.name, "playlist", { ListIcon(52.dp) }, HowText("la coda diventa questa playlist", "prima dei brani in coda", "dopo l'ultimo brano")) { m, h -> Cmd.playlist(m, e.path, h) }) }
+    ListRow(onClick = open ?: go, onHold = go) { ListIcon(44.dp); Two(e.name, sub) }
+}
+@Composable
+private fun ListIcon(size: androidx.compose.ui.unit.Dp, icon: androidx.compose.ui.graphics.vector.ImageVector = Ic.list) = Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(pal.btn), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.45f), tint = pal.sub) }
+
+/** Le playlist salvate su MPD. */
+@Composable
+fun ListsScreen(nav: Nav) {
+    var l by remember { mutableStateOf<List<Entry>?>(null) }
+    var how by remember { mutableStateOf<Pick?>(null) }
+    LaunchedEffect(Player.info == null) { l = Player.big { Parse.playlists(it.cmd("listplaylists")) } ?: l }
+    Page({ Bar("Playlist") }) {
+        val x = l
+        if (x == null) Say(Player.info ?: "Carico…") else if (x.isEmpty()) Say("Nessuna playlist salvata")
+        else LazyColumn { items(x, key = { it.path }) { e -> ListItem(e, null, { nav.go("list:" + e.path) }) { how = it } } }
+    }
+    Where(how) { how = null }
+}
+
+@Composable
+fun ListScreen(path: String, nav: Nav) {
+    var l by remember(path) { mutableStateOf<List<Song>?>(null) }
+    var how by remember { mutableStateOf<Pick?>(null) }
+    LaunchedEffect(path, Player.info == null) { l = Player.big { Parse.songs(it.cmd("listplaylistinfo", path)) } ?: l }
+    Page({ Bar(path, "Playlist", onBack = { nav.back() }) { PlayAll { how = Pick(path, "playlist", { ListIcon(52.dp) }, HowText("la coda diventa questa playlist", "prima dei brani in coda", "dopo l'ultimo brano")) { m, h -> Cmd.playlist(m, path, h) } } } }) {
+        val x = l
+        if (x == null) Say(Player.info ?: "Carico…") else if (x.isEmpty()) Say("Playlist vuota")
+        else LazyColumn { itemsIndexed(x) { _, s -> SongRow(s, x, HowText("la playlist, da questo brano", "solo questo brano, prima della coda", "solo questo brano, dopo l'ultimo")) { how = it } } }
+    }
+    Where(how) { how = null }
+}
+
+/** Campo di ricerca come quello del web. */
+@Composable
+fun SearchField(q: String, set: (String) -> Unit, hint: String, m: Modifier = Modifier, focus: androidx.compose.ui.focus.FocusRequester? = null, go: () -> Unit) =
+    androidx.compose.foundation.text.BasicTextField(q, set, m.height(42.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = pal.text, fontSize = 16.sp),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(pal.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
+        decorationBox = { inner -> Row(Modifier.clip(RoundedCornerShape(6.dp)).background(pal.btn).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ic.find, null, Modifier.size(16.dp), tint = pal.sub)
+            Box(Modifier.weight(1f).padding(start = 10.dp)) { if (q.isEmpty()) Text(hint, color = pal.sub, fontSize = 16.sp, maxLines = 1); inner() }
+            if (q.isNotEmpty()) Ib(Ic.close, "Cancella", pal.sub, size = 34.dp, big = 14.dp) { set("") }
+        } })
 
 @Composable
 fun SearchScreen(nav: Nav) {
     var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var res by remember { mutableStateOf<List<Song>?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var how by remember { mutableStateOf<Song?>(null) }
-    val scope = rememberCoroutineScope()
-    fun go() {
-        val t = q.trim(); if (t.length < 2) return
-        busy = true
-        scope.launch {
-            res = Player.big { m -> Parse.songs(try { m.cmd("search", "any", t, "window", "0:300") } catch (e: MpdError) { m.cmd("search", "any", t) }).take(300) } ?: emptyList()
-            busy = false
-        }
+    var how by remember { mutableStateOf<Pick?>(null) }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // si cerca mentre si scrive; tornando qui da un'altra pagina si ritrova la ricerca
+    LaunchedEffect(q) {
+        val t = q.trim(); if (t.length < 2) { res = null; return@LaunchedEffect }
+        delay(400)
+        res = Player.big { m -> Parse.songs(try { m.cmd("search", "any", t, "window", "0:300") } catch (e: MpdError) { m.cmd("search", "any", t) }).take(300) } ?: emptyList()
     }
-    LaunchedEffect(Unit) { go() }   // tornando qui da un'altra pagina si ritrova la ricerca
-    Page({
-        Row(Modifier.fillMaxWidth().background(pal.bar).statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            BackIcon { nav.back() }
-            OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("titolo, artista, album…", color = pal.onBar2) }, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = pal.onBar, unfocusedTextColor = pal.onBar, focusedBorderColor = pal.onBar2, unfocusedBorderColor = pal.onBar2, cursorColor = pal.onBar))
-            BarIcon(Icons.Filled.Search, "Cerca") { go() }
-            GearIcon()
-        }
-    }, nav) {
+    Page({ Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { SearchField(q, { q = it }, "Cerca nella tua musica", Modifier.weight(1f)) { kb?.hide() } } }) {
         val r = res
         when {
-            busy -> Text("cerco…", color = pal.sub, modifier = Modifier.padding(20.dp))
-            r == null -> Text("scrivi almeno 2 lettere e premi cerca", color = pal.sub, modifier = Modifier.padding(20.dp))
-            r.isEmpty() -> Text("nessun risultato", color = pal.sub, modifier = Modifier.padding(20.dp))
-            else -> LazyColumn {
-                items(r, key = { it.file }) { s ->
-                    ListRow(onClick = { how = s }, onHold = { how = s }) { Spacer(Modifier.width(10.dp)); Thumb(s, 44.dp); Two(s.title, s.sub) }
-                }
-            }
+            r == null -> Say(if (q.trim().length < 2) "Titolo, artista o album: bastano due lettere" else "Cerco…")
+            r.isEmpty() -> Say("Nessun risultato")
+            else -> LazyColumn { items(r, key = { it.file }) { s -> SongRow(s, listOf(s), SONG_TXT) { how = it } } }
         }
     }
-    how?.let { s -> HowDialog(s.title, "brano · " + s.sub, { Thumb(s, 52.dp, 8.dp) }, SONG_TXT, { h -> Player.put(s.title, h) { m, x -> Cmd.songs(m, listOf(s.file), 0, x) } }, { how = null }) }
+    Where(how) { how = null }
 }
 
 // ── impostazioni ──────────────────────────────────────────
 
 @Composable
-fun SetRow(title: String, value: String? = null, sub: String? = null, onClick: () -> Unit) =
-    ListRow(onClick = onClick) {
-        Two(title, sub)
-        if (value != null) Text(value, color = pal.accent, fontSize = 15.sp, modifier = Modifier.padding(end = 16.dp))
-    }
+fun SetRow(title: String, value: String? = null, sub: String? = null, onClick: () -> Unit) = CRow(title, sub, value, onClick = onClick)
 
 @Composable
-fun SettingsScreen(nav: Nav) {
-    val act = LocalContext.current as? Activity
-    val ctx = LocalContext.current
-    var theme by remember { mutableStateOf(false) }
-    var clear by remember { mutableStateOf(false) }
-    var seek by remember { mutableStateOf(false) }
-    var size by remember { mutableStateOf(Art.size()) }
-    Page({ Bar("Impostazioni", onBack = { nav.back() }) }, nav) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            SetRow("Player", Conf.server?.label ?: "nessuno") { nav.go("servers") }
-            SetRow("Uscite audio") { nav.go("outputs") }
-            SetRow("Tema", Conf.theme.label) { theme = true }
-            SetRow("Avanti e indietro veloce", "${Conf.seek} s") { seek = true }
-            SetRow("Spettro", Conf.spMode.label) { nav.go("spectrum") }
-            SetRow("Display OLED", sub = "schermata, stile e barre del display collegato al player") { nav.go("oled") }
-            ListRow(onClick = { Conf.notify(!Conf.notify); if (!Conf.notify) Notify.stop(ctx) }) {
-                Two("Notifica come player", "tendina e schermata di blocco, con l'app chiusa")
-                Switch(Conf.notify, { Conf.notify(it); if (!it) Notify.stop(ctx) }, modifier = Modifier.padding(end = 14.dp))
-            }
-            ListRow(onClick = { Conf.stopKey(!Conf.stopKey) }) {
-                Two("Tasto stop", "in riproduzione, in basso a sinistra")
-                Switch(Conf.stopKey, { Conf.stopKey(it) }, modifier = Modifier.padding(end = 14.dp))
-            }
-            ListRow(onClick = { Conf.stopHold(!Conf.stopHold) }) {
-                Two("Stop tenendo premuto play", "in riproduzione, sul tasto grande")
-                Switch(Conf.stopHold, { Conf.stopHold(it) }, modifier = Modifier.padding(end = 14.dp))
-            }
-            ListRow(onClick = { Conf.cover(!Conf.cover); if (!Conf.cover) Art.reset() }) {
-                Two("Copertine", "salvate sul telefono: $size")
-                Switch(Conf.cover, { Conf.cover(it); if (!it) Art.reset() }, modifier = Modifier.padding(end = 14.dp))
-            }
-            SetRow("Svuota cache copertine") { clear = true }
-            var free by remember { mutableStateOf(Tunnel.free(ctx)) }
-            LaunchedEffect(Unit) { while (true) { delay(1500); free = Tunnel.free(ctx) } }
-            SetRow("Orologio senza Wi-Fi", sub = if (free) "attivo: l'orologio passa da questo telefono" else "tocca per permetterlo anche a schermo spento") { if (!free) act?.let { askFree(it) } }
-            SetRow("Registro orologio", sub = "come si collega l'orologio") { nav.go("watchlog") }
-            SetRow("Aggiornamento app", sub = Upd.msg.value ?: "tocca per controllare") { act?.let { Upd.start(it) } }
-            SetRow("Versione", BuildConfig.VERSION_NAME) { }
-        }
-    }
-    if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("Svuotare la cache delle copertine?") },
-        text = { Text("Le copertine salvate vengono cancellate e riscaricate quando servono.") },
-        dismissButton = { androidx.compose.material3.TextButton({ clear = false }) { Text("Annulla") } },
-        confirmButton = { androidx.compose.material3.TextButton({ Art.clear(ctx); size = Art.size(); clear = false }) { Text("Svuota", color = androidx.compose.material3.MaterialTheme.colorScheme.error) } })
-    if (theme) AlertDialog(onDismissRequest = { theme = false }, title = { Text("Tema") }, text = {
-        Column { Theme.entries.forEach { t -> Row(Modifier.fillMaxWidth().clickable { Conf.theme(t); theme = false }, verticalAlignment = Alignment.CenterVertically) { RadioButton(Conf.theme == t, { Conf.theme(t); theme = false }); Text(t.label) } } }
-    }, confirmButton = {})
-    if (seek) AlertDialog(onDismissRequest = { seek = false }, title = { Text("Avanti e indietro veloce") }, text = {
-        Column { listOf(5, 10, 15, 30, 60).forEach { v -> Row(Modifier.fillMaxWidth().clickable { Conf.seek(v); seek = false }, verticalAlignment = Alignment.CenterVertically) { RadioButton(Conf.seek == v, { Conf.seek(v); seek = false }); Text("$v secondi") } } }
-    }, confirmButton = {})
-}
-
-@Composable
-fun ServersScreen(nav: Nav) = Page({ Bar("Player", onBack = { nav.back() }) { BarIcon(Icons.Filled.Add, "Aggiungi") { nav.go("server:") } } }, nav, mini = false) {
+fun ServersScreen(nav: Nav) = Page({ Bar("Player", onBack = { nav.back() }) { BarIcon(Ic.add, "Aggiungi") { nav.go("server:") } } }) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        if (Conf.servers.isEmpty()) Text("nessun player: aggiungilo a mano o cercalo in rete", color = pal.sub, modifier = Modifier.padding(20.dp))
-        Conf.servers.forEach { s ->
-            ListRow(onClick = { if (s.id != Conf.server?.id) { Conf.use(s.id); Player.restart() } }) {
-                RadioButton(s.id == Conf.server?.id, { if (s.id != Conf.server?.id) { Conf.use(s.id); Player.restart() } })
-                Two(s.label, "${s.host}:${s.port}")
-                IconButton(onClick = { nav.go("server:" + s.id) }) { Icon(Icons.Filled.Edit, "Modifica", tint = pal.sub) }
-            }
-        }
-        SetRow("Cerca player in rete", sub = "sul Wi-Fi del telefono") { nav.go("scan") }
-        SetRow("Aggiungi a mano") { nav.go("server:") }
+        if (Conf.servers.isEmpty()) Say("Nessun player: aggiungilo a mano o cercalo in rete")
+        else Card { Conf.servers.forEach { s ->
+            val use = { if (s.id != Conf.server?.id) { Conf.use(s.id); Player.restart() } }
+            CRow(s.label, "${s.host}:${s.port}", onClick = use) { RadioButton(s.id == Conf.server?.id, use); Btn("Modifica") { nav.go("server:" + s.id) } }
+        } }
+        Card { SetRow("Cerca player in rete", sub = "sul Wi-Fi del telefono") { nav.go("scan") }; SetRow("Aggiungi a mano") { nav.go("server:") } }
     }
 }
 
@@ -524,7 +376,7 @@ fun ServerScreen(id: String, nav: Nav, host0: String = "") {
         probe = try { val s = DzApi(withContext(Dispatchers.IO) { Net.find(ctx, host).hostAddress } ?: host, n) { Net.http(ctx, it, Deezer.misses) }.status(null, 0); true to if (s.state == "offline") "risponde, ma Deezer è spento sul player" else "risponde" }
             catch (e: DzError) { false to (e.message ?: "errore") } catch (e: java.io.IOException) { false to "non risponde: ${Deezer.why(e)}. La sezione Deezer non compare" }
     }
-    Page({ Bar(if (old == null) "Nuovo player" else old.label, onBack = { nav.back() }) }, nav, mini = false) {
+    Page({ Bar(if (old == null) "Nuovo player" else old.label, onBack = { nav.back() }) }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Nome (es. Salotto)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(host, { host = it.trim() }, label = { Text("Indirizzo") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
@@ -572,29 +424,22 @@ fun ScanScreen(nav: Nav) {
             }
         }
     }
-    Page({ Bar("Cerca player", sub = if (prog < 254 && err == null) "controllo ${prog * 100 / 254}%" else "${found.size} trovati", onBack = { nav.back() }) }, nav, mini = false) {
+    Page({ Bar("Cerca player", sub = if (prog < 254 && err == null) "controllo ${prog * 100 / 254}%" else "${found.size} trovati", onBack = { nav.back() }) }) {
         Column {
             err?.let { Text(it, color = pal.sub, modifier = Modifier.padding(20.dp)) }
-            found.forEach { h -> SetRow(h, sub = "MPD sulla porta 6600") { nav.go("newserver:$h") } }
+            if (found.isNotEmpty()) Card { found.forEach { h -> SetRow(h, sub = "MPD sulla porta 6600") { nav.go("newserver:$h") } } }
         }
     }
 }
 
+/** Uscite di MPD, per i player che non sono pure-bit. */
 @Composable
-fun OutputsScreen(nav: Nav) {
+fun Outputs() {
     var outs by remember { mutableStateOf<List<Parse.Output>?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Player.queueVer) { outs = Player.io { Parse.outputs(it.cmd("outputs")) } }
-    Page({ Bar("Uscite audio", onBack = { nav.back() }) }, nav) {
-        Column {
-            outs?.forEach { o ->
-                ListRow(onClick = { scope.launch { Player.io { it.cmd(if (o.on) "disableoutput" else "enableoutput", o.id) }; outs = Player.io { Parse.outputs(it.cmd("outputs")) } } }) {
-                    Two(o.name, if (o.on) "attiva" else "spenta")
-                    Switch(o.on, null, modifier = Modifier.padding(end = 14.dp))
-                }
-            } ?: Text(Player.info ?: "leggo…", color = pal.sub, modifier = Modifier.padding(20.dp))
-        }
-    }
+    val l = outs ?: return Hint(Player.info ?: "Carico…")
+    Card { l.forEach { o -> CSwitch(o.name, if (o.on) "attiva" else "spenta", o.on) { scope.launch { Player.io { it.cmd(if (o.on) "disableoutput" else "enableoutput", o.id) }; outs = Player.io { Parse.outputs(it.cmd("outputs")) } } } } }
 }
 
 /** Scelta in sospeso per il pannello "dove va la musica". */
@@ -618,9 +463,9 @@ fun WatchLogScreen(nav: Nav) {
         onDispose { mc.removeListener(ls) }
     }
     Page({ Bar("Registro orologio", onBack = { nav.back() }) {
-        BarIcon(Icons.Filled.Refresh, "Aggiorna") { txt = "chiedo all'orologio…"; ask(false) }
+        BarIcon(Ic.refresh, "Aggiorna") { txt = "chiedo all'orologio…"; ask(false) }
         BarIcon(Icons.Filled.Delete, "Cancella") { ask(true) }
-    } }, nav, mini = false) {
+    } }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
             val here = remember(txt) { Tunnel.lines(ctx) }
             if (here.isNotEmpty()) Text("SUL TELEFONO\n" + here.take(20).joinToString("\n") + "\n\nSULL'OROLOGIO", color = pal.text, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)

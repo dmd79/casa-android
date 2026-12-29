@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.draw.clip
@@ -74,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -426,17 +426,6 @@ fun CoverOrSpectrum(img: Bitmap?, song: String?, open: (Sheet) -> Unit) = BoxWit
     bars.error?.let { Text(it, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp).background(Color(0xCC000000)).padding(14.dp)) }
 }
 
-/** Le viste, da scegliere direttamente. */
-@Composable
-fun ViewIcons(lyrics: Boolean, pick: (SpMode?) -> Unit) = Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center) {
-    listOf(SpMode.COVER to Icons.Filled.Image, SpMode.BOTH to Icons.Filled.ViewAgenda, SpMode.OVER to Icons.Filled.Layers, SpMode.ONLY to Icons.Filled.Equalizer, null to Icons.Filled.Lyrics).forEach { (m, i) ->
-        val on = if (lyrics) m == null else m == Conf.spMode
-        Box(Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x33FFFFFF) else Color.Transparent).clickable { pick(m) }.padding(horizontal = 13.dp, vertical = 8.dp)) {
-            Icon(i, m?.label ?: "Testo", Modifier.size(22.dp), tint = if (on) Color.White else Color(0xFFB9B2B4))
-        }
-    }
-}
-
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Chips(title: String, names: List<String>, now: Int, pick: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 6.dp)) {
@@ -484,7 +473,7 @@ fun LyricsOptions() {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun OptionsSheet(what: Sheet, onDismiss: () -> Unit) =
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = if (pal.dark) Color(0xFF383838) else Color.White) {
         // al massimo mezzo schermo: lo spettro si vede mentre si sceglie
         val nav = LocalNav.current
         Column(Modifier.imePadding().heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -499,7 +488,7 @@ fun OptionsSheet(what: Sheet, onDismiss: () -> Unit) =
                 Sheet.LYRICS -> LyricsOptions()
             }
             if (what == Sheet.SPECTRUM) SetRow("Display OLED", "›") { onDismiss(); nav.go("oled") }
-            SetRow("Tutte le impostazioni", "›") { onDismiss(); nav.go("settings") }
+            SetRow("Tutte le impostazioni", "›") { onDismiss(); Section.now = "asp"; nav.go("settings") }
         }
     }
 
@@ -533,18 +522,5 @@ fun SlideRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>
             Text(text(v), color = pal.sub, fontSize = 15.sp)
         }
         Slider(v, { drag = true; v = it }, enabled = enabled, valueRange = range, onValueChangeFinished = { set(v); drag = false })
-    }
-}
-
-@Composable
-fun SpectrumScreen(nav: Nav) = Page({ Bar("Spettro", onBack = { nav.back() }) }, nav) {
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        Text("In riproduzione tocca la copertina o lo spettro per ingrandirli, tocca di nuovo per rimetterli insieme, tieni premuto per queste impostazioni. Altezze uguali a quelle del display.",
-            color = pal.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 12.dp))
-        ChooseRow("Vista", SpMode.entries.map { it.label }, Conf.spMode.ordinal) { Conf.spMode(SpMode.entries[it]) }
-        SpectrumOptions()
-        Text("Testi", color = pal.accent, fontSize = 15.sp, modifier = Modifier.padding(start = 19.dp, top = 14.dp))
-        LyricsOptions()
-        Spacer(Modifier.height(16.dp))
     }
 }

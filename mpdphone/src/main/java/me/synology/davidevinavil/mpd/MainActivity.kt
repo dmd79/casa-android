@@ -19,7 +19,12 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,23 +38,42 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
-/** Pagine aperte, una sopra l'altra: "home", "now", "queue", "files:<cartella>", ... */
+/**
+ * Dove si e'. Ogni sezione in alto ha le sue pagine, una sopra l'altra, e si ritrova com'era;
+ * "stage" e' il player a tutto schermo ("now" copertina e spettro, "lyrics" testo), sopra le sezioni.
+ * Indietro torna sempre dove si era.
+ */
 class Nav {
-    val stack = mutableStateListOf("home")
-    val top get() = stack.last()
-    val inSettings get() = top.substringBefore(':') in SETTINGS
-    /** Una pagina gia' aperta passa in cima invece di raddoppiarsi: tornando indietro non si ripassa due volte dalla stessa. */
+    var tab by mutableStateOf("queue"); private set
+    var stage by mutableStateOf<String?>(null); private set
+    private val stacks = TABS.associate { it.id to mutableStateListOf(it.id) }
+    private val past = mutableStateListOf<Pair<String, String?>>()
+    private val here get() = stacks.getValue(tab)
+    val top get() = stage ?: here.last()
+    val pages get() = stacks.values.flatten().toSet() + listOfNotNull(stage)
+
+    private fun family(r: String) = when { r in stacks -> r; r.startsWith("files:") -> "files:"; r.startsWith("dz") -> "dz"; r.startsWith("list:") -> "lists"; else -> "settings" }
+    private fun leave() { val e = tab to stage; past.remove(e); past += e }
+
     fun go(r: String) {
-        if (top == r) return
-        if (r == "home") { home(); return }
-        if (r == "settings") stack.removeAll { it.substringBefore(':') in SETTINGS } else stack.remove(r)
-        stack += r
+        if (r == "now" || r == "lyrics") { if (stage == null) leave(); stage = r; return }
+        if (r == "oled") { Section.now = "dis"; go("settings"); return }
+        val f = family(r); val same = stage == null && f == tab
+        if (!same) { leave(); stage = null; tab = f }
+        if (r == f) { if (same) while (here.size > 1) here.removeAt(here.lastIndex) } else { here.remove(r); here += r }
     }
-    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    fun back(): Boolean { if (stack.size <= 1) return false; stack.removeAt(stack.lastIndex); return true }
+    /** Dal player agli elenchi. */
+    fun close() { if (stage == null) return; stage = null; if (past.lastOrNull() == tab to null) past.removeAt(past.lastIndex) }
+    fun back(): Boolean {
+        if (stage == null && here.size > 1) { here.removeAt(here.lastIndex); return true }
+        val p = past.lastOrNull()
+        if (p != null) { past.removeAt(past.lastIndex); tab = p.first; stage = p.second; return true }
+        if (stage != null) { stage = null; return true }
+        if (tab != "queue") { tab = "queue"; return true }
+        return false
+    }
 }
 
-private val SETTINGS = setOf("settings", "servers", "scan", "spectrum", "oled", "outputs", "watchlog", "newserver", "server")
 val LocalNav = androidx.compose.runtime.staticCompositionLocalOf { Nav() }
 
 class MainActivity : ComponentActivity() {
@@ -81,18 +105,32 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun App(nav: Nav, exit: () -> Unit) {
     BackHandler { if (!nav.back()) exit() }
-    if (DzAdd.what != null) DzAddSheet()
     // ogni pagina aperta ritrova il punto dov'era; quelle chiuse si dimenticano
     val keep = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val old = androidx.compose.runtime.remember { mutableSetOf<String>() }
-    val open = nav.stack.toSet()
+    val open = nav.pages
     androidx.compose.runtime.LaunchedEffect(open) { (old - open).forEach { keep.removeState(it) }; old.clear(); old += open }
-    Box(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalNav provides nav) { keep.SaveableStateProvider(nav.top) { Screen(nav) } }
-        Note(Modifier.align(Alignment.TopCenter))
+    // ore e batteria leggibili: chiare sul player, che e' scuro, e col tema scuro
+    val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val view = androidx.compose.ui.platform.LocalView.current
+    val dark = pal.dark; val night = nav.stage == "now"
+    androidx.compose.runtime.LaunchedEffect(dark, night) { act?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).apply { isAppearanceLightStatusBars = !dark && !night; isAppearanceLightNavigationBars = !dark } } }
+    val typing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    androidx.compose.runtime.CompositionLocalProvider(LocalNav provides nav) {
+        Box(Modifier.fillMaxSize().background(pal.bg)) {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().imePadding()) {
+                if (nav.stage == null) Tabs(nav)
+                Box(Modifier.weight(1f)) { keep.SaveableStateProvider(nav.top) { Screen(nav) } }
+                if (!typing) PlayBar(nav)
+            }
+            Note(Modifier.align(Alignment.TopCenter))
+        }
+        if (DzAdd.what != null) DzAddSheet()
+        Dia.now?.invoke()
     }
 }
 
@@ -112,25 +150,22 @@ private fun Note(m: Modifier) {
 private fun Screen(nav: Nav) {
     val r = nav.top
     when {
-        r == "home" -> HomeScreen(nav)
         r == "now" -> NowScreen(nav)
         r == "lyrics" -> LyricsScreen(nav)
-        r == "queue" -> QueueScreen(nav)
         r.startsWith("files:") -> FilesScreen(r.removePrefix("files:"), nav)
+        r == "lists" -> ListsScreen(nav)
+        r.startsWith("list:") -> ListScreen(r.removePrefix("list:"), nav)
+        r == "radio" -> RadioScreen(nav)
         r == "search" -> SearchScreen(nav)
         r == "dz" -> DeezerScreen(nav)
-        r == "dzalbums" -> DzAlbumsScreen(nav)
         r == "dzsearch" -> DzSearchScreen(nav)
         r.startsWith("dz:") -> DzListScreen(r.removePrefix("dz:"), nav)
         r == "settings" -> SettingsScreen(nav)
         r == "servers" -> ServersScreen(nav)
         r == "scan" -> ScanScreen(nav)
-        r == "spectrum" -> SpectrumScreen(nav)
-        r == "oled" -> OledScreen(nav)
-        r == "outputs" -> OutputsScreen(nav)
         r == "watchlog" -> WatchLogScreen(nav)
         r.startsWith("newserver:") -> ServerScreen("", nav, r.removePrefix("newserver:"))
         r.startsWith("server:") -> ServerScreen(r.removePrefix("server:"), nav)
-        else -> HomeScreen(nav)
+        else -> QueueScreen(nav)
     }
 }

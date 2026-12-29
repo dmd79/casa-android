@@ -67,7 +67,7 @@ fun LyricsScreen(nav: Nav) {
     LaunchedEffect(key, again) {
         if (song == null) { msg = "nessun brano"; return@LaunchedEffect }
         msg = "cerco il testo…"
-        try { found = Lyrics.of(song, if (song.stream && !Deezer.active) 0 else song.secs.takeIf { it > 0 } ?: Player.status.duration.toInt(), Player::web); msg = if (found == null) "testo non trovato" else null }
+        try { found = Lyrics.of(song, if (Player.stream) 0 else song.secs.takeIf { it > 0 } ?: Player.status.duration.toInt(), Player::web); msg = if (found == null) "testo non trovato" else null }
         catch (e: CancellationException) { throw e } catch (e: Exception) { msg = "testo non raggiungibile: controlla internet" }
     }
     var sheet by remember { mutableStateOf(false) }
@@ -78,13 +78,19 @@ fun LyricsScreen(nav: Nav) {
     var now by remember { mutableStateOf(0.0) }
     LaunchedEffect(st) { while (true) { now = Player.now(); if (!st.playing) break; delay(200) } }
 
-    val fg = Color(0xFFEEEEEE); val dim = Color(0xFF9A93A0)
-    val k = song?.let { Art.key(it.file) }
-    val img = if (Conf.cover && k != null) Art.big[k] ?: Art.small[k] else null
-    Box(Modifier.fillMaxSize().background(Color(0xFF1B1A24))) {
-        if (img != null && Build.VERSION.SDK_INT >= 31) Image(img.asImageBitmap(), null, Modifier.fillMaxSize().blur(60.dp), contentScale = ContentScale.Crop, alpha = 0.25f)
+    val fg = pal.text; val dim = pal.text.copy(alpha = 0.42f)
+    Box(Modifier.fillMaxSize().background(pal.bg)) {
         Column(Modifier.fillMaxSize()) {
-            Bar(song?.title ?: "Testo", sub = song?.sub, onBack = { nav.back() }, bg = Color.Transparent, fg = fg) { DeezerTag() }
+            StageHead(nav, fg)
+            if (song != null) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (Conf.cover) Thumb(song, 92.dp, 12.dp, large = true)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(song.title, color = fg, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(song.sub, color = pal.sub, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { DeezerTag(); Text(quality() ?: "", color = pal.sub, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    Lamp(fg)
+                }
+            }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures(onLongPress = { sheet = true }) }) {
                 if (Conf.lySpec) {
                     val bars = rememberBars(if (Conf.spType > 4) 2 else Conf.spBars); Luck.turn(song?.let { it.file + it.id })
@@ -93,7 +99,7 @@ fun LyricsScreen(nav: Nav) {
                 }
                 val big = floatArrayOf(0.78f, 1f, 1.28f, 1.6f)[Conf.lySize]; val side = if (Conf.lyCenter) TextAlign.Center else TextAlign.Start
                 val f = found
-                val lines = f?.lines.orEmpty().takeIf { song?.stream != true || song.id?.startsWith("d") == true }.orEmpty()
+                val lines = f?.lines.orEmpty().takeIf { !Player.stream }.orEmpty()   // di una radio non si sa a che punto e' il brano
                 if (f == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(msg ?: "", color = dim, fontSize = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                     if (msg?.startsWith("testo non raggiungibile") == true) TextButton(onClick = { again++ }) { Text("Riprova", color = fg) }
@@ -116,27 +122,14 @@ fun LyricsScreen(nav: Nav) {
                         if (lines.isEmpty()) itemsIndexed(rows) { _, t -> Text(t, Modifier.fillMaxWidth(), color = fg, fontSize = 24.sp * big, lineHeight = 34.sp * big, textAlign = side) }
                         else itemsIndexed(lines) { i, l ->
                             Text(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().press("Vai a questo verso", { if (st.duration > 0) { hand = 0; Player.seekTo(l.ms / 1000.0 + 0.05) } }, { sheet = true }).padding(vertical = 10.dp),
-                                color = if (i == cur) Color.White else dim, fontSize = (if (i == cur) 34.sp else 24.sp) * big, lineHeight = (if (i == cur) 41.sp else 31.sp) * big, textAlign = side,
+                                color = if (i == cur) fg else dim, fontSize = (if (i == cur) 34.sp else 24.sp) * big, lineHeight = (if (i == cur) 41.sp else 31.sp) * big, textAlign = side,
                                 fontWeight = if (i == cur) FontWeight.Bold else FontWeight.Normal)
                         }
                         item { Text("testo da ${f.from}" + if (lines.isEmpty()) " · senza tempi: scorre in modo indicativo" else "", color = dim, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp)) }
                     }
                 }
             }
-            ViewIcons(true) { if (it != null) { Conf.spMode(it); nav.back() } }
-            Column(Modifier.fillMaxWidth().background(Color(0x55000000)).padding(horizontal = 20.dp, vertical = 10.dp).navigationBarsPadding()) {
-                if (st.duration > 0) {
-                    LinearProgressIndicator(progress = { (now / st.duration).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = Color.White, trackColor = Color(0x55FFFFFF))
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(mmss(now), color = dim, fontSize = 12.sp); Text("−" + mmss((st.duration - now).coerceAtLeast(0.0)), color = dim, fontSize = 12.sp)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = fg, modifier = Modifier.size(34.dp)) }
-                    IconButton(onClick = { Player.toggle() }) { Icon(if (st.going) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play o pausa", tint = fg, modifier = Modifier.size(38.dp)) }
-                    IconButton(onClick = { Player.next() }) { Icon(Icons.Filled.SkipNext, "Successivo", tint = fg, modifier = Modifier.size(34.dp)) }
-                }
-            }
+            DzPills(fg)
         }
     }
 }
