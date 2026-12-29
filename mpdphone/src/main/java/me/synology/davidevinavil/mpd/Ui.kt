@@ -104,7 +104,7 @@ fun MpdTheme(content: @Composable () -> Unit) {
     val p = if (dark) DARK else LIGHT
     val cs = if (dark) darkColorScheme(primary = p.accent, background = p.bg, surface = p.bg, surfaceContainerHigh = Color(0xFF383838), surfaceContainer = Color(0xFF383838), secondaryContainer = Color(0xFF3B4A5E), onSecondaryContainer = Color.White, onSurface = p.text, onBackground = p.text)
         else lightColorScheme(primary = p.accent, background = p.bg, surface = p.bg, surfaceContainerHigh = Color.White, surfaceContainer = Color.White, secondaryContainer = Color(0xFFD3E4F8), onSecondaryContainer = Color(0xFF123F78), onSurface = p.text, onBackground = p.text)
-    CompositionLocalProvider(LocalPal provides p) { MaterialTheme(colorScheme = cs, content = content) }
+    CompositionLocalProvider(LocalPal provides p) { MaterialTheme(colorScheme = cs) { androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(letterSpacing = 0.sp), content) } }
 }
 
 /** Titolo della pagina, al centro, con la freccia indietro e le azioni ai lati. */

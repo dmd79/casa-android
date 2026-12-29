@@ -150,7 +150,7 @@ fun NowScreen(nav: Nav) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) { CoverOrSpectrum(img, song?.let { it.file + it.id }) { sheet = it } }
             // sempre alta uguale, anche da fermo: copertina e spettro non devono cambiare misura
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                Lamp(Color.White, Modifier.weight(1f, fill = false))
+                Lamp(Color.White, if (PureBit.ora?.perfect == false) Modifier.weight(1.4f, fill = false) else Modifier)
                 Spacer(Modifier.width(8.dp))
                 Text(if (Player.status.state == "load") "carico…" else quality() ?: "", color = Color(0xFFC4CACC), fontSize = 12.5.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
@@ -394,7 +394,7 @@ fun ServerScreen(id: String, nav: Nav, host0: String = "") {
             Button(onClick = {
                 if (host.isBlank()) return@Button
                 Conf.save(Server(old?.id ?: ("s" + System.currentTimeMillis().toString(36)), name.trim(), host, port.toIntOrNull() ?: 6600, pass, dz, dzPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 6611))
-                Player.restart(); nav.back()
+                Player.restart(); nav.back(); if (old == null) nav.go("queue")
             }, modifier = Modifier.fillMaxWidth()) { Text("Salva e usa") }
             if (old != null) TextButton(onClick = { Conf.delete(old.id); Player.restart(); nav.back() }, modifier = Modifier.fillMaxWidth()) { Text("Elimina", color = Color(0xFFD9534F)) }
         }

@@ -277,7 +277,7 @@ fun DzAddSheet() {
     var l by remember { mutableStateOf<List<DzItem>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(id) { val (a, e) = Deezer.mine(); l = a; err = e }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { DzAdd.what = null }, containerColor = if (pal.dark) Color(0xFF383838) else Color.White) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { DzAdd.what = null }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = if (pal.dark) Color(0xFF383838) else Color.White) {
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Text("Aggiungi a playlist", color = pal.text, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp))
             Text(title, color = pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))

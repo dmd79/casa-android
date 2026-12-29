@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -260,7 +261,7 @@ fun CRow(title: String, sub: String? = null, value: String? = null, color: Color
             Text(title, color = pal.text, fontSize = 15.5.sp)
             if (!sub.isNullOrBlank()) Text(sub, color = pal.sub, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        if (value != null) Text(value, color = if (onClick != null && color == pal.text) pal.accent else color, fontSize = 15.sp, textAlign = TextAlign.End, modifier = Modifier.weight(0.75f, fill = false))
+        if (value != null) Text(value, color = if (onClick != null && color == pal.text) pal.accent else color, fontSize = 15.sp, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 185.dp))
         end?.invoke(this)
     }
     HorizontalDivider(color = pal.line)

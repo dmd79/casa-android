@@ -60,13 +60,13 @@ def at(t,top=0,bot=2400,w=1.6):
         b=box(t,top,bot)
         if b: sh(f'adb shell input tap {(b[0][0]+b[0][2])//2} {(b[0][1]+b[0][3])//2}'); time.sleep(w); return True
         time.sleep(1)
-    say('manca',t,texts()[:40]); return False
+    say('manca',t,texts()[:12]); return False
 def scrolla(t,volte=9):
     for k in range(volte):
         b=box(t,420,1930)
         if b: return b[0]
         sh('adb shell input swipe 540 1700 540 1000 500'); time.sleep(.8)
-    say('non lo trovo',t,texts()[:60])
+    say('non lo trovo',t,texts()[:12])
 def premi(t):
     b=scrolla(t)
     if b: sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.6)
@@ -95,7 +95,7 @@ at('Canzone Deezer 2',1950); time.sleep(3); shot('player'); say(texts()); ck('mi
 c1=cov(); at('Stop',1950); time.sleep(4); shot('player-fermo'); c2=cov(); ck('copertina uguale %s %s'%(c1,c2),c1==c2 and bool(c1)); ck('resta la canzone','Canzone Deezer 2' in texts() and dz()['state']=='stopped')
 at('Play o pausa'); time.sleep(4); ck('riparte',dz()['state']=='playing')
 at('Bit perfect'); shot('percorso'); at('Chiudi')
-at('Playlist'); time.sleep(2); shot('aggiungi'); at('Lista Deezer 2') if False else at('Lista Deezer 4'); time.sleep(2); ck('aggiunta a playlist',any(l[0]=='/playlist/add' for l in blog()))
+at('Playlist'); time.sleep(2); shot('aggiungi'); at('Lista Deezer 1'); time.sleep(2); ck('aggiunta a playlist',any(l[0]=='/playlist/add' for l in blog()))
 at('Avvia mix'); time.sleep(3); ck('mix',any(l[0]=='/play' and l[1].get('type')=='mix' for l in blog()))
 at('Testo',1950); time.sleep(3); shot('testo'); at('Spettro sotto la copertina'); shot('spettro'); at('Altro'); shot('altro'); back(); at('Torna agli elenchi'); ck('torna agli elenchi','In coda' in texts() and 'Impostazioni' in texts()); 
 tab('In coda'); time.sleep(2); shot('coda-dz')

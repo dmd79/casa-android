@@ -60,7 +60,7 @@ class Nav {
         if (r == "oled") { Section.now = "dis"; go("settings"); return }
         val f = family(r); val same = stage == null && f == tab
         if (!same) { leave(); stage = null; tab = f }
-        if (r == f) { if (same) while (here.size > 1) here.removeAt(here.lastIndex) } else { here.remove(r); here += r }
+        if (r == f) { if (same || r == "settings") while (here.size > 1) here.removeAt(here.lastIndex) } else { here.remove(r); here += r }
     }
     /** Dal player agli elenchi. */
     fun close() { if (stage == null) return; stage = null; if (past.lastOrNull() == tab to null) past.removeAt(past.lastIndex) }
