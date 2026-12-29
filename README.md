@@ -132,6 +132,8 @@ Deezer e testi. Finestra GTK4/libadwaita scritta in Python, pacchetto
   richiede deezer-ponte 1.6.
 - **Viste**: solo elenco, elenco e brano in esecuzione (anche col testo),
   copertina a tutta finestra, testo della canzone.
+  Un clic su copertina piccola o titolo apre copertina o spettro; il testo si apre
+  col pulsante «Testo».
 - **Impostazioni** in `~/.config/mpd-casa`, copertine in `~/.cache/mpd-casa`.
 - **Aggiornamento**: l'app legge `mpd-ubuntu-versione.txt` dall'ultima release e
   apre il download. A ogni modifica aumentare `VERSIONE` e `NOME` in

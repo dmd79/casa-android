@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -216,7 +215,7 @@ fun NowScreen(nav: Nav) {
         Column(Modifier.fillMaxSize()) {
             Bar(Conf.server?.label ?: "MPD", onBack = { nav.back() }, bg = Color.Transparent, fg = fg) {
                 BarIcon(Icons.AutoMirrored.Filled.QueueMusic, "Coda", fg) { nav.go("queue") }
-                if (song != null) BarIcon(Icons.Filled.Lyrics, "Testo", fg) { nav.go("lyrics") }
+                if (song != null) TextPill(fg) { nav.go("lyrics") }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { CoverOrSpectrum(img, song?.let { it.file + it.id }) { sheet = it } }
             ViewIcons(false) { if (it == null) nav.go("lyrics") else Conf.spMode(it) }
@@ -228,7 +227,7 @@ fun NowScreen(nav: Nav) {
                     else if (st.pos >= 0) Text((if (Deezer.active) "" else "Brano ") + "${st.pos + 1} di ${st.len}", color = Color(0xFFB9B2B4), fontSize = 14.sp, maxLines = 1)
                     Text(quality() ?: "", color = Color(0xFFBDB6B8), fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 }
-                Column(Modifier.fillMaxWidth().press("Testo", { if (song != null) nav.go("lyrics") }, { tune = true })) {
+                Column(Modifier.fillMaxWidth().press("Copertina o spettro", { Conf.spMode(if (Conf.spMode == SpMode.COVER) SpMode.BOTH else SpMode.COVER) }, { tune = true })) {
                     Text(song?.sub ?: "", color = Color(0xFFCFC8CA), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee(Int.MAX_VALUE))   // una riga sola: la copertina resta uguale
                 }

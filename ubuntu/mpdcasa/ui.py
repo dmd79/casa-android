@@ -251,7 +251,7 @@ class Window(Adw.ApplicationWindow):
         self.section, self.kept, self.was_ready, self.drag, self.turn = None, {}, False, 0, -1
         self.who = self.conf.server and [self.conf.server[k] for k in ("id", "host", "port")]
         self.view, self.base, self.seen = None, "list" if self.conf["view"] == "list" else "song", 0
-        self.big, self.before = "spec", self.base
+        self.big = "spec"
         Cover.on = self.conf["covers"]
         self.bars = Bars()
         self.feed = Feed(self._bars_got, self._bars_error)
@@ -352,7 +352,7 @@ class Window(Adw.ApplicationWindow):
         self.pan_spec = Spectrum(self.conf, self.bars, margin_top=4, margin_bottom=4, vexpand=False, visible=self.conf["sp_panel"])
         touch(self.pan_spec, lambda *_: self.pick("spec"), lambda x, y: self.hold(self.pan_spec, x, y, "spec"))
         for w in (self.pan_song, self.pan_sub):
-            touch(w, lambda *_: self.pick("text"), lambda x, y, w=w: self.hold(w, x, y, "text"))
+            touch(w, lambda *_: self.enlarge(), lambda x, y, w=w: self.hold(w, x, y, "text"))
         for x in (self.pan_cover, self.pan_spec, self.pan_song, self.pan_sub, self.pan_next, self.pan_lyrics):
             b.append(x)
         tb = Adw.ToolbarView(content=b)
@@ -416,8 +416,6 @@ class Window(Adw.ApplicationWindow):
             self.base = v
         if v in BIG:
             self.big = v  # vista grande in cui tornare
-        if v == "text" and old not in (None, "text"):
-            self.before = old
         full = v in BIG
         if full != (old in BIG):  # la barra dei comandi e' una sola: sotto la finestra o sopra la copertina
             if full:
@@ -481,13 +479,15 @@ class Window(Adw.ApplicationWindow):
         else:
             self.set_view(what)
 
+    def enlarge(self):
+        """Clic su copertina piccola o titolo: l'ultima vista grande; se c'e' gia', si passa da copertina a spettro e viceversa."""
+        self.set_view(self.big if self.view not in BIG else "spec" if self.view == "cover" else "cover")
+
     def pick(self, what):
         if what == "cover":
             self.show("both" if self.view == "cover" else "cover")
         elif what == "spec":
             self.show("both" if self.view == "spec" and self.full.alone else "only")
-        elif what == "text":
-            self.set_view(self.before if self.view == "text" else "text")
 
     def hold(self, w, x, y, what):
         """Pressione lunga o tasto destro: impostazioni di quell'elemento."""
@@ -530,7 +530,7 @@ class Window(Adw.ApplicationWindow):
             self.view_tabs = []
         for k, icon, tip in (("cover", "mpd-copertina-symbolic", "Copertina"), ("both", "mpd-sotto-symbolic", "Copertina con lo spettro sotto"), ("over", "mpd-sopra-symbolic", "Spettro sopra la copertina"),
                              ("only", "mpd-spettro-symbolic", "Solo spettro"), ("text", "media-view-subtitles-symbolic", "Testo")):
-            t = Gtk.ToggleButton(icon_name=icon, tooltip_text=tip)
+            t = Gtk.ToggleButton(label=tip) if k == "text" else Gtk.ToggleButton(icon_name=icon, tooltip_text=tip)
             t.connect("clicked", lambda *_, k=k: (self.show(k), self.spectrum()))
             b.append(t)
             self.view_tabs.append((k, t))
@@ -551,9 +551,9 @@ class Window(Adw.ApplicationWindow):
         left = Gtk.Box(spacing=12)
         left.append(self.cover)
         left.append(t)
-        # copertina piccola: dagli elenchi alla vista grande e ritorno; titolo: testo
-        touch(self.cover, lambda *_: self.set_view(self.big if self.view in ("list", "song") else self.base), lambda x, y: self.hold(self.cover, x, y, "cover"))
-        touch(t, lambda *_: self.pick("text"), lambda x, y: self.hold(t, x, y, "text"))
+        # copertina piccola e titolo: copertina o spettro in grande, poi si alternano. Per il testo c'e' il pulsante
+        touch(self.cover, lambda *_: self.enlarge(), lambda x, y: self.hold(self.cover, x, y, "cover"))
+        touch(t, lambda *_: self.enlarge(), lambda x, y: self.hold(t, x, y, "text"))
         mid = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
         self.play = button("media-playback-start-symbolic", "Riproduci o pausa (spazio)", p.toggle, "circular", "suggested-action")
         self.play.set_size_request(44, 44)
@@ -571,8 +571,7 @@ class Window(Adw.ApplicationWindow):
         self.vol_set = False
         self.vol.connect("value-changed", lambda _, v: self.vol_set or (setattr(self, "vol_at", GLib.get_monotonic_time()), p.volume(round(v))))
         self.vol_at = 0
-        self.lyr_b = Gtk.ToggleButton(icon_name="media-view-subtitles-symbolic", tooltip_text="Testo (Ctrl+L)", valign=Gtk.Align.CENTER)
-        self.lyr_b.add_css_class("flat")
+        self.lyr_b = Gtk.ToggleButton(label="Testo", tooltip_text="Mostra il testo della canzone (Ctrl+L)", valign=Gtk.Align.CENTER, margin_end=4)
         self.lyr_b.connect("clicked", lambda *_: self.show_now(self.view != "text"))
         self.view_b = button("view-dual-symbolic", "Cambia vista (Ctrl+1, 2, 3, 4, 5)", lambda w: menu(w, [(t, lambda v=v: self.set_view(v), self.view == v, f"<Control>{i + 1}") for i, (v, t) in enumerate(VIEWS)]))
         self.wide = Gtk.Box(spacing=2)
@@ -613,7 +612,7 @@ class Window(Adw.ApplicationWindow):
         self.now_spec = Spectrum(self.conf, self.bars, vexpand=False, width_request=290, halign=Gtk.Align.START, visible=self.conf["ly_spec"])
         touch(self.now_spec, lambda *_: self.pick("spec"), lambda x, y: self.hold(self.now_spec, x, y, "spec"))
         for w in (self.now_song, self.now_sub):
-            touch(w, lambda *_: self.pick("text"), lambda x, y, w=w: self.hold(w, x, y, "text"))
+            touch(w, lambda *_: self.enlarge(), lambda x, y, w=w: self.hold(w, x, y, "text"))
         for x in (self.now_slot, self.now_spec, self.now_song, self.now_sub, tags):
             left.append(x)
         self.lyrics = Lyrics(self.p, self.conf, self.hold)

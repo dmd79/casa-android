@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.draw.clip
@@ -74,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -429,10 +429,12 @@ fun CoverOrSpectrum(img: Bitmap?, song: String?, open: (Sheet) -> Unit) = BoxWit
 /** Le viste, da scegliere direttamente. */
 @Composable
 fun ViewIcons(lyrics: Boolean, pick: (SpMode?) -> Unit) = Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center) {
-    listOf(SpMode.COVER to Icons.Filled.Image, SpMode.BOTH to Icons.Filled.ViewAgenda, SpMode.OVER to Icons.Filled.Layers, SpMode.ONLY to Icons.Filled.Equalizer, null to Icons.Filled.Lyrics).forEach { (m, i) ->
+    listOf(SpMode.COVER to Icons.Filled.Image, SpMode.BOTH to Icons.Filled.ViewAgenda, SpMode.OVER to Icons.Filled.Layers, SpMode.ONLY to Icons.Filled.Equalizer, null to null).forEach { (m, i) ->
         val on = if (lyrics) m == null else m == Conf.spMode
         Box(Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x33FFFFFF) else Color.Transparent).clickable { pick(m) }.padding(horizontal = 13.dp, vertical = 8.dp)) {
-            Icon(i, m?.label ?: "Testo", Modifier.size(22.dp), tint = if (on) Color.White else Color(0xFFB9B2B4))
+            val c = if (on) Color.White else Color(0xFFB9B2B4)
+            if (i != null) Icon(i, m?.label, Modifier.size(22.dp), tint = c)
+            else Text("Testo", Modifier.height(22.dp), color = c, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)   // scritto: l'icona non si capiva
         }
     }
 }

@@ -142,6 +142,12 @@ fun GearIcon(tint: Color = pal.onBar) {
 @Composable
 fun BarIcon(icon: ImageVector, desc: String, tint: Color = pal.onBar, onClick: () -> Unit) = IconButton(onClick = onClick) { Icon(icon, desc, tint = tint) }
 
+/** Pulsante che apre il testo della canzone. */
+@Composable
+fun TextPill(tint: Color, onClick: () -> Unit) = Box(Modifier.height(48.dp).clickable(onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+    Text("Testo", Modifier.clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 6.dp), color = tint, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+}
+
 /** Copertina di un brano (miniatura); nota se manca, radio per gli stream. */
 @Composable
 fun Thumb(s: Song, size: Dp, round: Dp = 4.dp, large: Boolean = false) {
