@@ -26,10 +26,10 @@ class Art:
 
     @staticmethod
     def key(song):
-        """La copertina vale per tutto l'album: indirizzo dell'immagine o cartella del brano."""
+        """La copertina vale per tutto l'album: indirizzo dell'immagine, o cartella e album (in una cartella ce ne possono essere tanti)."""
         if song is None or song.stream and not song.cover:
             return None
-        return song.cover or (None if song.file.startswith("deezer:") else "dir:" + (song.file.rsplit("/", 1)[0] if "/" in song.file else song.file))
+        return song.cover or (None if song.file.startswith("deezer:") else "dir:" + (song.file.rsplit("/", 1)[0] if "/" in song.file else song.file) + ("\0" + song.album if song.album else ""))
 
     def path(self, k, big):
         s = "" if k.startswith("http") else (self.conf.server or {}).get("id", "")
@@ -141,7 +141,8 @@ class Art:
                                 pass
                     if m:
                         src = src or self._first(m, k[4:])
-                        data = (m.picture("albumart", src) or m.picture("readpicture", src)) if src else None
+                        modi = ("readpicture", "albumart") if "\0" in k else ("albumart", "readpicture")
+                        data = (m.picture(modi[0], src) or m.picture(modi[1], src)) if src else None
                         pix = self._save(k, data, big) if data else None
                         missing = not pix
                 except MpdError:

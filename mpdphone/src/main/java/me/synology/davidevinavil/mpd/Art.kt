@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Copertine: una per album (cartella del brano), in due misure, salvate sul
+ * Copertine: una per album, in due misure, salvate sul
  * telefono. Si leggono una alla volta su un collegamento a parte, prima quelle
  * che si vedono. Per una cartella si usa il primo disco che contiene.
  */
@@ -36,13 +36,17 @@ object Art {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun init(ctx: Context) { if (dir == null) dir = File(ctx.filesDir, "covers").apply { mkdirs() } }
-    fun key(file: String) = file.substringBeforeLast('/', file).trim('/')
+    /** Una per album: in una cartella ce ne possono essere tanti (una playlist salvata sul NAS). */
+    fun key(s: Song): String {
+        val d = s.file.substringBeforeLast('/', s.file).trim('/')
+        return if (s.album.isBlank() || Deezer.mine(d)) d else d + "\u0000" + s.album
+    }
     private fun name(k: String) = MessageDigest.getInstance("SHA-1").digest(((Conf.server?.id ?: "x") + "|" + k).toByteArray()).joinToString("") { "%02x".format(it) }
     private fun f(k: String, b: Boolean) = File(dir ?: File("/dev/null"), name(k) + if (b) "_b.jpg" else "_s.jpg")
     private fun noneF(k: String) = File(dir ?: File("/dev/null"), name(k) + "_n")
 
     /** Copertina per un brano (grande per la schermata in riproduzione). */
-    @Synchronized fun want(s: Song, large: Boolean = false) { if (!s.stream) ask(key(s.file), s.file, large) }
+    @Synchronized fun want(s: Song, large: Boolean = false) { if (!s.stream) ask(key(s), s.file, large) }
     /** Copertina per una cartella: quella del primo disco dentro. */
     @Synchronized fun wantDir(path: String) { val k = path.trim('/'); if (k.isNotEmpty()) ask(k, "/", false) }
 
@@ -88,7 +92,7 @@ object Art {
                     val b = fromDisk(k, large) ?: try {
                         if (noneF(k).exists()) null else {
                             val file = if (src == "/") firstSong(m, k) else src
-                            file?.let { (m.picture("albumart", it) ?: m.picture("readpicture", it)) }?.let { save(k, it, large) }
+                            file?.let { if ('\u0000' in k) m.picture("readpicture", it) ?: m.picture("albumart", it) else m.picture("albumart", it) ?: m.picture("readpicture", it) }?.let { save(k, it, large) }
                         }
                     } catch (e: MpdError) { null }
                     synchronized(this) {
