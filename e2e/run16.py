@@ -37,6 +37,10 @@ for _ in range(60):
     d=[x for x in sh('adb shell dumpsys connectivity').split('\n') if 'Active default network' in x]
     if d and 'none' not in d[0]: break
     time.sleep(3)
+for k in range(12):
+    r=sh("adb shell 'echo close | nc -w 3 10.0.2.2 6600'")
+    if 'OK MPD' in r: say('rete ok',k); break
+    say('rete assente',k); sh('adb shell svc wifi disable; sleep 3; adb shell svc wifi enable'); time.sleep(15)
 say(sh('adb install -r mpdphone/build/outputs/apk/release/mpdphone-release.apk')); sh(f'adb shell pm grant {PK} android.permission.POST_NOTIFICATIONS'); sh('adb logcat -c')
 sh('adb shell input keyevent 224; adb shell wm dismiss-keyguard'); sh(f'adb shell am start -W -n {PK}/.MainActivity')
 
