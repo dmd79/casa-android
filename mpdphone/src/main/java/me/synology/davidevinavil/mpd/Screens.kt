@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +128,6 @@ fun PlayerTitle(nav: Nav, back: Boolean) {
     Box {
         Bar(Conf.server?.label ?: "MPD", onBack = if (back) ({ nav.back() }) else null, onTitle = { open = true }) {
             BarIcon(Icons.Filled.Search, "Cerca") { nav.go("search") }
-            BarIcon(Icons.Filled.Settings, "Impostazioni") { nav.go("settings") }
         }
         Menu(open, { open = false }, Conf.servers.map { s -> (if (s.id == Conf.server?.id) "✓ " else "") + s.label to { if (s.id != Conf.server?.id) { Conf.use(s.id); Player.restart() } } } +
             listOf("Gestisci player…" to { nav.go("servers") }))
@@ -188,6 +188,15 @@ fun HomeScreen(nav: Nav) = Page({ PlayerTitle(nav, false) }, nav) {
 
 // ── in riproduzione ───────────────────────────────────────
 
+/** Formato di quello che suona; niente da fermo. */
+private fun quality(): String? {
+    if (Deezer.active) return Deezer.audio
+    val p = Player.audio?.split(':') ?: return null
+    val khz = p.getOrNull(0)?.toDoubleOrNull()?.let { "%.1f kHz".format(java.util.Locale.ITALY, it / 1000) }
+    val bit = p.getOrNull(1)?.let { if (it == "f") "float" else "$it bit" }
+    return listOfNotNull(khz, bit, p.getOrNull(2)?.let { "$it can." }).joinToString(" · ")
+}
+
 @Composable
 fun NowScreen(nav: Nav) {
     val song = Player.song
@@ -212,14 +221,16 @@ fun NowScreen(nav: Nav) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { CoverOrSpectrum(img, song?.let { it.file + it.id }) { sheet = it } }
             ViewIcons(false) { if (it == null) nav.go("lyrics") else Conf.spMode(it) }
             Column(Modifier.fillMaxWidth().background(Color(0x55000000)).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // sempre alta uguale, anche da fermo: copertina e spettro non devono cambiare misura
+                Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DeezerTag()
                     if (st.state == "load") Text("carico…", color = Color(0xFFB9B2B4), fontSize = 14.sp)
-                    else if (st.pos >= 0) Text("Brano ${st.pos + 1} di ${st.len}", color = Color(0xFFB9B2B4), fontSize = 14.sp)
+                    else if (st.pos >= 0) Text((if (Deezer.active) "" else "Brano ") + "${st.pos + 1} di ${st.len}", color = Color(0xFFB9B2B4), fontSize = 14.sp, maxLines = 1)
+                    Text(quality() ?: "", color = Color(0xFFBDB6B8), fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 }
                 Column(Modifier.fillMaxWidth().press("Testo", { if (song != null) nav.go("lyrics") }, { tune = true })) {
                     Text(song?.sub ?: "", color = Color(0xFFCFC8CA), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee(Int.MAX_VALUE))   // una riga sola: la copertina resta uguale
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = fg, modifier = Modifier.size(40.dp)) }
@@ -236,14 +247,6 @@ fun NowScreen(nav: Nav) {
                     }
                     IconButton(onClick = { Player.seekBy(Conf.seek) }) { Icon(Icons.Filled.FastForward, "Avanti di ${Conf.seek} secondi", tint = fg) }
                     IconButton(onClick = { Player.next() }) { Icon(Icons.Filled.SkipNext, "Successivo", tint = fg, modifier = Modifier.size(40.dp)) }
-                }
-                if (Deezer.active) Deezer.audio?.let { Text(it, color = Color(0xFFBDB6B8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-                else Player.audio?.let { a ->
-                    val p = a.split(':')
-                    val khz = p.getOrNull(0)?.toDoubleOrNull()?.let { "%.1f kHz".format(java.util.Locale.ITALY, it / 1000) }
-                    val bit = p.getOrNull(1)?.let { if (it == "f") "float" else "$it bit" }
-                    val ch = p.getOrNull(2)?.let { "$it can." }
-                    Text(listOfNotNull(khz, bit, ch).joinToString(" · "), color = Color(0xFFBDB6B8), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (Conf.stopKey) IconButton(onClick = { Player.stopPlay() }) { Icon(Icons.Filled.Stop, "Stop", tint = fg) }
@@ -277,7 +280,7 @@ fun QueueScreen(nav: Nav) {
     }
     Page({
         Box {
-            Bar("Coda", onBack = { nav.back() }) { DeezerTag(); if (!Deezer.active) BarIcon(Icons.Filled.MoreVert, "Altro") { menu = true } else Spacer(Modifier.width(14.dp)) }
+            Bar("Coda", onBack = { nav.back() }) { DeezerTag(); if (!Deezer.active) BarIcon(Icons.Filled.MoreVert, "Altro") { menu = true } }
             Menu(menu, { menu = false }, listOf("Salva come playlist" to { save = true }, "Svuota la coda" to { Player.clear() }))
         }
     }, nav) {
@@ -342,7 +345,7 @@ fun FilesScreen(path: String, nav: Nav) {
         if (r == null) fail = Player.info == null else { data = r; fail = false }
     }
     val d = data
-    Page({ Bar("Cartelle", sub = "per nome", onBack = { nav.back() }) { if (d != null) Text("${d.first.size + d.second.size}", color = pal.onBar, modifier = Modifier.padding(end = 16.dp)) } }, nav) {
+    Page({ Bar("Cartelle", sub = "per nome", onBack = { nav.back() }) { if (d != null) Text("${d.first.size + d.second.size}", color = pal.onBar, modifier = Modifier.padding(end = 4.dp)) } }, nav) {
         Column {
             Row(Modifier.fillMaxWidth().background(pal.head).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -384,7 +387,7 @@ fun FilesScreen(path: String, nav: Nav) {
 
 @Composable
 fun SearchScreen(nav: Nav) {
-    var q by remember { mutableStateOf("") }
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var res by remember { mutableStateOf<List<Song>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var how by remember { mutableStateOf<Song?>(null) }
@@ -397,13 +400,15 @@ fun SearchScreen(nav: Nav) {
             busy = false
         }
     }
+    LaunchedEffect(Unit) { go() }   // tornando qui da un'altra pagina si ritrova la ricerca
     Page({
         Row(Modifier.fillMaxWidth().background(pal.bar).statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", tint = pal.onBar) }
+            BackIcon { nav.back() }
             OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("titolo, artista, album…", color = pal.onBar2) }, modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = pal.onBar, unfocusedTextColor = pal.onBar, focusedBorderColor = pal.onBar2, unfocusedBorderColor = pal.onBar2, cursorColor = pal.onBar))
             BarIcon(Icons.Filled.Search, "Cerca") { go() }
+            GearIcon()
         }
     }, nav) {
         val r = res

@@ -37,9 +37,20 @@ import kotlinx.coroutines.launch
 class Nav {
     val stack = mutableStateListOf("home")
     val top get() = stack.last()
-    fun go(r: String) { if (top != r) stack += r }
+    val inSettings get() = top.substringBefore(':') in SETTINGS
+    /** Una pagina gia' aperta passa in cima invece di raddoppiarsi: tornando indietro non si ripassa due volte dalla stessa. */
+    fun go(r: String) {
+        if (top == r) return
+        if (r == "home") { home(); return }
+        if (r == "settings") stack.removeAll { it.substringBefore(':') in SETTINGS } else stack.remove(r)
+        stack += r
+    }
+    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun back(): Boolean { if (stack.size <= 1) return false; stack.removeAt(stack.lastIndex); return true }
 }
+
+private val SETTINGS = setOf("settings", "servers", "scan", "spectrum", "oled", "outputs", "watchlog", "newserver", "server")
+val LocalNav = androidx.compose.runtime.staticCompositionLocalOf { Nav() }
 
 class MainActivity : ComponentActivity() {
     private val nav = Nav()
@@ -74,8 +85,13 @@ class MainActivity : ComponentActivity() {
 fun App(nav: Nav, exit: () -> Unit) {
     BackHandler { if (!nav.back()) exit() }
     if (DzAdd.what != null) DzAddSheet()
+    // ogni pagina aperta ritrova il punto dov'era; quelle chiuse si dimenticano
+    val keep = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val old = androidx.compose.runtime.remember { mutableSetOf<String>() }
+    val open = nav.stack.toSet()
+    androidx.compose.runtime.LaunchedEffect(open) { (old - open).forEach { keep.removeState(it) }; old.clear(); old += open }
     Box(Modifier.fillMaxSize()) {
-        Screen(nav)
+        androidx.compose.runtime.CompositionLocalProvider(LocalNav provides nav) { keep.SaveableStateProvider(nav.top) { Screen(nav) } }
         Note(Modifier.align(Alignment.TopCenter))
     }
 }
