@@ -92,10 +92,12 @@ private fun NumberField(title: String, now: Int, top: Int, key: Any, bad: Boolea
     var on by remember(key) { mutableStateOf(false) }
     var t by remember(key) { mutableStateOf(TextFieldValue("$now")) }
     LaunchedEffect(now, on) { if (!on) t = TextFieldValue("$now") }
+    // tutto selezionato, cosi' quello che si scrive sostituisce; dopo il tocco, che altrimenti mette il cursore dove cade il dito
+    LaunchedEffect(on) { if (on) { delay(120); t = t.copy(selection = TextRange(0, t.text.length)) } }
     fun good() = t.text.toIntOrNull()?.takeIf { it in 1..top }
     BasicTextField(t, { n -> if (n.text.length <= 4 && n.text.all(Char::isDigit)) { t = n; setBad(false) } },
         Modifier.width(76.dp).semantics { contentDescription = title }.onFocusChanged { f ->
-            if (f.isFocused && !on) { on = true; t = t.copy(selection = TextRange(0, t.text.length)) }
+            if (f.isFocused && !on) on = true
             // toccando altrove vale quello che c'e' scritto, se e' giusto
             if (!f.isFocused && on) { on = false; good()?.let { if (it != now) set(it) }; setBad(false) }
         },

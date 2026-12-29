@@ -80,7 +80,7 @@ mpc('stop'); home(); post('/play',{'ids':[102,104]}); time.sleep(3); tap('Canzon
 b=[c for t,c in nodes() if t=='Spettro']; ck('due a uno',b and abs((b[0][2]-b[0][0])/(b[0][3]-b[0][1])-2)<.03); say(b)
 at('Spettro'); shot('solo'); at('Spettro'); ck('di nuovo insieme','Copertina' in texts()); at('Copertina'); time.sleep(1); shot('copertina'); ck('solo copertina',last()[0]=='spettro chiuso'); at('Copertina')
 def style(t): popup('Spettro'); at('Stile'); sh('adb shell input swipe 540 1600 540 900 400'); time.sleep(1); at(t)
-def sens(): return st()[11] if len(st())>11 else st()
+def sens(): return st()[10]
 def where(t,h=1):
     b=[c for s,c in nodes() if s==t and c[3]-c[1]>4]; say('dove',t,b); return b
 home(); shot('home'); say(texts()); ck('un solo ingranaggio in alto',len([1 for s,c in nodes() if s=='Impostazioni' and c[1]<300])==1); at('Canzone Deezer 2')
@@ -106,8 +106,9 @@ def write(x,where_):
     sh(f'adb shell input text {x}'); time.sleep(1); shot('scritto'); sh('adb shell input keyevent 66'); time.sleep(3)
 write(37,True); ck('scritto 37 -> %s'%sens(),sens()==37)
 write(5000,True); shot('errore'); ck('5000 rifiutato -> %s'%sens(),sens()==37); ck('avviso',any('da 1 a 1000' in s for s in texts()))
-if 'true' in sh('adb shell dumpsys input_method | grep -m1 mInputShown'): sh('adb shell input keyevent 111'); time.sleep(1)
-shot('dopo'); sh('adb shell input swipe 540 2000 540 1300 400'); time.sleep(1); sh('adb shell input swipe 540 2000 540 1300 400'); time.sleep(1); shot('fondo'); at('Display OLED'); time.sleep(4); shot('oled')
+for _ in range(4): sh('adb shell input keyevent 67')
+sh('adb shell input text 52'); sh('adb shell input keyevent 66'); time.sleep(3); ck('corretto in 52 -> %s'%sens(),sens()==52)
+shot('dopo'); [(sh('adb shell input swipe 540 2200 540 1700 400'), time.sleep(1)) for _ in range(5)]; shot('fondo'); at('Display OLED'); time.sleep(4); shot('oled')
 OL='Sensibilità del VU'; ck('pagina display',OL in texts())
 v=sens(); at('Aumenta'); time.sleep(2); ck('display piu 1 -> %s'%sens(),sens()==v+1)
 write(64,False); ck('display 64 -> %s'%sens(),sens()==64); back()

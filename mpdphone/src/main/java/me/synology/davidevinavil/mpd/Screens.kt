@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -229,7 +230,7 @@ fun NowScreen(nav: Nav) {
                 }
                 Column(Modifier.fillMaxWidth().press("Testo", { if (song != null) nav.go("lyrics") }, { tune = true })) {
                     Text(song?.sub ?: "", color = Color(0xFFCFC8CA), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(song?.title ?: (Player.info ?: "fermo"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee(Int.MAX_VALUE))   // una riga sola: la copertina resta uguale
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { Player.prev() }) { Icon(Icons.Filled.SkipPrevious, "Precedente", tint = fg, modifier = Modifier.size(40.dp)) }
