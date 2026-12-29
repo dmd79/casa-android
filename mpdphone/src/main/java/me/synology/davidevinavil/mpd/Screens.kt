@@ -138,7 +138,7 @@ fun quality(): String? {
 @Composable
 fun NowScreen(nav: Nav) {
     val song = Player.song
-    val k = song?.let { Art.key(it.file) }
+    val k = song?.let { Art.key(it) }
     LaunchedEffect(song?.file) { song?.let { Art.want(it, large = true) } }
     val img = if (Conf.cover && k != null) Art.big[k] ?: Art.small[k] else null
     var sheet by remember { mutableStateOf<Sheet?>(null) }

@@ -78,7 +78,7 @@ class Notify : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(ID, n)
         // si ridisegna a ogni cambio di stato, brano o copertina
         scope.launch {
-            snapshotFlow { Triple(Player.status, Player.song, Player.song?.let { Art.big[Art.key(it.file)] ?: Art.small[Art.key(it.file)] }) }.collectLatest { (st, s, _) ->
+            snapshotFlow { Triple(Player.status, Player.song, Player.song?.let { Art.big[Art.key(it)] ?: Art.small[Art.key(it)] }) }.collectLatest { (st, s, _) ->
                 s?.let { Art.want(it, large = true) }
                 update()
                 watch(st.going, s)
@@ -112,7 +112,7 @@ class Notify : Service() {
     private fun build(): Notification {
         val st = Player.status
         val s = Player.song
-        val art = s?.let { Art.big[Art.key(it.file)] ?: Art.small[Art.key(it.file)] }
+        val art = s?.let { Art.big[Art.key(it)] ?: Art.small[Art.key(it)] }
         val md = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, s?.title ?: "MPD")
             .putString(MediaMetadata.METADATA_KEY_ARTIST, s?.sub ?: (Conf.server?.label ?: ""))

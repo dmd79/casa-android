@@ -129,7 +129,7 @@ fun BarIcon(icon: ImageVector, desc: String, tint: Color = pal.onBar, onClick: (
 @Composable
 fun Thumb(s: Song, size: Dp, round: Dp = 6.dp, large: Boolean = false) {
     LaunchedEffect(s.file, Conf.cover) { Art.want(s, large) }
-    val k = Art.key(s.file)
+    val k = Art.key(s)
     val b = if (Conf.cover) (if (large) Art.big[k] ?: Art.small[k] else Art.small[k]) else null
     Box(Modifier.size(size).clip(RoundedCornerShape(round)).background(pal.btn), contentAlignment = Alignment.Center) {
         if (b != null) Image(b.asImageBitmap(), null, Modifier.size(size), contentScale = ContentScale.Crop)
