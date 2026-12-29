@@ -109,9 +109,10 @@ write(5000,True); shot('errore'); ck('5000 rifiutato -> %s'%sens(),sens()==37); 
 for _ in range(4): sh('adb shell input keyevent 67')
 sh('adb shell input text 52'); sh('adb shell input keyevent 66'); time.sleep(3); ck('corretto in 52 -> %s'%sens(),sens()==52)
 shot('dopo'); [(sh('adb shell input swipe 540 2200 540 1700 400'), time.sleep(1)) for _ in range(5)]; shot('fondo'); at('Display OLED'); time.sleep(4); shot('oled')
-OL='Sensibilità del VU'; ck('pagina display',OL in texts())
-v=sens(); at('Aumenta'); time.sleep(2); ck('display piu 1 -> %s'%sens(),sens()==v+1)
-write(64,False); ck('display 64 -> %s'%sens(),sens()==64); back()
+OL='Sensibilità · 16 barre'; ck('pagina display',OL in texts())
+def num(): return [int(s) for s,c in nodes() if s.isdigit() and c[0]>780 and c[1]>1300][:1]
+a0=num(); at('Aumenta'); time.sleep(3); ck('display piu 1 %s -> %s'%(a0,num()),num()[0]==a0[0]+1)
+write(64,False); ck('display 64 -> %s %s'%(num(),st()),num()==[64] and 64 in st()); shot('oled64'); back()
 if 'Copertina' not in texts(): back()
 ck('dal display torna al player','Copertina' in texts())
 home(); at('Deezer'); shot('deezer'); gear(); back(); p=find('Indietro'); say(texts()[:8]); hold(*p); ck('freccia tenuta premuta porta in home','Cartelle' in texts()); shot('home2')

@@ -69,7 +69,7 @@ fun NumberRow(title: String, value: Int, top: Int, key: Any, set: (Int) -> Unit)
     val live by rememberUpdatedState(now)
     val send by rememberUpdatedState(set)
     var bad by remember(key) { mutableStateOf(false) }
-    fun move(d: Int) { bad = false; asked = (live + d).coerceIn(1, top) }
+    fun move(d: Int) { bad = false; asked = ((asked ?: live) + d).coerceIn(1, top) }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
