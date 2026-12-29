@@ -1,0 +1,30 @@
+rete ok 0
+Performing Streamed Install
+Success
+
+  tocco Aggiungi un player [334, 675, 746, 801]
+  tocco Aggiungi [984, 350, 1034, 400]
+['In coda', 'Cartelle', 'Playlist', 'Radio', 'Cerca', 'Impostazioni', 'Nuovo player', 'Indietro', 'moOde', 'Nome (es. Salotto)', '10.0.2.2', 'Indirizzo', '6600', 'Porta', "Password (se c'è)", 'Deezer', 'servizio deezer-ponte sul player', '6611', 'Porta Deezer', '✓ risponde', 'Salva e usa', 'Posizione nel brano', 'nessun player: aggiungilo in Impostazioni', 'Precedente', 'Play o pausa', 'Stop', 'Successivo', 'Testo', 'Vai alla coda', 'Vista', 'Altro']
+ok   il ponte risponde
+  tocco Salva e usa [447, 1736, 633, 1789]
+ok   deezer suona
+[('Copertina', [60, 281, 1021, 1242]), ('Spettro', [60, 1274, 1021, 1754])]
+spettro [[60, 1274, 1021, 1754]]
+['Close sheet', 'Drag handle', 'Spettro', 'Vista', 'Solo copertina', 'Spettro sotto la copertina', 'Spettro sopra la copertina', 'Solo spettro', 'Aspetto', 'LED', 'LED tondi', 'Fluorescente', 'Stile', 'gli stessi del display']
+ok   dis-1 non si chiude
+['Pieno con picchi']
+spettro [[60, 1274, 1021, 1754]]
+['Close sheet', 'Drag handle', 'Spettro', 'Vista', 'Solo copertina', 'Spettro sotto la copertina', 'Spettro sopra la copertina', 'Solo spettro', 'Aspetto', 'LED', 'LED tondi', 'Fluorescente', 'Stile', 'gli stessi del display']
+ok   dis-10 non si chiude
+['Lama in piedi']
+spettro [[60, 1274, 1021, 1754]]
+['Close sheet', 'Drag handle', 'Spettro', 'Vista', 'Solo copertina', 'Spettro sotto la copertina', 'Spettro sopra la copertina', 'Solo spettro', 'Aspetto', 'LED', 'LED tondi', 'Fluorescente', 'Stile', 'gli stessi del display']
+ok   dis-15 non si chiude
+['Arco in piedi']
+spettro [[60, 1274, 1021, 1754]]
+['Close sheet', 'Drag handle', 'Spettro', 'Vista', 'Solo copertina', 'Spettro sotto la copertina', 'Spettro sopra la copertina', 'Solo spettro', 'Aspetto', 'LED', 'LED tondi', 'Fluorescente', 'Stile', 'gli stessi del display']
+ok   dis-19 non si chiude
+['Arco a specchio']
+spettro [[60, 1274, 1021, 1754]]
+['Close sheet', 'Drag handle', 'Spettro', 'Vista', 'Solo copertina', 'Spettro sotto la copertina', 'Spettro sopra la copertina', 'Solo spettro', 'Aspetto', 'LED', 'LED tondi', 'Fluorescente', 'Stile', 'gli stessi del display']
+ok   tutte non si chiude
