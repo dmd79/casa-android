@@ -230,44 +230,68 @@ def app_sens(s, conf):
     return f"sens_{64 if n != 32 and s['full_spectrum'] == 0 else 128}_{[6, 16, 32].index(n)}"
 
 
+def number(adjustment):
+    """Numero con i tasti - e +, che si puo' anche scrivere (Invio per confermare)."""
+    n = Gtk.SpinButton(adjustment=adjustment, numeric=True, digits=0, climb_rate=2, width_chars=4, valign=Gtk.Align.CENTER, update_policy=Gtk.SpinButtonUpdatePolicy.IF_VALID)
+    n.update_property([Gtk.AccessibleProperty.LABEL], ["Sensibilità"])
+    for c in list(n.observe_controllers()):
+        if isinstance(c, Gtk.EventControllerScroll):  # la rotella scorre la pagina, non cambia il valore
+            c.set_propagation_phase(Gtk.PropagationPhase.NONE)
+    return n
+
+
 def sensitivity(conf, ip):
-    """Cursore della sensibilita', la stessa per app e display. Torna (cursore, da chiamare se cambia lo stile, chiusura)."""
-    a = Gtk.Scale(adjustment=Gtk.Adjustment(lower=0, upper=100, step_increment=1, page_increment=10), draw_value=True, value_pos=Gtk.PositionType.RIGHT, width_request=190, sensitive=False)
+    """Cursore e numero della sensibilita', la stessa per app e display. Torna (comandi, da chiamare se cambia lo stile, chiusura)."""
+    a = Gtk.Scale(adjustment=Gtk.Adjustment(lower=0, upper=100, step_increment=1, page_increment=10), draw_value=False, width_request=130, hexpand=True)
+    n = number(Gtk.Adjustment(lower=1, upper=500, step_increment=1, page_increment=10))
+    for c in list(a.observe_controllers()):
+        if isinstance(c, Gtk.EventControllerScroll):
+            c.set_propagation_phase(Gtk.PropagationPhase.NONE)
+    box = Gtk.Box(spacing=8, sensitive=False)
+    box.append(a)
+    box.append(n)
     d = {"top": 500, "state": None, "fill": False, "at": 0}
 
     def value(v):  # corsa quadratica: i valori bassi, che sono i piu' usati, si scelgono con precisione
         return max(1, round(d["top"] * (v / 100) ** 2))
-    a.set_format_value_func(lambda _, v: str(value(v)) if d["state"] else "—")
 
     def show(s=None, err=None):
         if err:
-            a.set_sensitive(False)
-            a.set_tooltip_text(err)
+            box.set_sensitive(False)
+            box.set_tooltip_text(err)
             return
         s = d["state"] = s or d["state"]
         if not s or GLib.get_monotonic_time() < d["at"]:
             return
         k = app_sens(s, conf)
-        a.set_sensitive(True)
-        a.set_tooltip_text("La stessa del display: li cambia tutti e due")
+        box.set_sensitive(True)
+        box.set_tooltip_text("La stessa del display: li cambia tutti e due")
         d["fill"], d["top"] = True, 1000 if k == "sens_vu" else 500
+        n.set_range(1, d["top"])
+        n.set_value(s[k])
         a.set_value(100 * (s[k] / d["top"]) ** 0.5)
-        a.queue_draw()
         d["fill"] = False
 
-    def moved(_):
+    def moved(w):
         if d["fill"] or not d["state"]:
             return
+        d["fill"] = True  # cursore e numero si muovono insieme
+        if w is a:
+            n.set_value(value(a.get_value()))
+        else:
+            a.set_value(100 * (n.get_value() / d["top"]) ** 0.5)
+        d["fill"] = False
         d["at"] = mine = GLib.get_monotonic_time() + 2500000  # intanto non lo si sposta sotto le dita
 
         def go():
             if d["at"] == mine:
-                oled.ask(app_sens(d["state"], conf), value(a.get_value()))
+                oled.ask(app_sens(d["state"], conf), n.get_value_as_int())
             return False
         GLib.timeout_add(300, go)
     a.connect("value-changed", moved)
+    n.connect("value-changed", moved)
     oled = Oled(ip, show) if ip else None
-    return a, show, oled.close if oled else lambda: None
+    return box, show, oled.close if oled else lambda: None
 
 
 def options(widget, x, y, conf, changed, what, ip=None):
@@ -592,6 +616,9 @@ def oled_page(win, dialog, page, group, adw):
         return
     screen, style, bars = combo("Schermata", SCREENS, "screen"), combo("Stile", OLED_STYLES, "type"), combo("Barre", ["6", "16", "21"], "bars")
     sens_row, sens = slider(rows, "Sensibilità", 1, 500, 1, 0, lambda v: oled.ask(sens_key(view.s), round(v)))
+    sens.set_draw_value(False)
+    sens.set_size_request(200, -1)
+    sens_row.add_suffix(number(sens.get_adjustment()))
     r = adw.ActionRow(title="Salvaschermo", subtitle="Puntini a caso, contro la bruciatura dello schermo")
     for t, on in (("Accendi", True), ("Spegni", False)):
         b = Gtk.Button(label=t, valign=Gtk.Align.CENTER)
