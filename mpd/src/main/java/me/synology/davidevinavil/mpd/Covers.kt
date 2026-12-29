@@ -22,7 +22,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Copertine salvate sull'orologio: per ogni album (cartella) una miniatura da
+ * Copertine salvate sull'orologio: per ogni album una miniatura da
  * 72 px per gli elenchi e una da 450 px per il brano in riproduzione. Si
  * salvano sempre quelle viste; con "tutto in cache" un lavoro in sottofondo,
  * solo sul Wi-Fi dell'orologio, le scarica tutte e poi solo quelle nuove.
@@ -39,6 +39,10 @@ object Covers {
     private fun name(key: String) = MessageDigest.getInstance("SHA-1").digest((srv() + "|" + key.trim('/')).toByteArray()).joinToString("") { "%02x".format(it) }
     private fun f(key: String, big: Boolean): File = File(dirF ?: File("/dev/null"), name(key) + if (big) "_b.jpg" else "_s.jpg")
     private fun noneF(key: String): File = File(dirF ?: File("/dev/null"), name(key) + "_n")
+
+    /** Una per album: in una cartella ce ne possono essere tanti (una playlist salvata sul NAS). */
+    fun key(s: Song) = key(s.file.substringBeforeLast('/', s.file), s.album)
+    fun key(dir: String, album: String) = if (album.isBlank() || Deezer.mine(dir)) dir else dir.trim('/') + "\u0000" + album
 
     fun has(key: String) = f(key, false).exists()
     fun isNone(key: String) = noneF(key).exists()
@@ -131,11 +135,25 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             try {
                 try { m.cmd("binarylimit", "1048576") } catch (e: Exception) { }   // pezzi grandi: molti meno giri
                 val db = m.cmd("stats").toMap()["db_update"] ?: ""
-                val all = m.cmd("listall")
-                // cartelle con brani (= album) e il primo brano di ciascuna
+                // solo il nome dell'album: il resto non serve e con tanti brani peserebbe
+                try { m.cmd("tagtypes", "clear"); m.cmd("tagtypes", "enable", "Album") } catch (e: MpdError) { }
+                val all = m.cmd("listallinfo")
+                // cartelle e, dentro, album: il primo brano di ciascuno
                 val first = LinkedHashMap<String, String>()
-                for ((k, v) in all) if (k == "file" && !v.contains("://")) first.putIfAbsent(v.substringBeforeLast('/', ""), v)
-                first.remove("")
+                val albums = HashMap<String, MutableSet<String>>()
+                var file: String? = null; var album = ""
+                fun end() {
+                    val f = file ?: return
+                    val d = f.substringBeforeLast('/', "")
+                    if (d.isNotEmpty()) { first.putIfAbsent(d, f); first.putIfAbsent(Covers.key(d, album), f); albums.getOrPut(d) { HashSet() } += album }
+                    file = null; album = ""
+                }
+                for ((k, v) in all) when (k) {
+                    "file" -> { end(); if (!v.contains("://")) file = v }
+                    "directory", "playlist" -> end()
+                    "Album" -> if (album.isEmpty()) album = v
+                }
+                end()
                 val keys = first.keys.toList()
                 pr.edit().putInt("cv_tot", keys.size).apply()
                 var done = keys.count { Covers.has(it) || Covers.isNone(it) }
@@ -145,11 +163,15 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                     if (isStopped) return@withContext Result.retry()
                     if (Covers.has(k) || Covers.isNone(k)) continue
                     val f = first.getValue(k)
-                    val data = try { m.picture("albumart", f) ?: m.picture("readpicture", f) } catch (e: MpdError) { null }
+                    val dir = k.substringBefore('\u0000')
+                    val own = '\u0000' in k
+                    // un album solo nella cartella: e' la stessa della cartella, che viene prima nell'elenco
+                    if (own && albums[dir]?.size == 1 && (Covers.has(dir) || Covers.isNone(dir))) { if (Covers.has(dir)) Covers.copy(dir, k) else Covers.none(k); done++; continue }
+                    val data = try { if (own) m.picture("readpicture", f) ?: m.picture("albumart", f) else m.picture("albumart", f) ?: m.picture("readpicture", f) } catch (e: MpdError) { null }
                     if (data == null || Covers.save(k, data, big = false) == null) Covers.none(k)
                     else {
                         // anche le cartelle sopra (artista...): la copertina del primo album dentro
-                        var up = k.substringBeforeLast('/', "")
+                        var up = if (own) "" else k.substringBeforeLast('/', "")
                         while (up.isNotEmpty()) { Covers.copy(k, up); up = up.substringBeforeLast('/', "") }
                     }
                     done++

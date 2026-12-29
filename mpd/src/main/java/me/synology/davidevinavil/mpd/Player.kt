@@ -315,7 +315,7 @@ object Player {
         artJob?.cancel()
         arts.get(s.file)?.let { art = it; return }
         art = null
-        val album = s.file.substringBeforeLast('/', s.file)
+        val album = Covers.key(s)
         // su un collegamento a parte: i comandi non aspettano l'immagine
         artJob = scope.launch {
             val b = try {

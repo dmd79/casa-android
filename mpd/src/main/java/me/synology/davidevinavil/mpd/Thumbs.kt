@@ -35,7 +35,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object Thumbs {
     private const val PX = 72
-    private fun key(file: String) = file.substringBeforeLast('/', file)
     /** miniature pronte (per Compose) */
     val got = mutableStateMapOf<String, Bitmap>()
     private val cache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
@@ -46,7 +45,7 @@ object Thumbs {
     private val running = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun get(file: String): Bitmap? = got[key(file)]
+    fun get(s: Song): Bitmap? = got[Covers.key(s)]
 
     /** Gia' salvata sull'orologio (o nota senza copertina): letta in sottofondo, niente rete. */
     private fun disk(k: String): Boolean {
@@ -60,7 +59,7 @@ object Thumbs {
     /** Da chiamare quando la voce compare: le ultime richieste passano davanti (quelle che si vedono adesso). */
     @Synchronized fun want(s: Song) {
         if (!Conf.cover || s.stream) return
-        val k = key(s.file)
+        val k = Covers.key(s)
         if (got.containsKey(k) || k in none) return
         cache.get(k)?.let { got[k] = it; return }
         if (disk(k)) return
@@ -121,7 +120,7 @@ object Thumbs {
                     idle = 0
                     val b = try {
                         val file = if (f == "/") firstSong(m, k) else f
-                        file?.let { (m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { d -> Covers.save(k, d, big = false) ?: small(d) } }
+                        file?.let { (if ('\u0000' in k) m.picture("readpicture", it) ?: m.picture("albumart", it) else m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { d -> Covers.save(k, d, big = false) ?: small(d) } }
                     } catch (e: MpdError) { null }
                     synchronized(this) { if (b != null) { cache.put(k, b); got[k] = b } else { none += k; Covers.none(k) } }
                 }
@@ -150,7 +149,7 @@ object Thumbs {
 @Composable
 fun Thumb(s: Song, now: Boolean) {
     LaunchedEffect(s.file, Conf.cover) { Thumbs.want(s) }
-    val b = if (Conf.cover) Thumbs.get(s.file) else null
+    val b = if (Conf.cover) Thumbs.get(s) else null
     Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A3136)), contentAlignment = Alignment.Center) {
         if (b != null) Image(b.asImageBitmap(), null, Modifier.size(30.dp), contentScale = ContentScale.Crop)
         else Icon(painterResource(if (s.stream) R.drawable.ic_radio else R.drawable.ic_note), null, Modifier.size(16.dp), tint = GREY)
