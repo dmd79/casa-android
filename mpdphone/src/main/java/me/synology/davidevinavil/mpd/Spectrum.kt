@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -485,7 +486,8 @@ fun LyricsOptions() {
 fun OptionsSheet(what: Sheet, onDismiss: () -> Unit) =
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = if (pal.dark) Color(0xFF1F2329) else Color(0xFFF3F5FA)) {
         // al massimo mezzo schermo: lo spettro si vede mentre si sceglie
-        Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        val nav = LocalNav.current
+        Column(Modifier.imePadding().heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(when (what) { Sheet.COVER -> "Copertina"; Sheet.SPECTRUM -> "Spettro"; Sheet.LYRICS -> "Testo" }, color = pal.text, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 19.dp).padding(bottom = 6.dp))
             if (what != Sheet.LYRICS) Chips("Vista", SpMode.entries.map { it.label }, Conf.spMode.ordinal) { Conf.spMode(SpMode.entries[it]) }
             when (what) {
@@ -496,6 +498,8 @@ fun OptionsSheet(what: Sheet, onDismiss: () -> Unit) =
                 Sheet.SPECTRUM -> SpectrumOptions()
                 Sheet.LYRICS -> LyricsOptions()
             }
+            if (what == Sheet.SPECTRUM) SetRow("Display OLED", "›") { onDismiss(); nav.go("oled") }
+            SetRow("Tutte le impostazioni", "›") { onDismiss(); nav.go("settings") }
         }
     }
 

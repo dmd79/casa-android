@@ -127,7 +127,6 @@ fun PlayerTitle(nav: Nav, back: Boolean) {
     Box {
         Bar(Conf.server?.label ?: "MPD", onBack = if (back) ({ nav.back() }) else null, onTitle = { open = true }) {
             BarIcon(Icons.Filled.Search, "Cerca") { nav.go("search") }
-            BarIcon(Icons.Filled.Settings, "Impostazioni") { nav.go("settings") }
         }
         Menu(open, { open = false }, Conf.servers.map { s -> (if (s.id == Conf.server?.id) "✓ " else "") + s.label to { if (s.id != Conf.server?.id) { Conf.use(s.id); Player.restart() } } } +
             listOf("Gestisci player…" to { nav.go("servers") }))
@@ -277,7 +276,7 @@ fun QueueScreen(nav: Nav) {
     }
     Page({
         Box {
-            Bar("Coda", onBack = { nav.back() }) { DeezerTag(); if (!Deezer.active) BarIcon(Icons.Filled.MoreVert, "Altro") { menu = true } else Spacer(Modifier.width(14.dp)) }
+            Bar("Coda", onBack = { nav.back() }) { DeezerTag(); if (!Deezer.active) BarIcon(Icons.Filled.MoreVert, "Altro") { menu = true } }
             Menu(menu, { menu = false }, listOf("Salva come playlist" to { save = true }, "Svuota la coda" to { Player.clear() }))
         }
     }, nav) {
@@ -342,7 +341,7 @@ fun FilesScreen(path: String, nav: Nav) {
         if (r == null) fail = Player.info == null else { data = r; fail = false }
     }
     val d = data
-    Page({ Bar("Cartelle", sub = "per nome", onBack = { nav.back() }) { if (d != null) Text("${d.first.size + d.second.size}", color = pal.onBar, modifier = Modifier.padding(end = 16.dp)) } }, nav) {
+    Page({ Bar("Cartelle", sub = "per nome", onBack = { nav.back() }) { if (d != null) Text("${d.first.size + d.second.size}", color = pal.onBar, modifier = Modifier.padding(end = 4.dp)) } }, nav) {
         Column {
             Row(Modifier.fillMaxWidth().background(pal.head).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -384,7 +383,7 @@ fun FilesScreen(path: String, nav: Nav) {
 
 @Composable
 fun SearchScreen(nav: Nav) {
-    var q by remember { mutableStateOf("") }
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var res by remember { mutableStateOf<List<Song>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var how by remember { mutableStateOf<Song?>(null) }
@@ -397,13 +396,15 @@ fun SearchScreen(nav: Nav) {
             busy = false
         }
     }
+    LaunchedEffect(Unit) { go() }   // tornando qui da un'altra pagina si ritrova la ricerca
     Page({
         Row(Modifier.fillMaxWidth().background(pal.bar).statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", tint = pal.onBar) }
+            BackIcon { nav.back() }
             OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("titolo, artista, album…", color = pal.onBar2) }, modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = pal.onBar, unfocusedTextColor = pal.onBar, focusedBorderColor = pal.onBar2, unfocusedBorderColor = pal.onBar2, cursorColor = pal.onBar))
             BarIcon(Icons.Filled.Search, "Cerca") { go() }
+            GearIcon()
         }
     }, nav) {
         val r = res

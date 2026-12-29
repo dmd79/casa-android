@@ -84,7 +84,7 @@ fun LyricsScreen(nav: Nav) {
     Box(Modifier.fillMaxSize().background(Color(0xFF1B1A24))) {
         if (img != null && Build.VERSION.SDK_INT >= 31) Image(img.asImageBitmap(), null, Modifier.fillMaxSize().blur(60.dp), contentScale = ContentScale.Crop, alpha = 0.25f)
         Column(Modifier.fillMaxSize()) {
-            Bar(song?.title ?: "Testo", sub = song?.sub, onBack = { nav.back() }, bg = Color.Transparent, fg = fg) { DeezerTag(); Box(Modifier.size(14.dp)) }
+            Bar(song?.title ?: "Testo", sub = song?.sub, onBack = { nav.back() }, bg = Color.Transparent, fg = fg) { DeezerTag() }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures(onLongPress = { sheet = true }) }) {
                 if (Conf.lySpec) {
                     val bars = rememberBars(if (Conf.spType > 4) 2 else Conf.spBars); Luck.turn(song?.let { it.file + it.id })

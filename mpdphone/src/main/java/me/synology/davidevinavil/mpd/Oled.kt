@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,14 +69,9 @@ fun Sensitivity() {
     if (s == null) { Text("Sensibilità: " + (o.error ?: "cerco il display…"), color = pal.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 8.dp)); return }
     // la stessa scelta che fa deezer-ponte
     val key = if (Conf.spType > 4) "sens_vu" else "sens_" + (if (Conf.spBars != 32 && s.screen == 0) "64_" else "128_") + BARS.indexOf(Conf.spBars)
-    val top = if (key == "sens_vu") 1000f else 500f
+    val top = if (key == "sens_vu") 1000 else 500
     val v = s.j.getInt(key)
-    var asked by remember(key) { mutableStateOf<Int?>(null) }   // chiesto e non ancora confermato dal display
-    LaunchedEffect(v) { if (v == asked) asked = null }
-    LaunchedEffect(asked) { if (asked != null) { delay(4000); asked = null } }
-    // corsa quadratica: i valori bassi, che sono i piu' usati, si scelgono con precisione
-    fun value(p: Float) = Math.round(top * p * p).coerceAtLeast(1)
-    SlideRow("Sensibilità, anche del display", kotlin.math.sqrt((asked ?: v) / top), 0f..1f, { "${value(it)}" }) { asked = value(it); o.ask(key, value(it)) }
+    NumberRow("Sensibilità, anche del display", v, top, key) { o.ask(key, it) }
 }
 
 /** Comandi al display, uno alla volta: mpd_oled ne perde uno se ne arrivano due insieme. */
@@ -168,7 +164,7 @@ fun OledScreen(nav: Nav) = Page({ Bar("Display OLED", onBack = { nav.back() }) }
     val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(life, ready) { if (ready) life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { o.loop() } }
     val s = o.state
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column(Modifier.imePadding().verticalScroll(rememberScrollState())) {
         val note = if (!ready) "Il player non è collegato" else o.error ?: if (s == null) "Cerco il display…" else null
         if (s != null) OledView(s)
         if (note != null) Text(note, color = pal.sub, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 12.dp))
@@ -176,7 +172,7 @@ fun OledScreen(nav: Nav) = Page({ Bar("Display OLED", onBack = { nav.back() }) }
             ChooseRow("Schermata", listOf("Normale", "Grande", "Tutto spettro"), s.screen) { o.ask("screen", it) }
             ChooseRow("Stile", SP_STYLES, s.type) { o.ask("type", it) }
             if (!s.vu) ChooseRow("Barre", s.presets.map { "$it" }, s.preset) { o.ask("bars", it) }
-            SlideRow("Sensibilità " + if (s.vu) "del VU" else "· ${s.bars} barre", s.sens.toFloat(), 1f..(if (s.vu) 1000f else 500f), { "${it.toInt()}" }) { o.ask(s.sensKey, it.toInt()) }
+            NumberRow("Sensibilità " + if (s.vu) "del VU" else "· ${s.bars} barre", s.sens.toInt(), if (s.vu) 1000 else 500, s.sensKey) { o.ask(s.sensKey, it) }
             Row(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Salvaschermo", color = pal.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
                 OutlinedButton({ o.ask("saver", true) }) { Text("Accendi") }

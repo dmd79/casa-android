@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -106,7 +107,7 @@ fun MpdTheme(content: @Composable () -> Unit) {
 fun Bar(title: String, sub: String? = null, onBack: (() -> Unit)? = null, onTitle: (() -> Unit)? = null, bg: Color = pal.bar, fg: Color = pal.onBar,
         actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().background(bg).statusBarsPadding().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", tint = fg) } else Spacer(Modifier.width(12.dp))
+        if (onBack != null) BackIcon(fg, onBack) else Spacer(Modifier.width(12.dp))
         Row(Modifier.weight(1f).then(if (onTitle != null) Modifier.clickable(onClick = onTitle) else Modifier).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f, fill = false)) {
                 Text(title, color = fg, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -115,7 +116,27 @@ fun Bar(title: String, sub: String? = null, onBack: (() -> Unit)? = null, onTitl
             if (onTitle != null) Icon(Icons.Filled.ArrowDropDown, null, tint = fg)
         }
         actions()
+        GearIcon(fg)
     }
+}
+
+/** Freccia indietro: tenuta premuta porta alla pagina principale. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun BackIcon(tint: Color = pal.onBar, onBack: () -> Unit) {
+    val nav = LocalNav.current
+    val h = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).combinedClickable(onLongClickLabel = "Pagina principale",
+        onLongClick = { h.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); nav.home() }, onClick = onBack), contentAlignment = Alignment.Center) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", tint = tint)
+    }
+}
+
+/** Impostazioni da ogni pagina, tranne che dalle impostazioni stesse. */
+@Composable
+fun GearIcon(tint: Color = pal.onBar) {
+    val nav = LocalNav.current
+    if (!nav.inSettings) BarIcon(androidx.compose.material.icons.Icons.Filled.Settings, "Impostazioni", tint) { nav.go("settings") }
 }
 
 @Composable

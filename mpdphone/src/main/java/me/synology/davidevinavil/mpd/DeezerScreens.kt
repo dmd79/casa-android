@@ -218,11 +218,12 @@ fun DzSearchScreen(nav: Nav) {
     }
     Page({
         Row(Modifier.fillMaxWidth().background(pal.bar).statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", tint = pal.onBar) }
+            BackIcon { nav.back() }
             OutlinedTextField(DzKeep.q, { DzKeep.q = it }, singleLine = true, placeholder = { Text("cerca su Deezer…", color = pal.onBar2) }, modifier = Modifier.weight(1f).focusRequester(focus),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = pal.onBar, unfocusedTextColor = pal.onBar, focusedBorderColor = pal.onBar2, unfocusedBorderColor = pal.onBar2, cursorColor = pal.onBar))
             BarIcon(Icons.Filled.Search, "Cerca") { go() }
+            GearIcon()
         }
     }, nav) {
         Column {
