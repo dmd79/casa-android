@@ -78,7 +78,7 @@ val BAD: Color @Composable get() = if (pal.dark) Color(0xFFFF938C) else Color(0x
 
 class Tab(val id: String, val name: String, val icon: ImageVector)
 val TABS = listOf(Tab("queue", "In coda", Ic.queue), Tab("dz", "Deezer", Ic.headphones), Tab("files:", "Cartelle", Ic.folder), Tab("lists", "Playlist", Ic.list),
-    Tab("radio", "Radio", Ic.speaker), Tab("search", "Cerca", Ic.find), Tab("settings", "Impostazioni", Ic.gear))
+    Tab("radio", "Radio", Ic.speaker), Tab("search", "Cerca", Ic.search), Tab("settings", "Impostazioni", Ic.gear))
 
 /** Le sezioni, in alto. */
 @Composable

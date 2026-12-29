@@ -311,7 +311,7 @@ fun SearchField(q: String, set: (String) -> Unit, hint: String, m: Modifier = Mo
     androidx.compose.foundation.text.BasicTextField(q, set, m.height(42.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = pal.text, fontSize = 16.sp),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(pal.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go() }),
         decorationBox = { inner -> Row(Modifier.clip(RoundedCornerShape(6.dp)).background(pal.btn).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.find, null, Modifier.size(16.dp), tint = pal.sub)
+            Icon(Ic.search, null, Modifier.size(16.dp), tint = pal.sub)
             Box(Modifier.weight(1f).padding(start = 10.dp)) { if (q.isEmpty()) Text(hint, color = pal.sub, fontSize = 16.sp, maxLines = 1); inner() }
             if (q.isNotEmpty()) Ib(Ic.close, "Cancella", pal.sub, size = 34.dp, big = 14.dp) { set("") }
         } })

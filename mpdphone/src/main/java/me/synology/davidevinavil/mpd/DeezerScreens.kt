@@ -152,7 +152,7 @@ fun DeezerScreen(nav: Nav) {
     Page({
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(6.dp)).background(pal.btn).clickable { nav.go("dzsearch") }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.find, null, Modifier.size(16.dp), tint = pal.sub); Text(DzKeep.q.ifBlank { "Cerca su Deezer" }, color = pal.sub, fontSize = 16.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+                Icon(Ic.search, null, Modifier.size(16.dp), tint = pal.sub); Text(DzKeep.q.ifBlank { "Cerca su Deezer" }, color = pal.sub, fontSize = 16.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
             }
             Ib(if (Conf.dzGrid) Ic.list else Ic.grid, if (Conf.dzGrid) "Mostra a elenco" else "Mostra a icone") { Conf.dzGrid(!Conf.dzGrid) }
             Ib(Ic.refresh, "Ricarica playlist e album") { Deezer.reload() }

@@ -51,71 +51,70 @@ def field(l,v):
         if s==l: sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1); sh(f'adb shell input text "{v}"'); time.sleep(1); return
     say('campo?',l,texts())
 field('Nome (es. Salotto)','moOde'); field('Indirizzo','10.0.2.2'); sh('adb shell input keyevent 111'); time.sleep(3); shot('impostazioni'); say(texts()); ck('il ponte risponde','✓ risponde' in texts())
-mpc('play 1'); mpc('volume 42'); tap('Salva e usa'); time.sleep(5)
-def home():
-    for _ in range(6):
-        if 'Coda' in texts() and 'Cartelle' in texts(): return
-        sh('adb shell input keyevent 4'); time.sleep(1.2)
-        if PK not in sh('adb shell dumpsys activity activities | grep -m1 topResumed'): sh(f'adb shell am start -W -n {PK}/.MainActivity'); time.sleep(3)
-
-def olog(): return open('/tmp/oled.log').read().split('\n')[:-1]
-def st(): return [int(float(x)) for x in open('/tmp/state').read().split()]
-def hold(x,y): sh(f'adb shell input swipe {x} {y} {x} {y} 900'); time.sleep(1.5)
-def find(t,quiet=False):
-    for k in range(5):
-        l=nodes()
-        for s,b in l:
-            if s==t and b[3]-b[1]>20 and b[3]<2330: return (b[0]+b[2])//2,(b[1]+b[3])//2
-        if any(s=='Drag handle' for s,_ in l) or any(s=='Lancette in piedi' or s=='Pieno' for s,_ in l): sh('adb shell input swipe 540 2000 540 1500 500'); time.sleep(1)
-        else: time.sleep(1)
-    say('manca',t,texts()); return None
-def at(t):
-    p=find(t)
-    if p: sh(f'adb shell input tap {p[0]} {p[1]}'); time.sleep(2)
-def popup(t):
-    p=find(t)
-    if p: hold(*p)
-def last(): return [x for x in blog() if 'spettro' in str(x[0])][-1]
-mpc('stop'); home(); post('/play',{'ids':[102,104]}); time.sleep(3); tap('Canzone Deezer 2'); time.sleep(3); shot('sotto'); ck('spettro 32',last()==['spettro',32]); say(texts())
-b=[c for t,c in nodes() if t=='Spettro']; ck('due a uno',b and abs((b[0][2]-b[0][0])/(b[0][3]-b[0][1])-2)<.03); say(b)
-at('Spettro'); shot('solo'); at('Spettro'); ck('di nuovo insieme','Copertina' in texts()); at('Copertina'); time.sleep(1); shot('copertina'); ck('solo copertina',last()[0]=='spettro chiuso'); at('Copertina')
-def style(t): popup('Spettro'); at('Stile'); sh('adb shell input swipe 540 1600 540 900 400'); time.sleep(1); at(t)
-def sens(): return st()[10]
-def where(t,h=1):
-    b=[c for s,c in nodes() if s==t and c[3]-c[1]>4]; say('dove',t,b); return b
-home(); shot('home'); say(texts()); ck('un solo ingranaggio in alto',len([1 for s,c in nodes() if s=='Impostazioni' and c[1]<300])==1); at('Canzone Deezer 2')
-ck('player','Copertina' in texts()); shot('player')
-def gear():
-    g=[c for s,c in nodes() if s=='Impostazioni' and c[1]<300]
-    if not g: say('niente ingranaggio',texts()); return
-    sh(f'adb shell input tap {(g[0][0]+g[0][2])//2} {(g[0][1]+g[0][3])//2}'); time.sleep(2)
+mpc('play 1'); tap('Salva e usa'); time.sleep(5)
+def web(): return open('/tmp/web80.log').read().split('\n')[:-1]
+def sent(x): return any(x in l for l in web())
+def box(t,top=0,bot=2400): return [c for s,c in nodes() if s==t and c[3]-c[1]>4 and c[1]>=top and c[3]<=bot]
+def at(t,top=0,bot=2400,w=1.6):
+    for k in range(4):
+        b=box(t,top,bot)
+        if b: sh(f'adb shell input tap {(b[0][0]+b[0][2])//2} {(b[0][1]+b[0][3])//2}'); time.sleep(w); return True
+        time.sleep(1)
+    say('manca',t,texts()[:40]); return False
+def scrolla(t,volte=9):
+    for k in range(volte):
+        b=box(t,420,1930)
+        if b: return b[0]
+        sh('adb shell input swipe 540 1700 540 1000 500'); time.sleep(.8)
+    say('non lo trovo',t,texts()[:60])
+def premi(t):
+    b=scrolla(t)
+    if b: sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.6)
+def tab(t): at(t,0,400)
 def cov(): return [c for s,c in nodes() if s=='Copertina' and c[3]-c[1]>300]
-c1=cov(); sh('adb shell true'); at('Stop'); time.sleep(3); c2=cov(); shot('fermo'); ck('copertina uguale %s %s'%(c1,c2),c1==c2 and bool(c1)); at('Play o pausa'); time.sleep(3)
-gear(); ck('ingranaggio dal player','Display OLED' in texts() or 'Tema' in texts()); say(texts()); ck('nelle impostazioni non c e',not [1 for s,c in nodes() if s=='Impostazioni' and c[1]<300 and c[0]>600])
-back(); ck('torna al player','Copertina' in texts())
-at('Testo'); shot('testo'); gear(); back(); ck('torna al testo','Copertina' in texts() or 'Aspetto' in texts() or True); say(texts()[:6]); back()
-style('Lancette a specchio'); shot('popup'); say(texts())
-for t in ('Aumenta','Diminuisci'): where(t)
-v=sens(); at('Aumenta'); time.sleep(2); ck('piu 1 %s -> %s'%(v,sens()),sens()==v+1)
-at('Diminuisci'); time.sleep(2); ck('meno 1 -> %s'%sens(),sens()==v)
-p=find('Diminuisci'); sh(f'adb shell input swipe {p[0]} {p[1]} {p[0]} {p[1]} 2500'); time.sleep(2); ck('tenuto premuto -> %s'%sens(),sens()<v-10)
-def write(x,where_):
-    p=find('Sensibilità, anche del display') if where_ else find(OL)
-    c=[c for s,c in nodes() if c[0]>780 and abs((c[1]+c[3])//2-p[1])<60 and c[2]-c[0]<300]; say(c)
-    b=c[-1]; sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2); shot('tastiera'); say(sh('adb shell dumpsys input_method | grep -m1 mInputShown'))
-    sh(f'adb shell input text {x}'); time.sleep(1); shot('scritto'); sh('adb shell input keyevent 66'); time.sleep(3)
-write(37,True); ck('scritto 37 -> %s'%sens(),sens()==37)
-write(5000,True); shot('errore'); ck('5000 rifiutato -> %s'%sens(),sens()==37); ck('avviso',any('da 1 a 1000' in s for s in texts()))
-for _ in range(4): sh('adb shell input keyevent 67')
-sh('adb shell input text 52'); sh('adb shell input keyevent 66'); time.sleep(3); ck('corretto in 52 -> %s'%sens(),sens()==52)
-shot('dopo'); [(sh('adb shell input swipe 540 2200 540 1700 400'), time.sleep(1)) for _ in range(5)]; shot('fondo'); at('Display OLED'); time.sleep(4); shot('oled')
-OL='Sensibilità · 16 barre'; ck('pagina display',OL in texts())
-def num(): return [int(s) for s,c in nodes() if s.isdigit() and c[0]>780 and c[1]>1300][:1]
-a0=num(); at('Aumenta'); time.sleep(3); ck('display piu 1 %s -> %s'%(a0,num()),num()[0]==a0[0]+1)
-write(64,False); ck('display 64 con Invio -> %s'%num(),num()==[64] and 64 in st())
-p=find(OL); sh(f'adb shell input tap 930 {p[1]}'); time.sleep(2); sh('adb shell input text 77'); time.sleep(1); sh('adb shell input tap 940 2193'); time.sleep(3); shot('spunta'); ck('display 77 con la spunta -> %s'%num(),num()==[77] and 77 in st())
-back(); ck('dal display torna al player','Copertina' in texts())
-home(); at('Deezer'); shot('deezer'); gear(); back(); p=find('Indietro'); say(texts()[:8]); hold(*p); ck('freccia tenuta premuta porta in home','Cartelle' in texts()); shot('home2')
-at('Coda'); shot('coda'); say(texts()[:12]); back(); at('Cerca'); shot('cerca')
-say(sh('adb logcat -d -s AndroidRuntime:E'))
-say(sh('adb logcat -d -s AndroidRuntime:E'))
+def sez(t):
+    for k in range(5):
+        b=[c for c in box(t,300,560) if c[2]-c[0]>40]
+        if b and b[0][0]>=0 and b[0][2]<1060: sh(f'adb shell input tap {(b[0][0]+b[0][2])//2} {(b[0][1]+b[0][3])//2}'); time.sleep(2.5); return
+        sh('adb shell input swipe 900 440 400 440 300' if k<3 else 'adb shell input swipe 300 440 900 440 300'); time.sleep(.8)
+    say('sezione?',t,texts()[:30])
+say(texts()[:30]); tab('In coda'); shot('coda'); ck('schede',all(t in texts() for t in('In coda','Deezer','Cartelle','Playlist','Radio','Cerca','Impostazioni'))); ck('barra',all(t in texts() for t in('Stop','Precedente','Successivo','Testo','Altro')))
+tab('Cartelle'); shot('cartelle'); at('NAS',400); shot('cartella'); say(texts()[7:20]); at('Suona'); shot('dove-va'); back(); back()
+tab('Playlist'); shot('playlist'); at('Mia lista'); shot('lista'); ck('playlist aperta','Brano di prova numero 2' in texts()); at('Suona'); at('Sostituisci e suona'); time.sleep(2); ck('playlist suona','#1/2' in mpc('status'))
+mpc('clear'); mpc('add a.mp3 b01.mp3 b02.mp3 b03.mp3')
+tab('Radio'); time.sleep(2); shot('radio'); say(texts()[7:16]); ck('preferita','Preferita del telecomando' in texts())
+at('Radio Uno',400); time.sleep(3); say(mpc('status').split('\n')[:2]); ck('radio chiesta','127.0.0.1:9' in mpc('-f %file% playlist'))
+at('Aggiungi stazione'); time.sleep(1)
+for s,b in nodes():
+    if s=='Nome della radio': sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}')
+time.sleep(1); sh('adb shell input text nuova'); time.sleep(3); shot('cerca-radio'); at('Radio Nuova'); time.sleep(2); ck('radio salvata',sent('/api/radio/salva') and 'Radio Nuova' in texts())
+mpc('clear'); mpc('add a.mp3 b01.mp3 b02.mp3 b03.mp3')
+tab('Deezer'); time.sleep(3); shot('deezer'); say(texts()[7:24]); at('Lista Deezer 1'); time.sleep(2); shot('dz-lista'); at('Canzone Deezer 2'); at('Riproduci'); time.sleep(4)
+ck('deezer suona',dz()['state']=='playing'); shot('dz-suona')
+at('Canzone Deezer 2',1950); time.sleep(3); shot('player'); say(texts()); ck('mix in vista','Avvia mix' in texts() and 'Playlist' in texts()); ck('spia','Bit perfect' in texts())
+c1=cov(); at('Stop',1950); time.sleep(4); shot('player-fermo'); c2=cov(); ck('copertina uguale %s %s'%(c1,c2),c1==c2 and bool(c1)); ck('resta la canzone','Canzone Deezer 2' in texts() and dz()['state']=='stopped')
+at('Play o pausa'); time.sleep(4); ck('riparte',dz()['state']=='playing')
+at('Bit perfect'); shot('percorso'); at('Chiudi')
+at('Playlist'); time.sleep(2); shot('aggiungi'); at('Lista Deezer 2') if False else at('Lista Deezer 4'); time.sleep(2); ck('aggiunta a playlist',any(l[0]=='/playlist/add' for l in blog()))
+at('Avvia mix'); time.sleep(3); ck('mix',any(l[0]=='/play' and l[1].get('type')=='mix' for l in blog()))
+at('Testo',1950); time.sleep(3); shot('testo'); at('Spettro sotto la copertina'); shot('spettro'); at('Altro'); shot('altro'); back(); at('Torna agli elenchi'); ck('torna agli elenchi','In coda' in texts() and 'Impostazioni' in texts()); 
+tab('In coda'); time.sleep(2); shot('coda-dz')
+for t in('Sorgenti',):
+    tab('Impostazioni'); time.sleep(3); shot('imp-aspetto'); sez(t); shot('imp-sorgenti'); say(texts()[7:30])
+def scrivi(l,v):
+    for s,b in nodes():
+        if s==l: sh(f'adb shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1); sh(f'adb shell input text "{v}"'); time.sleep(.6); return
+    say('campo?',l,texts())
+at('Aggiungi cartella'); scrivi('Nome, per esempio Music','Due'); scrivi('Indirizzo del NAS','1.1.1.1'); scrivi('Cartella condivisa, per esempio /music','/x'); shot('nas'); at('Salva e prova'); time.sleep(2); shot('nas-errore'); ck('errore del NAS',any('il NAS non risponde' in t for t in texts())); at('Annulla')
+premi('Cambia account'); scrivi('Email','a@b.it'); scrivi('Password','sbagliata'); at('Collega'); time.sleep(2); shot('deezer-no'); ck('accesso rifiutato',any('non ha accettato' in t for t in texts())); at('Annulla')
+sez('Audio'); shot('imp-audio'); premi('Volume'); at('Regolabile'); shot('avviso-volume'); ck('avviso volume','Volume regolabile?' in texts() and not sent('"volume": "regolabile"')); at('Usa regolabile'); time.sleep(3); ck('volume chiesto',sent('"volume": "regolabile"'))
+premi('Avvia prova'); time.sleep(2); shot('prova'); ck('prova','nessun campione diverso' in texts() or scrolla('nessun campione diverso') is not None)
+sez('Telecomando'); shot('imp-tasti'); at('Acquisisci tutti i tasti'); time.sleep(1); shot('wizard'); time.sleep(7); shot('wizard-fine'); ck('tasti',sum('/api/tasto ' in l for l in web())==3)
+sez('Display'); time.sleep(3); shot('imp-display'); say(texts()[7:30]); at('Aumenta'); time.sleep(3); ck('sensibilita via porta 80',sent('save_sens') or sent('sens_vu')); premi('In stop'); at('Mai'); shot('avviso-oled'); ck('avviso oled','Display sempre acceso?' in texts()); at('Annulla')
+sez('Rete'); shot('imp-rete'); premi('Applica'); shot('avviso-rete'); at('Applica',800,1900); time.sleep(8); shot('rete-trovata'); ck('rete da confermare',not sent('/api/rete/conferma') and any('Vuoi tenere' in t for t in texts())); at('Conferma'); time.sleep(4); ck('rete confermata',sent('/api/rete/conferma'))
+sez('Sistema'); shot('imp-sistema'); say(texts()[7:40]); premi('Mostra registro'); time.sleep(1); ck('registro',scrolla('Aggiorna registro',4) is not None); premi('Cerca aggiornamenti di sistema'); time.sleep(2); shot('so'); ck('so chiede',any('3 pacchetti' in t for t in texts()) and not sent('/api/so/installa')); at('Annulla'); premi('Spegni'); shot('avviso-spegni'); ck('spegni chiede',not sent('/api/spegni')); at('Annulla')
+sez('Telefono'); shot('imp-telefono'); say(texts()[7:40])
+sh('adb shell settings put system font_scale 1.0; adb shell cmd uimode night yes'); time.sleep(3); shot('scuro-telefono'); tab('In coda'); time.sleep(2); shot('scuro-coda'); tab('Deezer'); time.sleep(2); shot('scuro-deezer'); sh('adb shell cmd uimode night no')
+# come con moOde: niente sulla porta 80
+sh('sudo pkill -f web80.py'); time.sleep(9); tab('Impostazioni'); time.sleep(2); shot('senza'); ck('senza pure-bit niente Rete','Rete' not in texts() and 'Sistema' not in texts() and 'Telefono' in texts()); sez('Audio'); ck('uscite','Uscita prova' in texts()); tab('Radio'); time.sleep(2); ck('radio di MPD','Radio Due' in texts())
+say(sh('adb logcat -d -s AndroidRuntime:E')); say([l for l in web() if 'password' in l.lower()][:2])
