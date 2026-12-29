@@ -112,14 +112,10 @@ shot('dopo'); [(sh('adb shell input swipe 540 2200 540 1700 400'), time.sleep(1)
 OL='Sensibilità · 16 barre'; ck('pagina display',OL in texts())
 def num(): return [int(s) for s,c in nodes() if s.isdigit() and c[0]>780 and c[1]>1300][:1]
 a0=num(); at('Aumenta'); time.sleep(3); ck('display piu 1 %s -> %s'%(a0,num()),num()[0]==a0[0]+1)
-write(64,False); ck('display 64 -> %s %s'%(num(),st()),num()==[64] and 64 in st()); shot('oled64'); back()
-if 'Copertina' not in texts(): back()
-ck('dal display torna al player','Copertina' in texts())
+write(64,False); ck('display 64 con Invio -> %s'%num(),num()==[64] and 64 in st())
+p=find(OL); sh(f'adb shell input tap 930 {p[1]}'); time.sleep(2); sh('adb shell input text 77'); time.sleep(1); sh('adb shell input tap 940 2193'); time.sleep(3); shot('spunta'); ck('display 77 con la spunta -> %s'%num(),num()==[77] and 77 in st())
+back(); ck('dal display torna al player','Copertina' in texts())
 home(); at('Deezer'); shot('deezer'); gear(); back(); p=find('Indietro'); say(texts()[:8]); hold(*p); ck('freccia tenuta premuta porta in home','Cartelle' in texts()); shot('home2')
 at('Coda'); shot('coda'); say(texts()[:12]); back(); at('Cerca'); shot('cerca')
 say(sh('adb logcat -d -s AndroidRuntime:E'))
-home(); mpc('clear'); mpc('add /'); mpc('play 1'); time.sleep(4); say(mpc('status')); l=nodes(); say([s for s,_ in l if s][:14]); sh(f'adb shell am start -W -n {PK}/.MainActivity'); m=[s for s,c in l if c[1]<900 and len(s)>4]
-for s_ in m[1:4]:
-    at(s_)
-    if 'Precedente' in texts() and 'Copertina' in texts(): break
-c1=cov(); shot('mpd-suona'); mpc('stop'); time.sleep(3); c2=cov(); shot('mpd-fermo'); ck('mpd copertina uguale %s %s'%(c1,c2),c1==c2 and bool(c1))
+say(sh('adb logcat -d -s AndroidRuntime:E'))

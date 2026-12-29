@@ -89,6 +89,7 @@ fun NumberRow(title: String, value: Int, top: Int, key: Any, set: (Int) -> Unit)
 @Composable
 private fun NumberField(title: String, now: Int, top: Int, key: Any, bad: Boolean, setBad: (Boolean) -> Unit, set: (Int) -> Unit) {
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()   // con una tastiera vera il rilascio di Invio finirebbe sulla freccia indietro
     var on by remember(key) { mutableStateOf(false) }
     var t by remember(key) { mutableStateOf(TextFieldValue("$now")) }
     LaunchedEffect(now, on) { if (!on) t = TextFieldValue("$now") }
@@ -103,7 +104,7 @@ private fun NumberField(title: String, now: Int, top: Int, key: Any, bad: Boolea
         },
         singleLine = true, textStyle = TextStyle(color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), cursorBrush = SolidColor(pal.accent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (good() != null) focus.clearFocus() else setBad(true) }),
+        keyboardActions = KeyboardActions(onDone = { if (good() != null) scope.launch { delay(200); focus.clearFocus() } else setBad(true) }),
         decorationBox = { inner -> Box(Modifier.border(if (on) 2.dp else 1.dp, if (bad) Color(0xFFD0402B) else if (on) pal.accent else pal.sub, RoundedCornerShape(8.dp)).padding(vertical = 9.dp, horizontal = 6.dp), contentAlignment = Alignment.Center) { inner() } })
 }
 
