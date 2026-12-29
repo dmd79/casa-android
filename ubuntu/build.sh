@@ -27,7 +27,7 @@ Version: $nome
 Architecture: all
 Maintainer: Davide <dmd79@users.noreply.github.com>
 Installed-Size: $(du -sk "$d/usr" | cut -f1)
-Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), libgtk-4-1 (>= 4.14), librsvg2-common
+Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), libgtk-4-1 (>= 4.14), librsvg2-common, pkexec | policykit-1
 Section: sound
 Priority: optional
 Homepage: https://github.com/dmd79/casa-android

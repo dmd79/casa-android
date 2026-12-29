@@ -1,7 +1,6 @@
 """Finestra dell'app."""
 import os
 import threading
-import urllib.request
 import weakref
 
 import gi
@@ -10,7 +9,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, NOME, VERSIONE, lyrics, mpd  # noqa: E402
+from . import APP_ID, NOME, VERSIONE, aggiorna, lyrics, mpd  # noqa: E402
+from .aggiorna import RELEASE  # noqa: E402
 from .art import Art  # noqa: E402
 from .conf import Conf  # noqa: E402
 from .deezer import Item, releases  # noqa: E402
@@ -23,7 +23,6 @@ from .spettro import Feed, Spectrum, Stage, options  # noqa: E402
 from .widgets import Cover, Grid, List, Row, Tree, button, clock, label, menu, touch  # noqa: E402
 
 V, H = Gtk.Orientation.VERTICAL, Gtk.Orientation.HORIZONTAL
-RELEASE = "https://github.com/dmd79/casa-android/releases/latest/download/"
 ICONS = {"album": "media-optical-cd-audio-symbolic", "playlist": "view-list-symbolic", "artist": "avatar-default-symbolic", "track": "folder-music-symbolic"}
 KINDS = {"album": "Album", "single": "Singolo", "ep": "EP", "compile": "Raccolta"}
 MONTHS = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
@@ -257,8 +256,8 @@ class Window(Adw.ApplicationWindow):
         self.feed = Feed(self._bars_got, self._bars_error)
         self.toasts = Adw.ToastOverlay()
         root = self.box = Gtk.Box(orientation=V)
-        self.banner = Adw.Banner(button_label="Scarica")
-        self.banner.connect("button-clicked", lambda *_: self.app.download())
+        self.banner = Adw.Banner(button_label="Aggiorna")
+        self.banner.connect("button-clicked", lambda *_: self.app.upgrade())
         self.root = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.SLIDE_UP_DOWN)
         self.toasts.set_child(self.root)  # sopra gli elenchi, non sopra i comandi
         self.bar = self._bar()
@@ -1446,7 +1445,7 @@ class Window(Adw.ApplicationWindow):
 class App(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID)
-        self.win, self.new = None, None
+        self.win, self.new, self.busy, self.told = None, None, False, None
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -1507,28 +1506,57 @@ class App(Adw.Application):
 
     def check(self, done=None):
         def run():
-            try:
-                with urllib.request.urlopen(RELEASE + "mpd-ubuntu-versione.txt", timeout=15) as r:
-                    n, _, name = r.read(200).decode().strip().partition(" ")
-                    r = (int(n), name)
-            except (OSError, ValueError):
-                r = None
+            r = aggiorna.versione()
 
             def show():
                 if r and r[0] > VERSIONE:
                     self.new = r
-                    if self.win:
-                        self.win.banner.set_title(f"È uscita la versione {r[1] or r[0]} di MPD")
-                        self.win.banner.set_revealed(True)
+                    if not self.busy:
+                        self.tell(f"È uscita la versione {r[1] or r[0]} di MPD", "Aggiorna")
                 if done:
                     done(r)
                 return False
             GLib.idle_add(show)
         threading.Thread(target=run, daemon=True).start()
 
-    def download(self):
-        Gtk.UriLauncher(uri=RELEASE + "MPD-Ubuntu.deb").launch(self.win, None, None)
-        self.win.toast("Scarico: poi apri il file e premi Installa")
+    def tell(self, text, button=None):
+        """Avviso in alto; lo segue anche la riga nelle impostazioni, se sono aperte."""
+        if self.win:
+            self.win.banner.set_title(text)
+            self.win.banner.set_button_label(button)
+            self.win.banner.set_revealed(True)
+        if self.told:
+            self.told(text, button)
+
+    def upgrade(self):
+        """Scarica, controlla, installa (la password la chiede Ubuntu) e riapre l'app."""
+        if self.busy:
+            return
+        if not aggiorna.puo():
+            Gtk.UriLauncher(uri=RELEASE + "MPD-Ubuntu.deb").launch(self.win, None, None)
+            self.win.toast("Scarico: poi apri il file e premi Installa")
+            return
+        self.busy = True
+
+        def end(ok, error):
+            self.busy = False
+            if ok:
+                aggiorna.riapri()
+                self.quit()
+            else:
+                self.tell(error or "Aggiornamento annullato", "Riprova" if error else "Aggiorna")
+            return False
+
+        def run():
+            ok = error = None
+            try:
+                ok = aggiorna.tutto(NOME, lambda t: GLib.idle_add(lambda: (self.tell(t), False)[1]))
+            except aggiorna.Fallito as e:
+                error = str(e)
+            except OSError as e:
+                error = f"Aggiornamento non riuscito: {e.strerror}"
+            GLib.idle_add(end, ok, error)
+        threading.Thread(target=run, daemon=True).start()
 
 
 def main():

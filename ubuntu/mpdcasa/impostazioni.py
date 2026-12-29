@@ -353,9 +353,20 @@ def settings(win):
     def checked(r):
         ver.set_subtitle("GitHub non risponde" if not r else f"C'è la versione {r[1] or r[0]}" if r[0] > VERSIONE else "È l'ultima versione")
         if r and r[0] > VERSIONE:
-            b.set_label("Scarica")
-    b.connect("clicked", lambda *_: win.app.download() if win.app.new else (ver.set_subtitle("Controllo…"), win.app.check(checked)))
+            b.set_label("Aggiorna")
+    b.connect("clicked", lambda *_: win.app.upgrade() if win.app.new else (ver.set_subtitle("Controllo…"), win.app.check(checked)))
     ver.add_suffix(b)
+
+    def told(text, button):
+        ver.set_subtitle(text)
+        b.set_label(button or "Attendi…")
+        b.set_sensitive(bool(button))
+    win.app.told = told
+    d.connect("closed", lambda *_: setattr(win.app, "told", None))
+    if win.app.busy:
+        told(win.app.win.banner.get_title(), None)
+    elif win.app.new:
+        checked(win.app.new)
     info.add(ver)
     if p.log:
         x = Adw.ExpanderRow(title="Registro Deezer", subtitle="Ultime volte che il ponte non ha risposto")
