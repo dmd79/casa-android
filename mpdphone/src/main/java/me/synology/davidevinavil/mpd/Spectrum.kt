@@ -231,7 +231,7 @@ fun DrawScope.spectrum(b: Bars, over: Boolean = false, at: Offset = Offset.Zero,
     if (n == 0 || box.width < 10 || box.height < 10) return
     val phase = (android.os.SystemClock.uptimeMillis() % 9000) / 9000f
     val alpha = if (over) Conf.spAlpha / 100f else 1f
-    if (style > 9) { needles(b, style, at, box, phase, alpha, false); return }
+    if (style > 9) { needles(b, style, at, box, phase, alpha); return }
     val look = Conf.spLook; val kind = style % 5; val vu = style > 4
     var x0 = at.x; var y0 = at.y; var w = box.width; var h = box.height
     if (!over) {   // il vetro nero del pannello
@@ -267,13 +267,13 @@ private fun angle(v: Float) = (-Math.PI / 2 + (v.coerceIn(0f, 1f) - 0.5) * 1.5).
 private fun deg(a: Float) = Math.toDegrees(a.toDouble()).toFloat()
 
 /**
- * Due VU a lancetta, sinistro e destro. mono = come li disegna mpd_oled, bianco su nero.
+ * Due VU a lancetta, sinistro e destro.
  * Coordinate del quadrante: lato s, centro (0, 0), perno in (0, py), scala in alto, lampadine in basso:
  * girandolo o specchiandolo si girano e si specchiano anche luce, ombre e riflesso.
  */
-fun DrawScope.needles(b: Bars, style: Int, at: Offset, box: Size, phase: Float, alpha: Float, mono: Boolean) {
+fun DrawScope.needles(b: Bars, style: Int, at: Offset, box: Size, phase: Float, alpha: Float) {
     b.frame
-    val gap = if (mono) 0f else box.width * 0.03f
+    val gap = box.width * 0.03f
     val s = minOf((box.width - gap) / 2, box.height); val py = s * 0.33f
     val light = Conf.spLight; val lamp = Conf.spLamp; val half = Offset(-s / 2, -s / 2); val whole = Size(s, s)
     val glass = Path().apply { addRoundRect(RoundRect(Rect(half, whole), CornerRadius(s * 0.04f))) }
@@ -285,7 +285,6 @@ fun DrawScope.needles(b: Bars, style: Int, at: Offset, box: Size, phase: Float, 
             rotate(turn, Offset.Zero)
             if (flip) scale(-1f, 1f, Offset.Zero)
         }) {
-            if (mono) { monoDial(s, py, a); return@withTransform }
             clipPath(glass) {
                 drawRect(if (light) (if (lamp < 3) Color(0xFFB89E6B) else Color(0xFFD9CCAB)) else Color(0xFF0D1113), half, whole)
                 if (lamp < 3) {   // con la musica forte la luce si rinforza un poco
@@ -371,20 +370,6 @@ private fun DrawScope.coil(s: Float) {
         if (i == 0) spring.moveTo(x, y) else spring.lineTo(x, y)
     }
     drawPath(spring, Color(0xFF5C4014), style = Stroke(maxOf(1f, s * 0.0045f)))
-}
-
-private fun DrawScope.monoDial(s: Float, py: Float, a: Float) {
-    val u = s / 64; val r = s * 0.70f; val w = Color.White
-    fun on(v: Float, d: Float) = Offset(kotlin.math.cos(angle(v)) * d, py + kotlin.math.sin(angle(v)) * d)
-    clipRect(-s / 2, -s / 2, s / 2, s / 2) {
-        scaleArc(w, py, r, 0f, 1f, u); scaleArc(w, py, r + u, 0.75f, 1f, u); drawCircle(w, 10 * u, Offset(0f, py), style = Stroke(u))
-        for (i in 0..8) drawLine(w, on(i / 8f, r - (if (i % 4 == 0) 5 else 3) * u), on(i / 8f, r), u)
-        withTransform({ translate(0f, py); rotate(deg(a) + 90f, Offset.Zero) }) {
-            drawRect(w, Offset(-u, -s * 0.59f), Size(2 * u, s * 0.59f))
-            for (i in 0..3) drawRect(w, Offset(-7 * u, (-3 + 2 * i) * u), Size(14 * u, u))
-            for (x in listOf(-7f, 6f)) drawRect(w, Offset(x * u, -3 * u), Size(u, 7 * u))
-        }
-    }
 }
 
 /** Un tocco lo ingrandisce o li rimette insieme, tenendo premuto si aprono le sue impostazioni. */

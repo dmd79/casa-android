@@ -8,6 +8,9 @@ from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango
 # gli stessi di mpd_oled, nello stesso ordine: 0-4 barre, 5-9 VU a colonne, 10-14 VU a lancetta (sinistra e destra)
 STYLES = ["Pieno", "Pieno con picchi", "Punti", "Invertito", "Invertito con picchi", "VU pieno", "VU con picchi", "VU punti", "VU invertito", "VU invertito con picchi",
           "Lancette in piedi", "Lancette capovolte", "Lancette coricate a sinistra", "Lancette coricate a destra", "Lancette a specchio"]
+# sul display le lancette sono stilizzate: 10-14 a lama, 15-19 con l'arco a blocchi
+OLED_STYLES = STYLES[:10] + ["Lama in piedi", "Lama capovolta", "Lama coricata a sinistra", "Lama coricata a destra", "Lama a specchio",
+                             "Arco in piedi", "Arco capovolto", "Arco coricato a sinistra", "Arco coricato a destra", "Arco a specchio"]
 # per ogni quadrante: gradi, e se e' speculare. Coricate, le lancette salgono sempre dal basso
 TURNS = [((0, False),) * 2, ((180, False),) * 2, ((-90, False),) * 2, ((90, True),) * 2, ((-90, False), (90, True))]
 LAMPS = [("warm", "Calda"), ("blue", "Blu"), ("green", "Verde"), ("off", "Spenta")]
@@ -200,13 +203,13 @@ class Painter:
     # Coordinate del quadrante: lato s, centro (0, 0), perno in (0, py), scala in alto, lampadine in basso.
     # Girandolo o specchiandolo si girano e si specchiano anche luce, ombre e riflesso.
 
-    def needles(self, sn, x, y, w, h, bars, conf, phase, over, widget, mono=False):
-        g = 0 if mono else w * 0.03
+    def needles(self, sn, x, y, w, h, bars, conf, phase, over, widget):
+        g = w * 0.03
         s = min((w - g) / 2, h)
         light, lamp, base = conf["sp_dial"] == "light", conf["sp_lamp"], conf["sp_base"]
         lamp = lamp if lamp in LIGHT else "off"
         base = base if base in dict(BASES) else "black"
-        key = ("dial", round(s), light, lamp, base, mono)
+        key = ("dial", round(s), light, lamp, base)
         if key != self.key:
             self.key, self.kept = key, {}
         if over:
@@ -220,13 +223,6 @@ class Painter:
             sn.rotate(deg)
             if flip:
                 sn.scale(-1, 1)
-            if mono:
-                sn.append_node(self._keep("dial", lambda q: self._mono_dial(q, s)))
-                sn.translate(point(0, py))
-                sn.rotate(math.degrees(a) + 90)
-                sn.append_node(self._keep("needle", lambda q: self._mono_needle(q, s)))
-                sn.restore()
-                continue
             k = Gsk.RoundedRect()
             k.init_from_rect(rect(-s / 2, -s / 2, s, s), s * 0.04)
             sn.push_rounded_clip(k)
@@ -358,28 +354,59 @@ class Painter:
         k.init_from_rect(rect(-s / 2, -s / 2, s, s), s * 0.04)
         sn.append_border(k, [max(1, s * 0.01)] * 4, [rgba((0.16, 0.18, 0.2))] * 4)
 
-    # come li disegna mpd_oled: bianco su nero
-    def _mono_dial(self, sn, s):
-        r, py = s * 0.70, s * 0.33
 
-        def at(v, d):
-            a = -math.pi / 2 + (v - 0.5) * 1.5
-            return math.cos(a) * d, py + math.sin(a) * d
-        w = (1, 1, 1)
-        arc(sn, 0, py, r, self._angle(0), self._angle(1), s / 64, w)
-        arc(sn, 0, py, r + s / 64, self._angle(0.75), self._angle(1), s / 64, w)
-        arc(sn, 0, py, 10 * s / 64, 0, 2 * math.pi, s / 64, w)
-        for i in range(9):
-            line(sn, *at(i / 8, r - (5 if i % 4 == 0 else 3) * s / 64), *at(i / 8, r), s / 64, w)
+def needle_dots(w, h, kind, values):
+    """Gli stessi punti di draw_needles in mpd_oled: due strumenti con cornice; kind 0-4 lama, 5-9 arco a blocchi."""
+    arc_, big, half, bottom, dots = kind > 4, h > 40, w // 2, h - 1, set()
+    for side in (0, 1):
+        to = ((0, 0), (1, 1), (2, 2), (3, 3), (2, 3))[kind % 5][side]
+        v = min(1.0, max(0.0, values[side]))
+        left = side * half + (2 if side else 0)
+        right = left + half - 3
+        for x in range(left + 2, right - 1):
+            dots |= {(x, 0), (x, bottom)}
+        for y in range(2, bottom - 1):
+            dots |= {(left, y), (right, y)}
+        dots |= {(left + 1, 1), (right - 1, 1), (left + 1, bottom - 1), (right - 1, bottom - 1)}
+        if to < 2:
+            r = min(h - 12, (half / 2 - (8 if big else 5)) / math.sin(0.8))
+            px, py, a0, a1 = (left + right) / 2, math.floor((h + r) / 2 + 0.5) - (1 if big else 0), -0.8, 0.8
+            if to:
+                py, a0, a1 = bottom - py, a0 + math.pi, a1 + math.pi
+        else:
+            r = min(half - (19 if big else 14), (h / 2 - 5) / math.sin(0.72))
+            m = (half - r - (6 if big else 3)) / 2 + (3 if big else 0)
+            py = bottom / 2
+            px, a0, a1 = (right - m, -math.pi / 2 - 0.72, -math.pi / 2 + 0.72) if to == 2 else (left + m, math.pi / 2 + 0.72, math.pi / 2 - 0.72)
+        span = a1 - a0
+        nx, ny = math.sin(a0 + span * v), -math.cos(a0 + span * v)
 
-    @staticmethod
-    def _mono_needle(sn, s):
-        u, w = s / 64, rgba((1, 1, 1))
-        sn.append_color(w, rect(-u, -s * 0.59, 2 * u, s * 0.59))
-        for i in range(4):
-            sn.append_color(w, rect(-7 * u, (-3 + 2 * i) * u, 14 * u, u))
-        sn.append_color(w, rect(-7 * u, -3 * u, u, 7 * u))
-        sn.append_color(w, rect(6 * u, -3 * u, u, 7 * u))
+        def dot(u, dist, plus=False):
+            a = a0 + span * u
+            x, y = math.floor(px + math.sin(a) * dist + 0.5), math.floor(py - math.cos(a) * dist + 0.5)
+            dots.update({(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)} if plus else {(x, y)})
+        blocks, thick = (14, 5) if big else (9, 3)
+        lit = math.floor(v * blocks + 0.5)
+        if arc_:
+            for i in range(lit, blocks):
+                dot((i + 0.58) / blocks, r - thick / 2)
+        else:
+            for i in range(9):
+                dot(i / 8, r - 1, big and i > 5)
+        start = ((0.3 if arc_ else 0.2) if big else 0.1) * r
+        end = r - (thick + (3 if big else 1) if arc_ else 6 if big else 4)
+        for y in range(1, bottom):
+            for x in range(left + 1, right):
+                dx, dy = x - px, y - py
+                along, across = dx * nx + dy * ny, abs(dy * nx - dx * ny)
+                on = start <= along <= end and across <= (0.72 if arc_ else (1.6 if big else 1.3) * (1.35 - 0.95 * along / r) + 0.12)
+                if not on and arc_ and r - thick < math.sqrt(dx * dx + dy * dy) <= r:
+                    a = math.atan2(dx, -dy) - a0
+                    p = (a - 2 * math.pi * math.floor((a + math.pi) / (2 * math.pi))) / span * blocks
+                    on = 0 <= p < lit and p - math.floor(p) > blocks * 1.15 / (r * abs(span))
+                if on:
+                    dots.add((x, y))
+    return dots
 
 
 def point(x, y):

@@ -7,7 +7,7 @@ import time
 
 from gi.repository import Adw, Gdk, GLib, Graphene, Gsk, Gtk, Pango
 
-from .disegni import BASES, DIALS, EFFECTS, HEX, LAMPS, LOOKS, STYLES, TINTS, Bars, Painter, rect, rgba
+from .disegni import BASES, DIALS, EFFECTS, HEX, LAMPS, LOOKS, OLED_STYLES, STYLES, TINTS, Bars, Painter, needle_dots, rect, rgba
 from .widgets import Cover, Full, button, popover
 
 MODES = [("both", "Sotto la copertina"), ("over", "Sopra la copertina"), ("only", "Da solo")]
@@ -480,7 +480,7 @@ class Screen(Gtk.Widget):
     def __init__(self, p):
         super().__init__(width_request=384, height_request=192, halign=Gtk.Align.CENTER, overflow=Gtk.Overflow.HIDDEN)
         self.add_css_class("oled")
-        self.p, self.s, self.bars, self.paint = p, None, Bars(), Painter()
+        self.p, self.s, self.bars = p, None, Bars()
 
     def do_measure(self, orientation, for_size):
         n = 384 if orientation == Gtk.Orientation.HORIZONTAL else 192
@@ -514,7 +514,17 @@ class Screen(Gtk.Widget):
         gap = 10 if style > 4 else {6: 6 if view else 2, 16: 2}.get(n, 1)
         w = n * ((w - gap * (n - 1)) // n) + gap * (n - 1)  # come sul display: barre di punti interi
         if dial:
-            self.paint.needles(sn, 0, 0, 128 if view else 64, h, self.bars, {"sp_type": style, "sp_dial": "dark", "sp_lamp": "off", "sp_base": "black", "sp_color": "white", "sp_look": "led"}, 0, False, None, True)
+            v = [x / 255 for x in self.bars.h] + [0, 0]
+            rows = {}  # punti vicini in una riga sola: molti meno rettangoli
+            for x, y in sorted(needle_dots(128 if view else 64, h, style - 10, v), key=lambda q: (q[1], q[0])):
+                last = rows.setdefault(y, [])
+                if last and last[-1][1] == x:
+                    last[-1][1] = x + 1
+                else:
+                    last.append([x, x + 1])
+            for y, l in rows.items():
+                for a, b in l:
+                    sn.append_color(white, rect(a, y, b - a, 1))
         else:
             sn.append_color(white, rect(0, h - 1, w, 1))
         if not dial and len(self.bars.h) == n:
@@ -580,7 +590,7 @@ def oled_page(win, dialog, page, group, adw):
         note.set_visible(True)
         rows.set_visible(False)
         return
-    screen, style, bars = combo("Schermata", SCREENS, "screen"), combo("Stile", STYLES, "type"), combo("Barre", ["6", "16", "21"], "bars")
+    screen, style, bars = combo("Schermata", SCREENS, "screen"), combo("Stile", OLED_STYLES, "type"), combo("Barre", ["6", "16", "21"], "bars")
     sens_row, sens = slider(rows, "Sensibilità", 1, 500, 1, 0, lambda v: oled.ask(sens_key(view.s), round(v)))
     r = adw.ActionRow(title="Salvaschermo", subtitle="Puntini a caso, contro la bruciatura dello schermo")
     for t, on in (("Accendi", True), ("Spegni", False)):
