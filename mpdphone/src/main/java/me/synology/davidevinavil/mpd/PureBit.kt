@@ -35,6 +35,8 @@ class Ora(val j: JSONObject) {
     val warn: String = j.str("dac_avviso")
     /** cambia quando qualcuno, da qui o da un'altra app, tocca le impostazioni (dalla 0.4.20) */
     val marks: String = j.optJSONObject("segni")?.let { it.str("impostazioni") + it.str("radio") }.orEmpty()
+    /** stato del DAC in parole (dalla 0.4.21) */
+    val dacNow: JSONObject? = j.optJSONObject("dac_adesso")
     val dac: String = j.optString("dac_stato")
     val out: JSONObject? = j.optJSONObject("uscita")
 }

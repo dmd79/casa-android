@@ -244,12 +244,12 @@ class PureBit:
         self.stazioni = None
         self.err = ""
         self.viste, self.segni = {}, None
-        self.lavori, self.sospeso, self.leggo, self.letto = {}, 0, False, 0.0
+        self.lavori, self.sospeso, self.leggo, self.letto, self.chiede = {}, 0, False, 0.0, False
         self.chiusa = False
         if not dialog:
             return
         c = self.p.connect("changed", lambda *_: self.quale() == "aud" and self.disegna())
-        t = GLib.timeout_add(2000, self._giro)
+        t = GLib.timeout_add(1000, self._giro)
 
         def via(*_):
             self.chiusa = True
@@ -311,6 +311,7 @@ class PureBit:
             return True
 
         def fine(r, e):
+            self.chiede = False
             if e or self.chiusa or self.sospeso:
                 return
             self.ora = r
@@ -318,7 +319,9 @@ class PureBit:
                 self.leggi()
             elif self.quale() == "aud":
                 self.disegna()
-        self._lancia(lambda: self.get("/api/ora", 6), fine)
+        if not self.chiede:
+            self.chiede = True
+            self._lancia(lambda: self.get("/api/ora", 6), fine)
         return True
 
     def fai(self, chi, busy, path, body=None, fatto=None, wait=60, dopo=None):
@@ -546,6 +549,8 @@ class PureBit:
     def _aud(self, x):
         a, f, o = x["audio"], x.get("formati") or {}, self.ora or {}
         d = self.p.dac or x.get("dac_info")
+        if d and o.get("dac_adesso"):  # dalla 0.4.21: lo stato arriva ogni secondo
+            d = d | o["dac_adesso"]
         r = []
         if d:
             fermo = d["stato"] != "sblocco"

@@ -56,7 +56,7 @@ private object X {
     fun again() { ver++ }
     /** Falso se il player non ce l'ha. */
     suspend fun readDac(): Boolean {
-        try { dac = PureBit.get("/api/dac", 6000) } catch (e: PbError) { return false } catch (e: IOException) { }
+        try { dac = PureBit.get("/api/dac", 6000) } catch (e: PbError) { return X.dac != null } catch (e: IOException) { }
         return true
     }
     suspend fun read() { try { j = PureBit.get("/api/stato").also { dac = it.optJSONObject("dac_info") }; err = null } catch (e: PbError) { err = PureBit.text(e) } catch (e: IOException) { err = PureBit.text(e) } }
@@ -256,7 +256,8 @@ private fun Block(b: JSONObject) = AlertDialog(onDismissRequest = Dia::close, ti
 private fun Sound(x: JSONObject) {
     val a = x.getJSONObject("audio"); val f = x.optJSONObject("formati") ?: JSONObject(); val names = f.keys().asSequence().toList()
     fun set(k: String, v: Any) { Player.say("Applico…", true); act("Fatto: la musica è in pausa", "/api/audio", k to v, wait = 90_000) }
-    X.dac?.let { Dac(it) }
+    // le parole arrivano ogni secondo con quello che suona; interruttori e registro da /api/dac
+    X.dac?.let { d -> Dac(PureBit.ora?.dacNow?.let { n -> JSONObject(d.toString()).apply { n.keys().forEach { put(it, n.get(it)) } } } ?: d) }
     PureBit.ora?.let { o -> if (o.song != null) { H("Adesso"); Card { steps(o).forEach { (n, v) -> CRow(n, null, v, pal.sub) } }; Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { Lamp(pal.text) } } }
     H("Uscita")
     Card {
