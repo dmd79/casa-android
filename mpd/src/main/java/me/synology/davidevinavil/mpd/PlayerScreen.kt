@@ -106,7 +106,7 @@ fun PlayerScreen(nav: NavController) {
         if (showVol && Conf.crown == Crown.VOLUME && !Deezer.active) { Box(Modifier.fillMaxSize().background(Color.Black)); VolumeFace(); return@BoxWithConstraints }
 
         if (st.duration > 0) Arc((now / st.duration).toFloat(), 5f, -90f, 360f)
-        Column(Modifier.fillMaxSize().padding(top = 15.dp * k), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(top = 18.dp * k), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(clock, fontSize = 12.sp, color = GREY)
                 if (Deezer.active) Text("Deezer", Modifier.padding(start = 6.dp).clip(CircleShape).background(Color(0xFF3C3489)).padding(horizontal = 7.dp), fontSize = 11.sp, color = Color(0xFFCECBF6))
@@ -124,20 +124,19 @@ fun PlayerScreen(nav: NavController) {
             Round(if (!st.going) R.drawable.ic_play else R.drawable.ic_pause, if (st.going) "Pausa" else "Riproduci", 64.dp * k, TEAL, INK, a, "Ferma", { Player.stopPlay() }) { Player.toggle() }
             Round(R.drawable.ic_next, "Brano successivo", 48.dp * k, alpha = 0.85f * a) { Player.next() }
         }
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp * k), horizontalAlignment = Alignment.CenterHorizontally) {
-            val canSeek = info == null && st.duration > 0 && st.state != "stop"
-            // un tocco sul tempo: la corona manda avanti e indietro
-            Text(if (info != null) "" else if (st.duration > 0) "${mmss(now)} / ${mmss(st.duration)}" else if (st.playing) mmss(now) else "",
-                Modifier.clip(CircleShape).then(if (canSeek) Modifier.clickable(onClickLabel = "Avanti e indietro con la corona") { seekSum = 0; seeking = true; seekTurn++ } else Modifier).padding(horizontal = 18.dp * k, vertical = 5.dp * k),
-                fontSize = 12.sp, color = if (canSeek) TEAL else GREY)
-            val mix = Deezer.track
-            Row(horizontalArrangement = Arrangement.spacedBy((if (mix != null) 8 else 14).dp * k), verticalAlignment = Alignment.CenterVertically) {
-                Round(R.drawable.ic_queue, "Coda", 40.dp * k, alpha = 0.85f) { nav.navigate("queue") }
-                // solo con Deezer: brani simili a quello in corso
-                if (mix != null) Round(R.drawable.ic_mix, "Avvia mix", 32.dp * k, Color(0xFF3C3489), Color(0xFFCECBF6), feel = true) { Player.deezer("mix avviato") { Deezer.mix(mix) } }
-                Round(R.drawable.ic_menu, "Menu", 40.dp * k, alpha = 0.85f) { nav.navigate("menu") }
-            }
-        }
+        val canSeek = info == null && st.duration > 0 && st.state != "stop"
+        // un tocco sul tempo: la corona manda avanti e indietro
+        Text(if (info != null) "" else if (st.duration > 0) "${mmss(now)} / ${mmss(st.duration)}" else if (st.playing) mmss(now) else "",
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 54.dp * k).clip(CircleShape).then(if (canSeek) Modifier.clickable(onClickLabel = "Avanti e indietro con la corona") { seekSum = 0; seeking = true; seekTurn++ } else Modifier).padding(horizontal = 18.dp * k, vertical = 5.dp * k),
+            fontSize = 12.sp, color = if (canSeek) TEAL else GREY)
+        // in basso seguono la curva: distanza dal centro + raggio del pulsante resta sotto 102,
+        // l'arco del brano comincia a 106 (misure del 45 mm)
+        val mix = Deezer.track
+        val x = if (mix != null) 38f else 25f; val y = if (mix != null) 73.5f else 78f; val side = if (mix != null) 38 else 40
+        Box(Modifier.align(Alignment.Center).offset((-x).dp * k, y.dp * k)) { Round(R.drawable.ic_queue, "Coda", side.dp * k, alpha = 0.85f) { nav.navigate("queue") } }
+        // solo con Deezer: brani simili a quello in corso
+        if (mix != null) Box(Modifier.align(Alignment.Center).offset(y = 85.dp * k)) { Round(R.drawable.ic_mix, "Avvia mix", 32.dp * k, Color(0xFF3C3489), Color(0xFFCECBF6), feel = true) { Player.deezer("mix avviato") { Deezer.mix(mix) } } }
+        Box(Modifier.align(Alignment.Center).offset(x.dp * k, y.dp * k)) { Round(R.drawable.ic_menu, "Menu", side.dp * k, alpha = 0.85f) { nav.navigate("menu") } }
     }
 }
 
