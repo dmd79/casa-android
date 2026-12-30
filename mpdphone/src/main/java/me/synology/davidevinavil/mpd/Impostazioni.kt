@@ -209,7 +209,7 @@ private fun Dac(d: JSONObject) {
     } }
     H("DAC")
     Card {
-        CRow("Stato", d.str("sotto"), d.str("valore"), if (s == "bloccato") BAD else if (s == "sblocco") Color(0xFFB57F00) else if (d.str("valore") == "Risponde") OKC else pal.sub)
+        CRow("Stato", d.str("sotto"), d.str("valore"), if (s == "bloccato") BAD else if (s == "sblocco") androidx.compose.ui.graphics.Color(0xFFB57F00) else if (d.str("valore") == "Risponde") OKC else pal.sub)
         CSwitch("Sblocca da solo", "Se smette di rispondere, gli toglie corrente per un secondo e la ridà", d.optBoolean("automatico")) { act(if (it) "Si sblocca da solo" else "Non si sblocca più da solo", "/api/dac", "automatico" to it) }
         if (d.optBoolean("riavvio")) CRow("Riavvia il player", "La musica si ferma per circa un minuto", "Riavvia", BAD, onClick = { Dia.ask("Riavviare il player?", "La musica si ferma per circa un minuto.", "Riavvia", true) { act("Riavvio…", "/api/spegni", "riavvia" to true) } })
         else CRow("Sblocca adesso", "La musica si ferma per qualche secondo", "Sblocca", onClick = { if (s != "sblocco") act("Sblocco il DAC…", "/api/dac") })
