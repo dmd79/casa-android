@@ -195,12 +195,48 @@ private fun DzLogin() {
     }
 }
 
+// ── DAC ───────────────────────────────────────────────────
+
+/** Stato, sblocco e registro: le parole le sceglie il player, uguali sulla pagina web e su Ubuntu. */
+@Composable
+private fun Dac(d: JSONObject) {
+    val ctx = LocalContext.current
+    val s = d.str("stato")
+    // mentre lo sblocca si segue, e si rilegge quando cambia
+    LaunchedEffect(PureBit.ora?.dac, PureBit.ora?.warn) { X.again() }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { u -> if (u != null) PureBit.act("Registro salvato") {
+        withContext(Dispatchers.IO) { val b = PureBit.file("/api/dac/registro"); ctx.contentResolver.openOutputStream(u)?.use { it.write(b) } ?: throw IOException("file") }
+    } }
+    H("DAC")
+    Card {
+        CRow("Stato", d.str("sotto"), d.str("valore"), if (s == "bloccato") BAD else if (s == "sblocco") Color(0xFFB57F00) else if (d.str("valore") == "Risponde") OKC else pal.sub)
+        CSwitch("Sblocca da solo", "Se smette di rispondere, gli toglie corrente per un secondo e la ridà", d.optBoolean("automatico")) { act(if (it) "Si sblocca da solo" else "Non si sblocca più da solo", "/api/dac", "automatico" to it) }
+        if (d.optBoolean("riavvio")) CRow("Riavvia il player", "La musica si ferma per circa un minuto", "Riavvia", BAD, onClick = { Dia.ask("Riavviare il player?", "La musica si ferma per circa un minuto.", "Riavvia", true) { act("Riavvio…", "/api/spegni", "riavvia" to true) } })
+        else CRow("Sblocca adesso", "La musica si ferma per qualche secondo", "Sblocca", onClick = { if (s != "sblocco") act("Sblocco il DAC…", "/api/dac") })
+    }
+    H("Ultimi blocchi")
+    val l = d.optJSONArray("blocchi").objects()
+    Card {
+        l.forEach { b -> CRow(b.str("quando"), b.str("testo"), "Mostra", onClick = { Dia.show { Block(b) } }) }
+        if (l.isEmpty()) CRow("Nessun blocco registrato") else CRow("Registro completo", "Da salvare o mandare", "Salva", onClick = { save.launch("pure-bit-dac.txt") })
+    }
+}
+
+@Composable
+private fun Block(b: JSONObject) = AlertDialog(onDismissRequest = Dia::close, title = { Text(b.str("quando")) }, text = {
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        Text(b.str("testo"), color = pal.text)
+        Text(b.str("righe"), color = pal.sub, fontSize = 11.5.sp, lineHeight = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp))
+    }
+}, confirmButton = { TextButton(Dia::close) { Text("Chiudi") } })
+
 // ── audio ─────────────────────────────────────────────────
 
 @Composable
 private fun Sound(x: JSONObject) {
     val a = x.getJSONObject("audio"); val f = x.optJSONObject("formati") ?: JSONObject(); val names = f.keys().asSequence().toList()
     fun set(k: String, v: Any) { Player.say("Applico…", true); act("Fatto: la musica è in pausa", "/api/audio", k to v, wait = 90_000) }
+    x.optJSONObject("dac_info")?.let { Dac(it) }
     PureBit.ora?.let { o -> if (o.song != null) { H("Adesso"); Card { steps(o).forEach { (n, v) -> CRow(n, null, v, pal.sub) } }; Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { Lamp(pal.text) } } }
     H("Uscita")
     Card {

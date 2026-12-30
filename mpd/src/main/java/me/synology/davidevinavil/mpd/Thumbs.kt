@@ -120,7 +120,7 @@ object Thumbs {
                     idle = 0
                     val b = try {
                         val file = if (f == "/") firstSong(m, k) else f
-                        file?.let { (if ('\u0000' in k) m.picture("readpicture", it) ?: m.picture("albumart", it) else m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { d -> Covers.save(k, d, big = false) ?: small(d) } }
+                        file?.let { (Player.ready?.get(it, true) ?: if ('\u0000' in k) m.picture("readpicture", it) ?: m.picture("albumart", it) else m.picture("albumart", it) ?: m.picture("readpicture", it))?.let { d -> Covers.save(k, d, big = false) ?: small(d) } }
                     } catch (e: MpdError) { null }
                     synchronized(this) { if (b != null) { cache.put(k, b); got[k] = b } else { none += k; Covers.none(k) } }
                 }

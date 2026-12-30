@@ -46,6 +46,11 @@ class Way(val net: Network?, val label: String, private val tunnel: Tunnel? = nu
     /** Internet (copertine, testi): dal telefono va bene la rete di Wear OS. */
     fun web(u: java.net.URL) = (net?.openConnection(u) ?: u.openConnection()) as java.net.HttpURLConnection
 
+    /** Pagina web del player (porta 80). */
+    fun page(host: String, path: String): java.net.HttpURLConnection =
+        if (tunnel != null) java.net.URL("http://127.0.0.1:${tunnel.port(host, 80)}$path").openConnection() as java.net.HttpURLConnection
+        else { val h = numeric(host) { net!!.getAllByName(it) }.hostAddress ?: host; web(java.net.URL("http://${if (':' in h) "[$h]" else h}$path")) }
+
     /** Perche' il telefono non arriva al player, se lo ha detto. */
     val why get() = tunnel?.error
 
@@ -53,9 +58,33 @@ class Way(val net: Network?, val label: String, private val tunnel: Tunnel? = nu
     fun release() { if (done.compareAndSet(false, true)) free() }
 }
 
+/**
+ * Copertine gia' pronte e rimpicciolite, se il player e' pure-bit (se no "off" e si
+ * chiedono a MPD come sempre). Null = non ce l'ha: si prova con MPD.
+ */
+class Ready(private val open: (String) -> java.net.HttpURLConnection) {
+    /** null = ancora da provare */
+    @Volatile private var on: Boolean? = null
+
+    /** Bloccante. small = 320 px, se no 1200. */
+    fun get(file: String, small: Boolean): ByteArray? {
+        if (on == false) return null
+        return try {
+            val c = open("/api/copertina?u=" + java.net.URLEncoder.encode(file, "UTF-8") + if (small) "&p=1" else "")
+            try {
+                c.connectTimeout = 4000; c.readTimeout = if (on == true) 20000 else 6000; c.useCaches = false
+                val ok = c.responseCode == 200
+                on = c.getHeaderField("Server").orEmpty().startsWith("pure-bit")
+                if (ok && on == true && c.contentType.orEmpty().startsWith("image/")) c.inputStream.use { it.readBytes() } else { c.errorStream?.use { it.readBytes() }; null }
+            } finally { c.disconnect() }
+        } catch (e: IOException) { if (on == null) on = false; null }
+    }
+}
+
 /** Collegamento pronto: uno per i comandi e uno che aspetta le novita' (idle). */
 class Link(val server: Server, val way: Way, val m: Mpd, val idle: Mpd, val ms: Int) {
     fun close() { m.close(); idle.close(); way.release() }
+    val ready = Ready { way.page(server.host, it) }
     fun openExtra() = Net.mpd(way, server, 4000, 15000)
 }
 

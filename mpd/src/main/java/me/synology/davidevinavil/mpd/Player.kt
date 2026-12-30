@@ -269,6 +269,9 @@ object Player {
     private suspend fun soon(): Link? = if (off) null else withTimeoutOrNull(10_000) { combine(link, snapshotFlow { off }) { l, o -> l to o }.first { it.first != null || it.second }.first }
 
     /** Letture lunghe (coda intera): su un collegamento a parte, cosi' i comandi non aspettano. */
+    /** Copertine gia' pronte, se il player e' pure-bit. */
+    val ready get() = link.value?.ready
+
     suspend fun <T> big(block: (Mpd) -> T): T? {
         val l = link.value ?: soon() ?: return null
         return try { withContext(Dispatchers.IO) { val m = l.openExtra(); try { m.light(); block(m) } finally { m.close() } } }
@@ -351,6 +354,7 @@ object Player {
                 withContext(Dispatchers.IO) {
                     // gia' sull'orologio: subito, senza rete
                     Covers.big(album) ?: if (Deezer.mine(album)) dzCover(album)?.let { d -> Covers.save(album, d); shrink(d) } else run {
+                        l.ready.get(s.file, false)?.let { d -> Covers.save(album, d); return@run shrink(d) }
                         val m = l.openExtra()
                         try { (m.picture("readpicture", s.file) ?: m.picture("albumart", s.file))?.let { d -> Covers.save(album, d); shrink(d) } } finally { m.close() }
                     }

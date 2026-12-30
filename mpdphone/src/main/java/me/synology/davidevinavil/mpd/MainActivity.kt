@@ -8,7 +8,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -123,9 +127,13 @@ fun App(nav: Nav, exit: () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(LocalNav provides nav) {
         Box(Modifier.fillMaxSize().background(pal.bg)) {
             androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().imePadding()) {
-                if (nav.stage == null) Tabs(nav)
-                Box(Modifier.weight(1f)) { keep.SaveableStateProvider(nav.top) { Screen(nav) } }
-                if (!typing) PlayBar(nav)
+                val warn = PureBit.ora?.warn.orEmpty().takeIf { PureBit.on }.orEmpty()
+                if (warn.isNotEmpty()) DacBar(warn, PureBit.ora?.dac == "bloccato") { Section.now = "aud"; nav.go("settings") }
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f).then(if (warn.isNotEmpty()) Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars) else Modifier)) {
+                    if (nav.stage == null) Tabs(nav)
+                    Box(Modifier.weight(1f)) { keep.SaveableStateProvider(nav.top) { Screen(nav) } }
+                    if (!typing) PlayBar(nav)
+                }
             }
             Note(Modifier.align(Alignment.TopCenter))
         }
@@ -133,6 +141,12 @@ fun App(nav: Nav, exit: () -> Unit) {
         Dia.now?.invoke()
     }
 }
+
+/** Il DAC non risponde: in alto finche' non si risolve; toccandola, le impostazioni. */
+@Composable
+private fun DacBar(t: String, stuck: Boolean, open: () -> Unit) =
+    Text(t, color = if (stuck) Color.White else Color(0xFF241C00), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().background(if (stuck) Color(0xFFC01C28) else Color(0xFFE5A50A)).clickable(onClick = open).statusBarsPadding().padding(horizontal = 14.dp, vertical = 11.dp).semantics { liveRegion = LiveRegionMode.Polite })
 
 /** Com'e' andata l'ultima azione: su tutte le pagine, in alto per non coprire i comandi. */
 @Composable

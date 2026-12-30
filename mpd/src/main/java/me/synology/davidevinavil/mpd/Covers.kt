@@ -132,6 +132,7 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         val w = try { Net.wifi(ctx, "copertine in carica") } catch (e: Exception) { return@withContext Result.retry() }
         try {
             val m = Net.mpd(w, s, 5000, 30000)
+            val ready = Ready { w.page(s.host, it) }
             try {
                 try { m.cmd("binarylimit", "1048576") } catch (e: Exception) { }   // pezzi grandi: molti meno giri
                 val db = m.cmd("stats").toMap()["db_update"] ?: ""
@@ -167,7 +168,7 @@ class CoverWork(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                     val own = '\u0000' in k
                     // un album solo nella cartella: e' la stessa della cartella, che viene prima nell'elenco
                     if (own && albums[dir]?.size == 1 && (Covers.has(dir) || Covers.isNone(dir))) { if (Covers.has(dir)) Covers.copy(dir, k) else Covers.none(k); done++; continue }
-                    val data = try { if (own) m.picture("readpicture", f) ?: m.picture("albumart", f) else m.picture("albumart", f) ?: m.picture("readpicture", f) } catch (e: MpdError) { null }
+                    val data = try { ready.get(f, true) ?: if (own) m.picture("readpicture", f) ?: m.picture("albumart", f) else m.picture("albumart", f) ?: m.picture("readpicture", f) } catch (e: MpdError) { null }
                     if (data == null || Covers.save(k, data, big = false) == null) Covers.none(k)
                     else {
                         // anche le cartelle sopra (artista...): la copertina del primo album dentro

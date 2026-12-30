@@ -92,7 +92,10 @@ object Art {
                     val b = fromDisk(k, large) ?: try {
                         if (noneF(k).exists()) null else {
                             val file = if (src == "/") firstSong(m, k) else src
-                            file?.let { if ('\u0000' in k) m.picture("readpicture", it) ?: m.picture("albumart", it) else m.picture("albumart", it) ?: m.picture("readpicture", it) }?.let { save(k, it, large) }
+                            file?.let { x ->
+                                PureBit.covers.get(x, !large)?.let { save(k, it, large, large) }
+                                    ?: (if ('\u0000' in k) m.picture("readpicture", x) ?: m.picture("albumart", x) else m.picture("albumart", x) ?: m.picture("readpicture", x))?.let { save(k, it, large) }
+                            }
                         }
                     } catch (e: MpdError) { null }
                     synchronized(this) {
@@ -110,9 +113,10 @@ object Art {
 
     private fun fromDisk(k: String, large: Boolean): Bitmap? = f(k, large).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
-    private fun save(k: String, d: ByteArray, large: Boolean): Bitmap? {
+    /** full = [d] basta anche per la grande (quella piccola di pure-bit no). */
+    private fun save(k: String, d: ByteArray, large: Boolean, full: Boolean = true): Bitmap? {
         val s = scaled(d, SMALL) ?: return null
-        val b = scaled(d, BIG)
+        val b = if (full) scaled(d, BIG) else null
         try {
             f(k, false).outputStream().use { s.compress(Bitmap.CompressFormat.JPEG, 88, it) }
             b?.let { x -> f(k, true).outputStream().use { x.compress(Bitmap.CompressFormat.JPEG, 85, it) } }

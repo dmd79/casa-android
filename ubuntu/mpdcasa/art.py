@@ -90,12 +90,12 @@ class Art:
         except GLib.Error:
             return None
 
-    def _save(self, k, data, big):
+    def _save(self, k, data, big, small=False):
         r = None
         try:
             os.makedirs(CACHE, exist_ok=True)
             pix = GdkPixbuf.Pixbuf.new_from_stream(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data)), None)
-            for b, px in ((False, SMALL), (True, BIG)):
+            for b, px in ((False, SMALL),) if small else ((False, SMALL), (True, BIG)):
                 z = px / min(pix.get_width(), pix.get_height())
                 x = pix.scale_simple(max(1, round(pix.get_width() * z)), max(1, round(pix.get_height() * z)), GdkPixbuf.InterpType.BILINEAR) if z < 1 else pix
                 if x.get_has_alpha():
@@ -142,8 +142,9 @@ class Art:
                     if m:
                         src = src or self._first(m, k[4:])
                         modi = ("readpicture", "albumart") if "\0" in k else ("albumart", "readpicture")
-                        data = (m.picture(modi[0], src) or m.picture(modi[1], src)) if src else None
-                        pix = self._save(k, data, big) if data else None
+                        ready = s.cover(src, not big) if src else None
+                        data = ready or (m.picture(modi[0], src) or m.picture(modi[1], src)) if src else None
+                        pix = self._save(k, data, big, ready and not big) if data else None
                         missing = not pix
                 except MpdError:
                     missing = True

@@ -31,6 +31,9 @@ class Ora(val j: JSONObject) {
     /** volume al 100%, escluso */
     val fixed = j.optBoolean("fisso")
     val library = j.optBoolean("libreria")
+    /** avviso sul DAC, solo quando qualcosa non va */
+    val warn: String = j.str("dac_avviso")
+    val dac: String = j.optString("dac_stato")
     val out: JSONObject? = j.optJSONObject("uscita")
 }
 
@@ -45,6 +48,9 @@ object PureBit {
     var ver by mutableStateOf(0); private set
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val kick = Channel<Unit>(Channel.CONFLATED)
+
+    /** Copertine gia' pronte: si riparte da capo a ogni collegamento. */
+    @Volatile var covers = Ready { Player.local(80, it) }; private set
 
     fun hide() { on = false; ora = null }
     fun wake() { kick.trySend(Unit) }
@@ -67,6 +73,12 @@ object PureBit {
         return j
     }
 
+    /** Un file di testo, com'e'. */
+    fun file(path: String): ByteArray {
+        val c = Player.local(80, path)
+        try { c.connectTimeout = 5000; c.readTimeout = 20_000; if (c.responseCode != 200) throw IOException("${c.responseCode}"); return c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
+    }
+
     suspend fun get(path: String, wait: Int = 20_000) = withContext(Dispatchers.IO) { call(path, null, wait) }
     suspend fun post(path: String, vararg p: Pair<String, Any?>, wait: Int = 60_000) = withContext(Dispatchers.IO) { call(path, JSONObject().apply { p.forEach { put(it.first, it.second ?: JSONObject.NULL) } }, wait) }
 
@@ -87,6 +99,7 @@ object PureBit {
     /** Finche' il collegamento a MPD e' aperto. Se sulla porta 80 c'e' altro (moOde) non si insiste. */
     suspend fun run(visible: () -> Boolean) {
         var fails = 0
+        covers = Ready { Player.local(80, it) }
         try {
             while (true) {
                 if (!visible() && on) { kick.receive(); continue }
@@ -130,3 +143,26 @@ object PureBit {
 fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k)
 fun org.json.JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 fun org.json.JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { getString(it) }
+
+/**
+ * Copertine gia' pronte e rimpicciolite, se il player e' pure-bit (se no "off" e si
+ * chiedono a MPD come sempre). Null = non ce l'ha: si prova con MPD.
+ */
+class Ready(private val open: (String) -> java.net.HttpURLConnection) {
+    /** null = ancora da provare */
+    @Volatile private var on: Boolean? = null
+
+    /** Bloccante. small = 320 px, se no 1200. */
+    fun get(file: String, small: Boolean): ByteArray? {
+        if (on == false) return null
+        return try {
+            val c = open("/api/copertina?u=" + java.net.URLEncoder.encode(file, "UTF-8") + if (small) "&p=1" else "")
+            try {
+                c.connectTimeout = 4000; c.readTimeout = if (on == true) 20000 else 6000; c.useCaches = false
+                val ok = c.responseCode == 200
+                on = c.getHeaderField("Server").orEmpty().startsWith("pure-bit")
+                if (ok && on == true && c.contentType.orEmpty().startsWith("image/")) c.inputStream.use { it.readBytes() } else { c.errorStream?.use { it.readBytes() }; null }
+            } finally { c.disconnect() }
+        } catch (e: IOException) { if (on == null) on = false; null }
+    }
+}

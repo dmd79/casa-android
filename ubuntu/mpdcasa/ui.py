@@ -18,7 +18,7 @@ from .disegni import Bars, Luck  # noqa: E402
 from .impostazioni import edit_player, settings  # noqa: E402
 from .mpd import END, REPLACE, START  # noqa: E402
 from .mpris import Mpris  # noqa: E402
-from .player import Player  # noqa: E402
+from .player import OFF, Player  # noqa: E402
 from .spettro import Feed, Spectrum, Stage, options  # noqa: E402
 from .widgets import Cover, Grid, List, Row, Tree, button, clock, label, menu, touch  # noqa: E402
 
@@ -31,6 +31,9 @@ SECTIONS = [("coda", "In coda", "view-list-ordered-symbolic"), ("deezer", "Deeze
 VIEWS = [("list", "Solo elenco"), ("song", "Elenco e brano in esecuzione"), ("cover", "Copertina a tutta finestra"), ("text", "Testo della canzone"), ("spec", "Spettro")]
 BIG = ("cover", "spec")  # viste a tutta finestra: i comandi compaiono muovendo il mouse
 CSS = """
+banner.dac > revealer > widget { background: #e5a50a; color: #241c00; }
+banner.dac.bloccato > revealer > widget { background: #c01c28; color: #fff; }
+
 .elenco { background: none; }
 .elenco > row { border-radius: 8px; margin: 1px 8px; padding: 5px 8px; }
 .avviso { background: alpha(black, 0.7); color: white; padding: 14px 20px; border-radius: 12px; }
@@ -112,7 +115,7 @@ class Page(Adw.NavigationPage):
         b = Gtk.Button(label="Riprova", halign=Gtk.Align.CENTER)
         b.add_css_class("pill")
         b.connect("clicked", lambda *_: self.reload())
-        self.message("Non riesco a leggere", err, "dialog-warning-symbolic", b if self.load else None)
+        self.message(*((OFF, "") if err == OFF else ("Non riesco a leggere", err)), "dialog-warning-symbolic", b if self.load else None)
 
     def reload(self):
         if self.load:
@@ -261,7 +264,9 @@ class Window(Adw.ApplicationWindow):
         self.root = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.SLIDE_UP_DOWN)
         self.toasts.set_child(self.root)  # sopra gli elenchi, non sopra i comandi
         self.bar = self._bar()
-        for x in (self.banner, self.toasts, self.bar):
+        self.dac_banner = Adw.Banner(button_label="Dettagli")
+        self.dac_banner.connect("button-clicked", lambda *_: settings(self, "mpd"))
+        for x in (self.dac_banner, self.banner, self.toasts, self.bar):
             root.append(x)
         self.set_content(root)
         self.root.add_named(self._home(), "home")
@@ -441,6 +446,8 @@ class Window(Adw.ApplicationWindow):
                 w.queue_draw()
 
     def _bars_error(self, text):
+        if text and self.p.off:
+            text = OFF
         self.sc_note.set_label(text)
         self.sc_note.set_visible(bool(text) and self.view == "spec")
 
@@ -675,7 +682,12 @@ class Window(Adw.ApplicationWindow):
     def refresh(self):
         p, st, s = self.p, self.p.status, self.p.song
         self.head.set_subtitle(p.name if p.ready else p.info or "")
-        self.head.set_tooltip_text(None if p.ready else p.info)
+        self.head.set_tooltip_text(None if p.ready else p.cause if p.off else p.info)
+        warn = (p.dac or {}).get("avviso") if p.ready else None
+        if warn:
+            self.dac_banner.set_title(warn)
+            self.dac_banner.set_css_classes(["dac", p.dac["stato"]])
+        self.dac_banner.set_revealed(bool(warn))
         self.sections()
         Luck.turn(s and (s.file, s.id))
         on = s and st.state != "stop"

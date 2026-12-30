@@ -2,10 +2,15 @@
 Motore dell'app: collegamento a MPD e al ponte Deezer, stato di chi suona, comandi.
 La rete sta sempre fuori dal filo della finestra; i segnali arrivano nel filo della finestra.
 """
+import http.client
+import json
 import queue as q
 import socket
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 from gi.repository import GLib, GObject
 
@@ -13,6 +18,9 @@ from . import mpd
 from .conf import label
 from .deezer import Api, DzError, State
 from .mpd import Mpd, MpdError, Status
+
+OFF = "Disconnesso"
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # il player e' in casa: niente proxy
 
 
 def why(e, s=None):
@@ -36,6 +44,10 @@ def address(host):
     return next((a for a in l if a[0] == socket.AF_INET), l[0])[4][0]
 
 
+class PbError(Exception):
+    """pure-bit ha detto di no."""
+
+
 class Session:
     """Un collegamento al player: comandi, attesa delle novita', Deezer. Se cade una parte, cade tutto e si ricomincia."""
 
@@ -44,6 +56,7 @@ class Session:
         ip = address(server["host"])
         self.ip = ip
         self.dead = threading.Event()
+        self.ready = None  # copertine da pure-bit: None = da provare
         self.m = self.b = None
         self.api = Api(ip, server["dz_port"]) if server["deezer"] else None
         try:
@@ -52,6 +65,52 @@ class Session:
         except BaseException:
             self.close()
             raise
+
+    def cover(self, uri, small):
+        """La copertina gia' preparata da pure-bit; None se il player non e' pure-bit o non ce l'ha: allora si chiede a MPD."""
+        if self.ready is False:
+            return None
+        h = f"[{self.ip}]" if ":" in self.ip else self.ip
+        try:
+            with _direct.open(f"http://{h}/api/copertina?" + urllib.parse.urlencode({"u": uri, **({"p": 1} if small else {})}), timeout=20 if self.ready else 4) as r:
+                self.ready = r.headers.get("Server", "").startswith("pure-bit")
+                return r.read(12 << 20) if self.ready and r.headers.get_content_maintype() == "image" else None
+        except urllib.error.HTTPError as e:
+            self.ready = (e.headers.get("Server") or "").startswith("pure-bit")
+            e.close()
+        except (OSError, http.client.HTTPException):
+            self.ready = self.ready or False
+        return None
+
+    def web(self, path, body=None, wait=20):
+        """Comandi e stato della pagina web di pure-bit (porta 80)."""
+        h = f"[{self.ip}]" if ":" in self.ip else self.ip
+        r = urllib.request.Request(f"http://{h}{path}", None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json"})
+        try:
+            with _direct.open(r, timeout=wait) as x:
+                return x.read(4 << 20)
+        except urllib.error.HTTPError as e:
+            with e:
+                try:
+                    t = json.loads(e.read(65536)).get("errore")
+                except (OSError, ValueError, AttributeError):
+                    t = None
+            raise PbError(t or f"non riuscito ({e.code})") from None
+        except http.client.HTTPException as e:
+            raise OSError(str(e)) from None
+
+    def alive(self):
+        """Il player c'e' ancora? Prima di dare la colpa a Deezer o allo spettro."""
+        if self.dead.is_set():
+            return False
+        try:
+            Mpd(self.ip, self.server["port"], self.server["password"], connect=3, read=3).close()
+            return True
+        except MpdError:
+            return True
+        except OSError:
+            self.close()
+            return False
 
     def extra(self, read=30):
         return Mpd(self.ip, self.server["port"], self.server["password"], read=read)
@@ -78,10 +137,12 @@ class Player(GObject.Object):
         self.lock = threading.RLock()
         self.s = None
         self.info, self.failed = "collegamento…", False
+        self.cause = ""  # perche' non si e' collegati: solo nelle impostazioni
         self.m_status, self.m_song, self.m_at, self.m_audio = Status(), None, 0.0, None
         self.m_err = None
         self.stats = {}
         self.dz, self.dz_at = None, 0.0  # None = il ponte non risponde: la sezione non si mostra
+        self.dac = None  # stato del DAC, solo con pure-bit
         self.log = []
         self.jobs = q.Queue()
         self.again = threading.Event()
@@ -121,6 +182,14 @@ class Player(GObject.Object):
         st, at = self.status, self.dz_at if self.deezer else self.m_at
         t = st.elapsed + (time.monotonic() - at if st.state == "play" else 0)
         return min(t, st.duration) if st.duration > 0 else t
+
+    @property
+    def off(self):
+        return self.info == OFF
+
+    def blame(self, s, text):
+        """Il motivo da mostrare: se il player non c'e' piu' e' uno solo."""
+        return text if s and s.alive() else OFF
 
     def emit_later(self, name, *a):
         GLib.idle_add(lambda: (self.emit(name, *a), False)[1])
@@ -171,12 +240,17 @@ class Player(GObject.Object):
                     self.s, self.info, self.failed, wait = s, None, False, 0.2
                 self.emit_later("changed")
                 self.emit_later("queue")
-                for f in (self._ping, self._deezer) if s.api else (self._ping,):
+                for f in (self._ping, self._dac, *([self._deezer] if s.api else [])):
                     threading.Thread(target=f, args=(s,), daemon=True).start()
                 self._idle(s)
             except (OSError, MpdError, ValueError) as e:
                 if turn == self.turn:
-                    self.info, self.failed = why(e, server), True
+                    if isinstance(e, MpdError):  # risponde ma rifiuta: password
+                        self.info, self.failed = why(e, server), True
+                    elif s and wait == 0.2:  # era collegato, e' caduto adesso: si riprova subito
+                        self.info, self.failed = "collegamento…", False
+                    else:
+                        self.cause, self.info, self.failed = why(e, server), OFF, True
             finally:
                 if s:
                     s.close()
@@ -184,7 +258,7 @@ class Player(GObject.Object):
                     if self.s is s:
                         self.s = None
                     if turn == self.turn:
-                        self.dz = None
+                        self.dz = self.dac = None
             if turn != self.turn:
                 return
             self.emit_later("changed")
@@ -218,6 +292,44 @@ class Player(GObject.Object):
             pass
         s.close()
 
+    def _dac(self, s):
+        """Stato del DAC, se il player e' pure-bit dalla 0.4.16; con gli altri si smette subito."""
+        n = 0
+        while not s.dead.is_set():
+            try:
+                d = json.loads(s.web("/api/dac", wait=8))
+                if not isinstance(d, dict) or "blocchi" not in d:
+                    return
+                n = 1
+            except (PbError, ValueError):
+                return
+            except OSError:
+                if not n:
+                    return
+                d = None
+            if s.dead.is_set():
+                return
+            if d:
+                old, self.dac = self.dac, d
+                if old != d:
+                    self.emit_later("changed")
+            s.dead.wait(1 if d and d["stato"] == "sblocco" else 4)
+
+    def dacdo(self, path, body, done):
+        """Comando alla pagina di pure-bit."""
+        def job():
+            s = self._wait()
+            try:
+                s.web(path, body)
+                d = json.loads(s.web("/api/dac")) if path == "/api/dac" else None
+            except PbError as e:
+                raise DzError(str(e)) from None
+            if d:
+                self.dac = d
+                self.emit_later("changed")
+            self.say(done)
+        self.jobs.put(job)
+
     # --- Deezer ---
 
     def _deezer(self, s):
@@ -242,7 +354,8 @@ class Player(GObject.Object):
                 self.log = [time.strftime("%d/%m %H:%M:%S  ") + why(e, s.server)] + self.log[:11]
                 if fails >= 2 and self.dz:
                     self.dz = None
-                    self.say("Deezer non risponde: " + why(e, s.server))
+                    if s.alive():  # se no lo dice gia' "Disconnesso"
+                        self.say("Deezer non risponde: " + why(e, s.server))
                     self.emit_later("changed")
                     self.emit_later("queue")
                 s.dead.wait(min(2 ** fails, 15))
@@ -271,8 +384,8 @@ class Player(GObject.Object):
             except (MpdError, DzError) as e:
                 self.say(why(e))
             except OSError:
-                self.say("comando non riuscito")
                 s = self.s
+                self.say(self.blame(s, "comando non riuscito"))
                 if s:
                     s.close()
             except Exception as e:  # un comando sbagliato non deve fermare gli altri
@@ -286,7 +399,7 @@ class Player(GObject.Object):
             time.sleep(0.1)
         s = self.s
         if not s:
-            raise MpdError(0, self.info or "non collegato")
+            raise MpdError(0, self.info or OFF)
         return s
 
     def do(self, f):
@@ -306,7 +419,7 @@ class Player(GObject.Object):
             try:
                 d = f(s.api)
             except OSError as e:
-                raise DzError("Deezer non risponde: " + why(e, s.server)) from None
+                raise DzError(self.blame(s, "Deezer non risponde: " + why(e, s.server))) from None
             if isinstance(d, State):
                 self._apply(d, False)
             if done:
@@ -332,7 +445,7 @@ class Player(GObject.Object):
     def fetch(self, f, done):
         """Letture lunghe, su un collegamento a parte: done(risultato, errore) nella finestra."""
         def run():
-            r = err = None
+            r = err = s = None
             try:
                 s = self._wait()
                 m = s.extra()
@@ -341,7 +454,7 @@ class Player(GObject.Object):
                 finally:
                     m.close()
             except (OSError, MpdError, ValueError) as e:
-                err = why(e, self.conf.server)
+                err = self.blame(s, why(e, self.conf.server)) if isinstance(e, OSError) else why(e, self.conf.server)
             GLib.idle_add(lambda: (done(r, err), False)[1])
         threading.Thread(target=run, daemon=True).start()
 
