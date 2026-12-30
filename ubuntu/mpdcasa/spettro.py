@@ -338,7 +338,7 @@ def options(widget, x, y, conf, changed, what, ip=None):
     if what == "lyrics":
         pick("Grandezza del testo", "ly_size", LETTERS, list(range(len(LETTERS))))
         pick("Allineamento", "ly_center", ["A sinistra", "Al centro"], [False, True])
-        switch("Spettro sotto la copertina", "ly_spec")
+        switch("Spettro sotto la copertina", "sp_panel")
     else:
         pick("Spettro", "sp_mode", [t for _, t in MODES], [k for k, _ in MODES])
     if what == "cover":

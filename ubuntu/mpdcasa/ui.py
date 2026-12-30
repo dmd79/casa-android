@@ -463,13 +463,13 @@ class Window(Adw.ApplicationWindow):
         self.words.set_margin_top(62 if spec else 0)
         for k, b in self.view_tabs:
             b.set_active(k == ((mode if spec else self.view)))
-        self.now_spec.set_visible(self.conf["ly_spec"])
-        n = 290 if self.conf["ly_spec"] else 360  # con lo spettro sotto, la copertina resta quadrata
+        self.now_spec.set_visible(self.conf["sp_panel"])
+        n = 290 if self.conf["sp_panel"] else 360  # con lo spettro sotto, la copertina resta quadrata
         if self.now_cover.size != n:
             self.now_cover.size = n
             self.now_cover.queue_resize()
-        self.now_cover.set_halign(Gtk.Align.START if self.conf["ly_spec"] else Gtk.Align.FILL)
-        seen = (spec or self.view == "text" and self.conf["ly_spec"] or self.view == "song" and self.conf["sp_panel"]) and self.get_mapped() and not self.props.suspended
+        self.now_cover.set_halign(Gtk.Align.START if self.conf["sp_panel"] else Gtk.Align.FILL)
+        seen = (spec or self.view in ("text", "song") and self.conf["sp_panel"]) and self.get_mapped() and not self.props.suspended
         s = self.p.s
         self.feed.want((s.ip, s.server["dz_port"], 2 if self.conf["sp_type"] > 4 else self.conf["sp_bars"]) if seen and s and self.p.ready else None)
         for w in (self.pan_spec, self.now_spec, self.full):
@@ -615,7 +615,7 @@ class Window(Adw.ApplicationWindow):
         tags.append(self.now_audio)
         self.now_slot = Gtk.Box()
         self.now_slot.append(self.now_cover)
-        self.now_spec = Spectrum(self.conf, self.bars, vexpand=False, width_request=290, halign=Gtk.Align.START, visible=self.conf["ly_spec"])
+        self.now_spec = Spectrum(self.conf, self.bars, vexpand=False, width_request=290, halign=Gtk.Align.START, visible=self.conf["sp_panel"])
         touch(self.now_spec, lambda *_: self.pick("spec"), lambda x, y: self.hold(self.now_spec, x, y, "spec"))
         for w in (self.now_song, self.now_sub):
             touch(w, lambda *_: self.enlarge(), lambda x, y, w=w: self.hold(w, x, y, "text"))

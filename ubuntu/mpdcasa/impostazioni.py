@@ -340,7 +340,7 @@ def settings(win, page=None):
     combo(g, "Lampadina delle lancette", "", [t for _, t in LAMPS], [k for k, _ in LAMPS], conf["sp_lamp"], put("sp_lamp", win.refresh))
     combo(g, "Fondo della bobina", "", [t for _, t in BASES], [k for k, _ in BASES], conf["sp_base"], put("sp_base", win.refresh))
     spin(g, "Opacità sopra la copertina", "Per cento", 20, 100, 5, conf["sp_alpha"], put("sp_alpha", win.refresh))
-    switch(g, "Anche nel pannello del brano", "Accanto all'elenco, sotto la copertina", conf["sp_panel"], put("sp_panel", win.refresh))
+    switch(g, "Spettro sotto la copertina", "Nel pannello accanto agli elenchi e nella vista del testo", conf["sp_panel"], put("sp_panel", win.refresh))
     g = group("look", "Testi")
 
     def words():
@@ -349,7 +349,6 @@ def settings(win, page=None):
         win.refresh()
     combo(g, "Grandezza", "", LETTERS, list(range(len(LETTERS))), conf["ly_size"], put("ly_size", words))
     combo(g, "Allineamento", "", ["A sinistra", "Al centro"], [False, True], conf["ly_center"], put("ly_center", words))
-    switch(g, "Spettro sotto la copertina", "Nella vista del testo", conf["ly_spec"], put("ly_spec", words))
     g = group("look", "Deezer")
     combo(g, "Brani, album, playlist e artisti", "Si cambia anche dal pulsante in alto nelle pagine di Deezer", ["A icone", "A elenco"], [True, False], conf["dz_icons"], put("dz_icons", win.dz_views))
     g = group("look", "Voci nella barra laterale")
