@@ -67,7 +67,7 @@ fun SettingsScreen(nav: Nav) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
                 if (s == "asp") Look() else if (s == "tel") Phone(nav)
                 else {
-                    if (PureBit.on) LaunchedEffect(X.ver) { X.read() }
+                    if (PureBit.on) LaunchedEffect(X.ver, PureBit.ora?.marks) { X.read() }
                     val x = X.j.takeIf { PureBit.on }
                     if (PureBit.on && x == null) Say(X.err ?: "Carico…") { if (X.err != null) Btn("Riprova") { X.err = null; X.again() } }
                     else when (s) {
