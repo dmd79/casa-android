@@ -32,6 +32,13 @@ object Net {
         return listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN).none { c.hasTransport(it) }
     }
 
+    /** Il player e' in casa e il telefono no: inutile provare. Solo indirizzi gia' noti, nessuna ricerca in rete. */
+    fun outside(ctx: Context, host: String): Boolean {
+        if (!away(ctx)) return false
+        val ip = if (host.matches(Regex("[0-9.]+"))) host else ctx.getSharedPreferences("mpd", Context.MODE_PRIVATE).getString("ip:$host", null) ?: return host.endsWith(".local") || '.' !in host
+        return try { InetAddress.getByName(ip).isSiteLocalAddress } catch (e: UnknownHostException) { false }
+    }
+
     /** Le strade possibili, la migliore per prima: Wi-Fi (o cavo), poi quella scelta dal sistema (anche una VPN). */
     @Suppress("DEPRECATION")
     private fun ways(ctx: Context): List<Network> {

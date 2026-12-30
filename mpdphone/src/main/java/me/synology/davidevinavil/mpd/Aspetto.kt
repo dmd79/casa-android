@@ -143,7 +143,7 @@ fun PlayBar(nav: Nav) {
                 if (Conf.cover) { if (song != null) Thumb(song, 44.dp, 6.dp) else Box(Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(pal.btn), contentAlignment = Alignment.Center) { Icon(Ic.note, null, Modifier.size(20.dp), tint = pal.sub) } }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(song?.title ?: (Player.info ?: "Nessun brano"), color = pal.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song?.sub?.ifBlank { null } ?: if (song == null && Player.info == null) "La coda è vuota" else "", color = pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (Player.off && song != null) OFF else song?.sub?.ifBlank { null } ?: if (song == null && Player.info == null) "La coda è vuota" else "", color = if (Player.off) BAD else pal.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (song != null) Text(mmss(pos.toDouble()) + if (st.duration > 0) " / " + mmss(st.duration) else "", color = pal.sub, fontSize = 13.sp)
             }

@@ -301,7 +301,7 @@ fun NetScreen() = Page("Connessione") {
             if (Conf.mode != m) { Conf.mode(m); Player.restart() }
         }
     }
-    item { Info(Player.info ?: "ora: ${Player.via}", if (Player.failed && Player.info != null) RED else GREY) }
+    item { Info((if (Player.off) "$OFF: ${Player.cause}" else Player.info) ?: "ora: ${Player.via}", if (Player.failed && Player.info != null) RED else GREY) }
 }
 
 /** Player che si sta modificando: si salva solo con "Prova e salva". */

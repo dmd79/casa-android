@@ -111,7 +111,7 @@ private fun Phone(nav: Nav) {
     LaunchedEffect(Unit) { while (true) { delay(1500); free = Tunnel.free(ctx) } }
     Card {
         CRow("Player", Conf.server?.let { "${it.host}:${it.port}" }, Conf.server?.label ?: "nessuno", onClick = { nav.go("servers") })
-        CRow("Libreria", Player.info ?: "MPD ${Player.stats.version}", if (Player.info == null) "%,d brani".format(java.util.Locale.ITALY, Player.stats.songs) else null)
+        CRow("Libreria", (if (Player.off) "$OFF: ${Player.cause}" else Player.info) ?: "MPD ${Player.stats.version}", if (Player.info == null) "%,d brani".format(java.util.Locale.ITALY, Player.stats.songs) else null)
         CSwitch("Notifica come player", "Tendina e schermata di blocco, con l'app chiusa", Conf.notify) { Conf.notify(it); if (!it) Notify.stop(ctx) }
     }
     H("Orologio")

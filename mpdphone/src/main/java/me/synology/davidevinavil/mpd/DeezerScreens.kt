@@ -161,7 +161,7 @@ fun DeezerScreen(nav: Nav) {
         val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(if (Conf.dzGrid) androidx.compose.foundation.lazy.grid.GridCells.Adaptive(112.dp) else androidx.compose.foundation.lazy.grid.GridCells.Fixed(1),
             state = androidx.compose.foundation.lazy.grid.rememberLazyGridState(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
-            if (!Deezer.shown || Deezer.offline) item(span = wide) { Text(if (Deezer.offline) "Deezer non è collegato, o è spento sul player" else "Deezer non risponde", color = BAD, modifier = Modifier.padding(16.dp)) }
+            if (!Deezer.shown || Deezer.offline) item(span = wide) { Text(if (Player.info != null) Player.info.orEmpty() else if (Deezer.offline) "Deezer non è collegato, o è spento sul player" else "Deezer non risponde", color = BAD, modifier = Modifier.padding(16.dp)) }
             if (Deezer.offline && PureBit.on) item(span = wide) { Btns { Btn("Collega l'account", main = true) { Section.now = "src"; nav.go("settings") } } }
             item(span = wide) { Btns {
                 Deezer.toResume?.let { t -> Pill(Ic.play, "Riprendi: $t", main = true) { Player.deezer("Deezer: riprende") { Deezer.cmd("resume") } } }

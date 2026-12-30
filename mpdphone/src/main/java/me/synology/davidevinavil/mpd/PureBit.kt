@@ -70,7 +70,7 @@ object PureBit {
     suspend fun get(path: String, wait: Int = 20_000) = withContext(Dispatchers.IO) { call(path, null, wait) }
     suspend fun post(path: String, vararg p: Pair<String, Any?>, wait: Int = 60_000) = withContext(Dispatchers.IO) { call(path, JSONObject().apply { p.forEach { put(it.first, it.second ?: JSONObject.NULL) } }, wait) }
 
-    fun text(e: Exception) = when (e) {
+    fun text(e: Exception) = if (Player.off && e !is PbError) OFF else when (e) {
         is PbError -> e.message.orEmpty().replaceFirstChar { it.uppercase() }
         is java.net.SocketTimeoutException -> "Il player ci mette troppo a rispondere"
         else -> "Il player non risponde"

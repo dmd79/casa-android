@@ -160,6 +160,7 @@ private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /** Riceve lo spettro finche' non e' annullata (/api/spectrum di deezer-ponte 1.7: un byte per barra, circa 30 volte al secondo). */
 private suspend fun receive(port: Int, n: Int, to: Bars) {
+    var bad = 0
     while (true) {
         try {
             coroutineScope {
@@ -186,11 +187,11 @@ private suspend fun receive(port: Int, n: Int, to: Bars) {
                     } finally { k.disconnect(); frames.close() }
                 }
                 // la lettura non si interrompe da sola: si chiude il collegamento, fuori dal filo dello schermo
-                try { for (b in frames) { to.error = null; to.put(b) } } finally { if (job.isActive) { job.cancel(); io.launch { try { c?.disconnect() } catch (e: Exception) { } } } }
+                try { for (b in frames) { bad = 0; to.error = null; to.put(b) } } finally { if (job.isActive) { job.cancel(); io.launch { try { c?.disconnect() } catch (e: Exception) { } } } }
             }
         } catch (e: CancellationException) { throw e
         } catch (e: DzError) { to.error = e.message
-        } catch (e: Exception) { to.error = "Lo spettro non risponde: sul player serve deezer-ponte 1.7" }
+        } catch (e: Exception) { if (++bad > 1) to.error = "Lo spettro non risponde" }   // al primo colpo puo' essere solo il collegamento che cade
         delay(3000)
     }
 }
@@ -408,7 +409,7 @@ fun CoverOrSpectrum(img: Bitmap?, song: String?, open: (Sheet) -> Unit) = BoxWit
             }
         }
     }
-    bars.error?.let { Text(it, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp).background(Color(0xCC000000)).padding(14.dp)) }
+    (if (Player.off) OFF else if (Player.info != null) null else bars.error)?.let { Text(it, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp).background(Color(0xCC000000)).padding(14.dp)) }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

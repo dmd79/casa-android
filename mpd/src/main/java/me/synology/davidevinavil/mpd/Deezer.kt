@@ -113,7 +113,7 @@ object Deezer {
                     v = null; fails++; misses++
                     note(why(e) + (if (visible()) "" else " (app chiusa)"))
                     if (fails >= 2 || !shown) {
-                        if (shown && visible()) Player.say("Deezer non risponde: " + why(e))
+                        if (shown && visible()) Player.lost("Deezer non risponde: " + why(e))
                         hide()
                     }
                     pause((1000L shl fails.coerceAtMost(6)).coerceAtMost(if (visible()) 15_000 else 60_000))
@@ -162,10 +162,10 @@ object Deezer {
     // ── comandi ────────────────────────────────────────────
 
     private suspend fun post(path: String, body: JSONObject): Boolean {
-        val a = api ?: run { Player.say("Deezer non risponde"); return false }
+        val a = api ?: run { Player.lost("Deezer non risponde"); return false }
         return try { apply(a.post(path, body), false); true }
         catch (e: DzError) { Player.say(e.message ?: "Deezer: comando rifiutato"); false }
-        catch (e: IOException) { Player.say("Deezer non risponde"); false }
+        catch (e: IOException) { Player.lost("Deezer non risponde"); false }
     }
 
     suspend fun cmd(c: String, vararg p: Pair<String, Any>) = post("/command", JSONObject().put("cmd", c).apply { p.forEach { put(it.first, it.second) } })
@@ -177,10 +177,10 @@ object Deezer {
     suspend fun play(type: String, id: Long, shuffle: Boolean = false) = post("/play", src(type, id).put("shuffle", shuffle))
     /** Brani simili a quello scelto, che suona per primo (deezer-ponte 1.3). */
     suspend fun mix(id: Long): Boolean {
-        val a = api ?: run { Player.say("Deezer non risponde"); return false }
+        val a = api ?: run { Player.lost("Deezer non risponde"); return false }
         return try { apply(a.post("/play", src("mix", id)), false); true }
         catch (e: DzError) { Player.say(e.message.orEmpty().let { if ("type deve essere" in it) "per il mix aggiorna il ponte sul Raspberry" else it.ifEmpty { "Deezer: comando rifiutato" } }); false }
-        catch (e: IOException) { Player.say("Deezer non risponde"); false }
+        catch (e: IOException) { Player.lost("Deezer non risponde"); false }
     }
     suspend fun add(type: String, id: Long) = post("/add", src(type, id))
     private fun src(type: String, id: Long) = JSONObject().put("type", type).apply { if (type != "favorites" && type != "flow") put("id", id) }
@@ -207,8 +207,8 @@ object Deezer {
     suspend fun list(path: String): Pair<List<DzItem>?, String?> = ask { a -> a.items(path).also { kept[path] = Kept(a, SystemClock.elapsedRealtime(), it) } }
     suspend fun search(q: String, type: String) = ask { it.search(q, type) }
     private suspend fun ask(f: suspend (DzApi) -> List<DzItem>): Pair<List<DzItem>?, String?> {
-        val a = api ?: return null to "Deezer non risponde"
-        return try { f(a) to null } catch (e: DzError) { null to e.message } catch (e: IOException) { null to "Deezer non risponde" }
+        val a = api ?: return null to (if (Player.off) OFF else "Deezer non risponde")
+        return try { f(a) to null } catch (e: DzError) { null to e.message } catch (e: IOException) { null to (if (Player.off) OFF else "Deezer non risponde") }
     }
 
     fun path(type: String, id: Long) = when (type) { "favorites" -> "/my/tracks"; else -> "/$type/$id" }
@@ -235,13 +235,13 @@ object Deezer {
 
     /** Mette un brano in fondo a una propria playlist; dice com'e' andata. */
     suspend fun addTo(p: DzItem, track: Long): Boolean {
-        val a = api ?: run { Player.say("Deezer non risponde"); return false }
+        val a = api ?: run { Player.lost("Deezer non risponde"); return false }
         Player.say("aggiungo a ${p.title}…", true)
         return try {
             a.call("/playlist/add", JSONObject().put("playlist", p.id).put("track", track))
             true
         } catch (e: DzError) { Player.say(e.message.orEmpty().let { if ("c'è già" in it) "c'è già in ${p.title}" else it.ifEmpty { "Deezer: comando rifiutato" } }); false }
-        catch (e: IOException) { Player.say("Deezer non risponde"); false }
+        catch (e: IOException) { Player.lost("Deezer non risponde"); false }
         // anche dopo un errore: il brano puo' esserci gia', o essere entrato senza che arrivasse la risposta
         finally { changed(p); later.launch { delay(5000); changed(p) } }   // il catalogo di Deezer si aggiorna con un po' di ritardo
     }

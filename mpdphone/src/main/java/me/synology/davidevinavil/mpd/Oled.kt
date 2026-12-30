@@ -73,7 +73,7 @@ fun Sensitivity() {
     val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(life, ready) { if (ready) life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { o.loop() } }
     val s = o.state
-    if (s == null) { Text("Sensibilità: " + (o.error ?: "cerco il display…"), color = pal.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 8.dp)); return }
+    if (s == null) { Text("Sensibilità: " + (if (Player.off) "disconnesso" else o.error ?: "cerco il display…"), color = pal.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 8.dp)); return }
     // la stessa scelta che fa deezer-ponte
     val key = if (Conf.spType > 4) "sens_vu" else "sens_" + (if (Conf.spBars != 32 && s.screen == 0) "64_" else "128_") + BARS.indexOf(Conf.spBars)
     val top = if (key == "sens_vu") 1000 else 500
@@ -124,7 +124,7 @@ class Oled {
                 if (todo.isEmpty()) state = s   // con altre richieste in attesa e' gia' vecchio
                 error = null
             } catch (e: DzError) { error = e.message
-            } catch (e: IOException) { error = "Il display non risponde sulla porta 8080 del player" }
+            } catch (e: IOException) { error = "Il display non risponde" }
             if (todo.isEmpty()) withTimeoutOrNull(1500) { wake.receive() }
         }
     }
@@ -232,7 +232,7 @@ fun OledPanel() {
     LaunchedEffect(life, ready) { if (ready) life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { o.loop() } }
     val s = o.state
     Column {
-        val note = if (!ready) "Il player non è collegato" else o.error ?: if (s == null) "Cerco il display…" else null
+        val note = if (!ready) Player.info else o.error ?: if (s == null) "Cerco il display…" else null
         if (s != null) OledView(s)
         if (note != null) Text(note, color = pal.sub, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 19.dp, vertical = 12.dp))
         if (s != null && note == null) {

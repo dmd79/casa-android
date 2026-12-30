@@ -19,14 +19,19 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+
+/** Quello che si legge quando il player non si raggiunge. */
+const val OFF = "Disconnesso"
 
 /**
  * Stato del player e comandi. Lo stato mostrato e' sempre quello letto da MPD:
@@ -48,6 +53,10 @@ object Player {
     val at: Long get() = if (Deezer.active) Deezer.at else mAt
     /** null = collegato; altrimenti cosa sta facendo o perche' non si collega */
     var info by mutableStateOf<String?>("collegamento…"); private set
+    /** il player non si raggiunge (fuori casa, spento…): si dice "Disconnesso" e basta */
+    var off by mutableStateOf(false); private set
+    /** il motivo preciso, per le impostazioni */
+    var cause by mutableStateOf(""); private set
     var failed by mutableStateOf(false); private set
     var via by mutableStateOf(""); private set
     /** volume chiesto e non ancora confermato dal player */
@@ -101,7 +110,7 @@ object Player {
     fun start() {
         if (!visible) Net.tried = false
         visible = true; bye?.cancel()
-        if (job?.isActive != true) job = scope.launch { loop() }
+        if (job?.isActive != true) { if (off) { info = "collegamento…"; failed = false; off = false }; job = scope.launch { loop() } }
         // il collegamento tenuto in sottofondo puo' essere vecchio: si rilegge subito
         else link.value?.let { l -> scope.launch { try { read(l) } catch (e: IOException) { l.close() } catch (e: MpdError) { } } }
         Deezer.reopen()
@@ -153,7 +162,7 @@ object Player {
     fun restart() {
         halt(); Net.tried = false
         mStatus = Status(); mSong = null; art = null; artFor = null; volAsk = null; seekAsk = null; via = ""
-        info = "collegamento…"; failed = false
+        info = "collegamento…"; failed = false; off = false
         job = scope.launch { loop() }
     }
 
@@ -162,16 +171,19 @@ object Player {
         while (true) {
             val s = Conf.server ?: run { info = "nessun player"; failed = true; return }
             var l: Link? = null
+            var good = false
             try {
                 if (info == null) info = "collegamento…"
-                val x = Net.link(app, Conf.mode, s) { info = it; failed = false }
+                val x = Net.link(app, Conf.mode, s) { if (!off) { info = it; failed = false } else cause = it }   // gia' "Disconnesso": si riprova senza dirlo ogni volta
                 l = x
-                session(x) { wait = 1000 }
+                session(x) { wait = 1000; good = true }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
                 // chiuso apposta (altro player o altra strada): il suo errore non va mostrato
                 currentCoroutineContext().ensureActive()
-                info = Net.why(e, s); failed = true
+                if (e is MpdError) { info = Net.why(e, s); failed = true; off = false }   // risponde, ma rifiuta: password
+                else if (good) { info = "collegamento…"; failed = false }   // caduto adesso: si riprova subito
+                else { cause = Net.why(e, s); info = OFF; failed = true; off = true }
                 if (e is Away) wait = 15_000   // fuori casa: inutile insistere ogni pochi secondi
             } finally {
                 l?.close()
@@ -189,7 +201,7 @@ object Player {
         if (dz != null) Deezer.first(dz) else Deezer.hide()
         via = "${l.way.label}, ${l.ms} ms"
         Diag.log(app, "player collegato via ${l.way.label}" + if (visible) " (app aperta)" else " (app chiusa)")
-        info = null; failed = false; link.value = l; mQueueVer++
+        info = null; failed = false; off = false; link.value = l; mQueueVer++
         live()
         ready()
         coroutineScope {
@@ -229,19 +241,36 @@ object Player {
 
     // ── comandi ────────────────────────────────────────────
 
-    fun say(t: String, ok: Boolean = false) { note = t; noteOk = ok; noteJob?.cancel(); noteJob = scope.launch { delay(3500); note = null } }
+    /** Senza collegamento ogni errore ha lo stesso motivo: si dice solo quello. */
+    fun say(t: String, ok: Boolean = false) { note = if (off && !ok) OFF else t; noteOk = ok; noteJob?.cancel(); noteJob = scope.launch { delay(3500); note = null } }
+
+    /**
+     * Una richiesta al player non e' riuscita: prima di dare la colpa a Deezer o allo spettro si guarda
+     * se MPD risponde ancora. Se no il motivo e' uno solo: non si e' collegati.
+     */
+    suspend fun lost(t: String) {
+        if (!off) {
+            val a = link.value
+            val alive = a != null && scope.async(Dispatchers.IO) { try { a.m.cmd("ping"); true } catch (e: Exception) { false } }.let { withTimeoutOrNull(3000) { it.await() } == true }
+            if (!alive) { a?.close(); say(OFF); return }
+        }
+        say(t)
+    }
 
     /** Esegue con il collegamento; appena aperta l'app aspetta che sia pronto. Null = non riuscito (l'avviso e' gia' dato). */
     suspend fun <T> io(block: (Mpd) -> T): T? {
-        val l = link.value ?: withTimeoutOrNull(10_000) { link.filterNotNull().first() } ?: run { say("non collegato"); return null }
+        val l = link.value ?: soon() ?: run { say(OFF); return null }
         return try { withContext(Dispatchers.IO) { block(l.m) } }
         catch (e: MpdError) { say(if (e.code == 4) "serve la password" else e.message ?: "comando rifiutato"); null }
         catch (e: IOException) { l.close(); say("comando non riuscito"); null }
     }
 
+    /** Appena aperta l'app il collegamento sta arrivando: lo si aspetta un po', ma non se si sa gia' che non c'e'. */
+    private suspend fun soon(): Link? = if (off) null else withTimeoutOrNull(10_000) { combine(link, snapshotFlow { off }) { l, o -> l to o }.first { it.first != null || it.second }.first }
+
     /** Letture lunghe (coda intera): su un collegamento a parte, cosi' i comandi non aspettano. */
     suspend fun <T> big(block: (Mpd) -> T): T? {
-        val l = link.value ?: withTimeoutOrNull(10_000) { link.filterNotNull().first() } ?: return null
+        val l = link.value ?: soon() ?: return null
         return try { withContext(Dispatchers.IO) { val m = l.openExtra(); try { m.light(); block(m) } finally { m.close() } } }
         catch (e: MpdError) { null } catch (e: IOException) { null }
     }
@@ -256,7 +285,7 @@ object Player {
 
     /** Comando a chi sta suonando: Deezer se e' attivo, se no MPD. Appena aperta l'app si aspetta di saperlo. */
     private fun ctl(dz: suspend () -> Unit, mpd: () -> Unit) {
-        scope.launch { if (link.value == null) withTimeoutOrNull(10_000) { link.filterNotNull().first() }; Deezer.check(); if (Deezer.active) dz() else mpd() }
+        scope.launch { if (link.value == null && soon() == null) { say(OFF); return@launch }; Deezer.check(); if (Deezer.active) dz() else mpd() }
     }
     /** Stato di Deezer cambiato: copertina, corona e notifica fissa. */
     fun dzChanged() {
