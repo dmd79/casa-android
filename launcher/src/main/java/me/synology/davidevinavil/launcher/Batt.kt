@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.BatteryManager
+import android.os.SystemClock
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -17,13 +18,15 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Batteria dell'orologio: livello letto ogni 15 minuti (lavoro di sistema,
- * niente rete) e tenuto per 48 ore, piu' il momento in cui l'orologio e'
- * stato tolto dal caricatore (visto alla prima lettura dopo, entro 15 min).
+ * niente rete) e tenuto per 48 ore, piu' il momento dell'ultima ricarica:
+ * quando l'orologio e' stato tolto dal caricatore (visto alla prima lettura
+ * dopo, entro 15 min) o acceso, se ha caricato da spento.
  */
 object Batt {
     data class S(val t: Long, val lvl: Int, val plug: Boolean)
 
     private const val KEEP = 48 * 3600_000L
+    private const val RISE = 5 // punti in piu' che sono una ricarica e non un assestamento della misura
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences("batt", Context.MODE_PRIVATE)
 
     fun all(ctx: Context): List<S> = (p(ctx).getString("l", "") ?: "").split(';').mapNotNull {
@@ -31,7 +34,7 @@ object Batt {
         if (f.size == 3) S(f[0].toLongOrNull() ?: return@mapNotNull null, f[1].toIntOrNull() ?: return@mapNotNull null, f[2] == "1") else null
     }
 
-    /** Ultima volta tolto dal caricatore (0 = non ancora visto). */
+    /** Fine dell'ultima ricarica (0 = non ancora vista). */
     fun off(ctx: Context) = p(ctx).getLong("off", 0)
 
     /** Livello e caricatore adesso, annotati. */
@@ -44,11 +47,31 @@ object Batt {
         val l = all(ctx).filter { now - it.t < KEEP }.toMutableList()
         val e = p(ctx).edit()
         val last = l.lastOrNull()
-        if (last != null && last.plug && !s.plug) e.putLong("off", now)
         // se una lettura e' appena stata fatta (scheda aperta) si sostituisce
         if (last != null && now - last.t < 5 * 60_000L && last.plug == s.plug) l[l.size - 1] = s else l += s
+        val before = off(ctx)
+        val after = charged(l, before, now - SystemClock.elapsedRealtime())
+        if (after != before) e.putLong("off", after)
         e.putString("l", l.joinToString(";") { "${it.t},${it.lvl},${if (it.plug) 1 else 0}" }).apply()
         return s
+    }
+
+    /**
+     * Fine dell'ultima ricarica, guardando le letture. Da spento l'orologio non legge niente:
+     * vale come ricaricato se si accende al 100% o se il livello e' salito senza vedere il caricatore.
+     */
+    fun charged(l: List<S>, off: Long, boot: Long): Long {
+        var r = off
+        val first = l.firstOrNull() ?: return r
+        if (l.size == 1 && r == 0L && !first.plug && first.lvl == 100) r = boot
+        for (i in 1 until l.size) {
+            val a = l[i - 1]; val b = l[i]
+            if (a.t < r || b.plug) continue
+            val on = boot > a.t && boot <= b.t // acceso tra queste due letture
+            if (a.plug) r = b.t
+            else if (b.lvl - a.lvl >= RISE || b.lvl == 100 && (on || a.lvl < 100)) r = if (on) boot else b.t
+        }
+        return r
     }
 
     fun schedule(ctx: Context) {

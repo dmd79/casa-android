@@ -25,7 +25,7 @@ android {
         targetSdk = 34
         // da aumentare a ogni modifica di App Launcher: e' il numero che l'orologio confronta
         // per proporre l'aggiornamento (le build nate da modifiche alle altre app non contano)
-        versionCode = 2
+        versionCode = 3
         versionName = "1.$versionCode"
     }
 
