@@ -211,6 +211,12 @@ private fun Dac(d: JSONObject) {
     Card {
         CRow("Stato", d.str("sotto"), d.str("valore"), if (s == "bloccato") BAD else if (s == "sblocco") androidx.compose.ui.graphics.Color(0xFFB57F00) else if (d.str("valore") == "Risponde") OKC else pal.sub)
         CSwitch("Sblocca da solo", "Se smette di rispondere, gli toglie corrente per un secondo e la ridà", d.optBoolean("automatico")) { act(if (it) "Si sblocca da solo" else "Non si sblocca più da solo", "/api/dac", "automatico" to it) }
+        // dalla 0.4.19
+        if (d.has("aperto")) CSwitch("Non chiudere il DAC a fine ascolto", "In prova contro i blocchi. Non cambia i bit", d.optBoolean("aperto")) { on ->
+            Dia.ask(if (on) "Provare questa impostazione?" else "Tornare al modo normale?",
+                (if (on) "A fine ascolto il driver lascia il DAC in attesa invece di chiudere il collegamento. I bit della musica restano gli stessi. Il registro dirà se i blocchi continuano." else "A fine ascolto il driver chiude di nuovo il collegamento.") +
+                    "\n\nPer applicarla il DAC si spegne e si riaccende: la musica si ferma per qualche secondo e puoi sentire un colpetto.", if (on) "Prova" else "Torna normale") { act("Riavvio il DAC…", "/api/dac", "aperto" to on) }
+        }
         if (d.optBoolean("riavvio")) CRow("Riavvia il player", "La musica si ferma per circa un minuto", "Riavvia", BAD, onClick = { Dia.ask("Riavviare il player?", "La musica si ferma per circa un minuto.", "Riavvia", true) { act("Riavvio…", "/api/spegni", "riavvia" to true) } })
         else CRow("Sblocca adesso", "La musica si ferma per qualche secondo", "Sblocca", onClick = { if (s != "sblocco") act("Sblocco il DAC…", "/api/dac") })
     }

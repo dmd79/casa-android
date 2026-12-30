@@ -168,10 +168,11 @@ def dac_rows(win, d, group):
     val = Gtk.Label()
     state.add_suffix(val)
     auto = Adw.SwitchRow(title="Sblocca da solo", subtitle="Se smette di rispondere, gli toglie corrente per un secondo e la ridà")
+    keep = Adw.SwitchRow(title="Non chiudere il DAC a fine ascolto", subtitle="In prova contro i blocchi. Non cambia i bit")
     now = Adw.ActionRow()
     b = Gtk.Button(valign=Gtk.Align.CENTER)
     now.add_suffix(b)
-    for r in (state, auto, now):
+    for r in (state, auto, keep, now):
         g.add(r)
     h = group("mpd", "Ultimi blocchi")
     mem = {"d": None, "rows": [], "blocks": None}
@@ -217,6 +218,9 @@ def dac_rows(win, d, group):
         val.set_css_classes([{"sblocco": "warning", "bloccato": "error"}.get(x["stato"]) or ("success" if x["valore"] == "Risponde" else "dim-label")])
         if auto.get_active() != x["automatico"]:
             auto.set_active(x["automatico"])
+        keep.set_visible("aperto" in x)  # dalla 0.4.19
+        if keep.get_active() != x.get("aperto", False):
+            keep.set_active(x.get("aperto", False))
         now.set_title("Riavvia il player" if x["riavvio"] else "Sblocca adesso")
         now.set_subtitle("La musica si ferma per circa un minuto" if x["riavvio"] else "La musica si ferma per qualche secondo")
         b.set_label("Riavvia" if x["riavvio"] else "Sblocca")
@@ -238,6 +242,26 @@ def dac_rows(win, d, group):
         for r in mem["rows"]:
             h.add(r)
     show()
+
+    def driver(r, _):
+        v = r.get_active()
+        if not p.dac or v == p.dac.get("aperto", False):
+            return
+        a = Adw.AlertDialog(heading="Provare questa impostazione?" if v else "Tornare al modo normale?", body=(
+            "A fine ascolto il driver lascia il DAC in attesa invece di chiudere il collegamento. I bit della musica restano gli stessi. Il registro dirà se i blocchi continuano." if v
+            else "A fine ascolto il driver chiude di nuovo il collegamento.") + "\n\nPer applicarla il DAC si spegne e si riaccende: la musica si ferma per qualche secondo e puoi sentire un colpetto.")
+        a.add_response("no", "Annulla")
+        a.add_response("si", "Prova" if v else "Torna normale")
+        a.set_default_response("no")
+        a.set_close_response("no")
+
+        def chosen(_, x):
+            if x == "si":
+                p.dacdo("/api/dac", {"aperto": v}, "Riavvio il DAC…")
+            r.set_active(bool(p.dac and p.dac.get("aperto", False)))  # si accende quando il player ha detto di si'
+        a.connect("response", chosen)
+        a.present(d)
+    keep.connect("notify::active", driver)
     b.connect("clicked", press)
     auto.connect("notify::active", lambda r, _: r.get_active() != p.dac["automatico"] and p.dacdo("/api/dac", {"automatico": r.get_active()}, "Si sblocca da solo" if r.get_active() else "Non si sblocca più da solo") if p.dac else None)
     c = p.connect("changed", show)
