@@ -3,13 +3,14 @@ import socket
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
+from gi.repository import Adw, GLib, GObject, Gtk
 
 from . import NOME, VERSIONE
 from .conf import label as name_of
 from .deezer import Api, DzError
 from .mpd import Mpd, MpdError, num, status
-from .player import PbError, address, why
+from .player import address, why
+from .purebit import SEZIONI, PureBit
 from .disegni import BASES, DIALS, EFFECTS, LAMPS, LOOKS, STYLES, TINTS
 from .spettro import LETTERS, MODES, oled_page
 from .widgets import button
@@ -160,121 +161,65 @@ def edit_player(win, server=None, saved=None):
         do_find()
 
 
-def dac_rows(win, d, group):
-    """Stato, sblocco e registro del DAC: le parole le sceglie pure-bit, uguali sulla pagina web e sul telefono."""
-    p = win.p
-    g = group("mpd", "DAC")
-    state = Adw.ActionRow(title="Stato")
-    val = Gtk.Label()
-    state.add_suffix(val)
-    auto = Adw.SwitchRow(title="Sblocca da solo", subtitle="Se smette di rispondere, gli toglie corrente per un secondo e la ridà")
-    keep = Adw.SwitchRow(title="Non chiudere il DAC a fine ascolto", subtitle="In prova contro i blocchi. Non cambia i bit")
-    now = Adw.ActionRow()
-    b = Gtk.Button(valign=Gtk.Align.CENTER)
-    now.add_suffix(b)
-    for r in (state, auto, keep, now):
-        g.add(r)
-    h = group("mpd", "Ultimi blocchi")
-    mem = {"d": None, "rows": [], "blocks": None}
+class Finestra(Adw.Dialog):
+    """Le sezioni a sinistra, la pagina scelta a destra."""
 
-    def save(*_):
-        def chosen(f, r):
-            try:
-                x = f.save_finish(r)
-            except GLib.Error:
-                return
-            s = p.s
+    def __init__(self):
+        super().__init__(title="Impostazioni", content_width=900, content_height=660, width_request=340, height_request=280)
+        self.pagine, self.righe, self.cambiata, self.avviso = {}, {}, None, None
+        self.lista = Gtk.ListBox(css_classes=["navigation-sidebar"])
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
+        self.toasts = Adw.ToastOverlay(child=self.stack)
+        a, b = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.lista, hscrollbar_policy=Gtk.PolicyType.NEVER)), Adw.ToolbarView(content=self.toasts)
+        a.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
+        b.add_top_bar(Adw.HeaderBar())
+        self.dentro = Adw.NavigationPage(title="Impostazioni", child=b)
+        self.split = Adw.NavigationSplitView(sidebar=Adw.NavigationPage(title="Impostazioni", child=a), content=self.dentro, min_sidebar_width=180, max_sidebar_width=210)
+        self.set_child(self.split)
+        stretta = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 620sp"))
+        stretta.add_setter(self.split, "collapsed", True)
+        self.add_breakpoint(stretta)
+        self.lista.connect("row-selected", lambda _, r: r and self._mostra(r.key))
+        self.lista.connect("row-activated", lambda *_: self.split.set_show_content(True))
 
-            def run():
-                try:
-                    if not s:
-                        raise OSError
-                    x.replace_contents(s.web("/api/dac/registro"), None, False, Gio.FileCreateFlags.REPLACE_DESTINATION, None)
-                    p.say("Registro salvato")
-                except (OSError, PbError, GLib.Error):
-                    p.say("Registro non salvato")
-            threading.Thread(target=run, daemon=True).start()
-        Gtk.FileDialog(initial_name="pure-bit-dac.txt").save(win, None, chosen)
+    def aggiungi(self, k, title, icon):
+        p = Adw.PreferencesPage(title=title)
+        self.stack.add_named(p, k)
+        b = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8)
+        b.append(Gtk.Image(icon_name=icon))
+        b.append(Gtk.Label(label=title, xalign=0))
+        r = Gtk.ListBoxRow(child=b)
+        r.key = k
+        self.lista.append(r)
+        self.pagine[k], self.righe[k] = p, r
+        return p
 
-    def press(*_):
-        if not mem["d"]["riavvio"]:
-            return p.dacdo("/api/dac", {}, "Sblocco il DAC…")
-        a = Adw.AlertDialog(heading="Riavviare il player?", body="La musica si ferma per circa un minuto.")
-        a.add_response("no", "Annulla")
-        a.add_response("si", "Riavvia")
-        a.set_response_appearance("si", Adw.ResponseAppearance.DESTRUCTIVE)
-        a.set_default_response("no")
-        a.set_close_response("no")
-        a.connect("response", lambda _, x: x == "si" and p.dacdo("/api/spegni", {"riavvia": True}, "Riavvio…"))
-        a.present(d)
+    def _mostra(self, k):
+        self.stack.set_visible_child_name(k)
+        self.dentro.set_title(self.pagine[k].get_title())
+        if self.cambiata:
+            self.cambiata()
 
-    def show(*_):
-        x = p.dac
-        if not x or x == mem["d"]:
-            return
-        mem["d"] = x
-        state.set_subtitle(E(x["sotto"]))
-        val.set_label(x["valore"])
-        val.set_css_classes([{"sblocco": "warning", "bloccato": "error"}.get(x["stato"]) or ("success" if x["valore"] == "Risponde" else "dim-label")])
-        if auto.get_active() != x["automatico"]:
-            auto.set_active(x["automatico"])
-        keep.set_visible("aperto" in x)  # dalla 0.4.19
-        if keep.get_active() != x.get("aperto", False):
-            keep.set_active(x.get("aperto", False))
-        now.set_title("Riavvia il player" if x["riavvio"] else "Sblocca adesso")
-        now.set_subtitle("La musica si ferma per circa un minuto" if x["riavvio"] else "La musica si ferma per qualche secondo")
-        b.set_label("Riavvia" if x["riavvio"] else "Sblocca")
-        b.set_sensitive(x["stato"] != "sblocco")
-        if x["blocchi"] == mem["blocks"]:
-            return
-        mem["blocks"] = x["blocchi"]
-        for r in mem["rows"]:
-            h.remove(r)
-        mem["rows"] = []
-        for k in x["blocchi"]:
-            r = Adw.ExpanderRow(title=E(k["quando"]), subtitle=E(k["testo"]))
-            r.add_row(Gtk.Label(label=k["righe"], selectable=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, xalign=0, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12, css_classes=["monospace", "caption"]))
-            mem["rows"].append(r)
-        r = Adw.ActionRow(title="Registro completo" if x["blocchi"] else "Nessun blocco registrato", subtitle="Da salvare o mandare" if x["blocchi"] else "")
-        if x["blocchi"]:
-            r.add_suffix(button("document-save-symbolic", "Salva", save))
-        mem["rows"].append(r)
-        for r in mem["rows"]:
-            h.add(r)
-    show()
+    def quale(self):
+        return self.stack.get_visible_child_name()
 
-    def driver(r, _):
-        v = r.get_active()
-        if not p.dac or v == p.dac.get("aperto", False):
-            return
-        a = Adw.AlertDialog(heading="Provare questa impostazione?" if v else "Tornare al modo normale?", body=(
-            "A fine ascolto il driver lascia il DAC in attesa invece di chiudere il collegamento. I bit della musica restano gli stessi. Il registro dirà se i blocchi continuano." if v
-            else "A fine ascolto il driver chiude di nuovo il collegamento.") + "\n\nPer applicarla il DAC si spegne e si riaccende: la musica si ferma per qualche secondo e puoi sentire un colpetto.")
-        a.add_response("no", "Annulla")
-        a.add_response("si", "Prova" if v else "Torna normale")
-        a.set_default_response("no")
-        a.set_close_response("no")
+    def vai(self, k):
+        self.lista.select_row(self.righe[k])
 
-        def chosen(_, x):
-            if x == "si":
-                p.dacdo("/api/dac", {"aperto": v}, "Riavvio il DAC…")
-            r.set_active(bool(p.dac and p.dac.get("aperto", False)))  # si accende quando il player ha detto di si'
-        a.connect("response", chosen)
-        a.present(d)
-    keep.connect("notify::active", driver)
-    b.connect("clicked", press)
-    auto.connect("notify::active", lambda r, _: r.get_active() != p.dac["automatico"] and p.dacdo("/api/dac", {"automatico": r.get_active()}, "Si sblocca da solo" if r.get_active() else "Non si sblocca più da solo") if p.dac else None)
-    c = p.connect("changed", show)
-    d.connect("closed", lambda *_: p.disconnect(c))
+    def toast(self, text):
+        if self.avviso:
+            self.avviso.dismiss()
+        self.avviso = Adw.Toast(title=E(text), timeout=4)
+        self.toasts.add_toast(self.avviso)
 
 
 def settings(win, page=None):
     conf, p = win.conf, win.p
-    d = Adw.PreferencesDialog(title="Impostazioni", search_enabled=False, content_width=820, content_height=640)
-    pages = {}
-    for k, t, icon in (("gen", "Generale", "emblem-system-symbolic"), ("look", "Aspetto", "view-dual-symbolic"), ("oled", "Display", "video-display-symbolic"), ("mpd", "Server MPD", "network-server-symbolic"), ("app", "App", "help-about-symbolic")):
-        pages[k] = Adw.PreferencesPage(title=t, icon_name=icon)
-        d.add(pages[k])
+    d = Finestra()
+    puro = p.dac is not None and p.s is not None  # il player e' pure-bit: anche le sezioni della sua pagina web
+    voci = {k: (t, i) for k, t, i in SEZIONI} if puro else {}
+    voci |= {"gen": ("Elenchi e comandi" if puro else "Generale", "view-list-ordered-symbolic"), "look": ("Aspetto", "view-dual-symbolic"), "oled": ("Display", "video-display-symbolic"), "mpd": ("Player MPD" if puro else "Server MPD", "audio-speakers-symbolic"), "app": ("App", "help-about-symbolic")}
+    pages = {k: d.aggiungi(k, *voci[k]) for k in ("src", "look", "aud", "ir", "oled", "net", "sys", "mpd", "gen", "app") if k in voci}
 
     def group(page, title, text=None):
         g = Adw.PreferencesGroup(title=title, description=text)
@@ -353,6 +298,7 @@ def settings(win, page=None):
     c = switch(g, "Mostra le copertine", "", conf["covers"], put("covers", win.covers))
     r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+    switch(g, "Nascondi i comandi a tutta finestra", "Con copertina e spettro spariscono dopo qualche secondo; tornano muovendo il mouse", conf["hide_bar"], put("hide_bar", lambda: win.view in ("cover", "spec") and win._controls(True)))
     g = group("look", "Spettro", "Lo calcola il player mentre lo guardi. Serve deezer-ponte 1.7, ma vale anche per la musica di MPD.")
     combo(g, "Dove", "Nella vista Spettro. Si cambia anche cliccando su copertina e spettro", [t for _, t in MODES], [k for k, _ in MODES], conf["sp_mode"], put("sp_mode", win.refresh))
     combo(g, "Stile", "Gli stessi del display", STYLES, list(range(len(STYLES))), conf["sp_type"], put("sp_type", win.refresh))
@@ -411,9 +357,6 @@ def settings(win, page=None):
             g.add(r)
             rows.append(r)
     fill()
-
-    if p.dac:
-        dac_rows(win, d, group)
 
     st, on = p.m_status, p.ready
     play = group("mpd", "Riproduzione", "Valgono per il player, quindi anche per telefono e orologio. Non riguardano Deezer.")
@@ -483,8 +426,12 @@ def settings(win, page=None):
         for t in p.log:
             x.add_row(Adw.ActionRow(title=E(t)))
         info.add(x)
-    if page:
-        d.set_visible_page(pages[page])
+    if puro:
+        pb = PureBit(win, d, d.toast)
+        for k in ("src", "aud", "ir", "net", "sys", "oled"):
+            pb.pagina(k, pages[k])
+        d.cambiata = lambda: (pb.disegna(), pb.quale() == "src" and pb.leggi())
+    d.vai(page if page in pages else "aud" if puro else "gen")
     d.present(win)
     # nessuna voce gia' scelta: lo spazio premuto per la pausa cambierebbe un'impostazione
     GLib.idle_add(lambda: (d.set_focus(None), False)[1])

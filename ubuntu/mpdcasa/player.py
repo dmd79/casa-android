@@ -18,6 +18,7 @@ from . import mpd
 from .conf import label
 from .deezer import Api, DzError, State
 from .mpd import Mpd, MpdError, Status
+from .purebit import PbError, chiama
 
 OFF = "Disconnesso"
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # il player e' in casa: niente proxy
@@ -42,10 +43,6 @@ def address(host):
     """IPv4 se c'e' (il ponte ascolta solo li'); si trova una volta per collegamento."""
     l = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     return next((a for a in l if a[0] == socket.AF_INET), l[0])[4][0]
-
-
-class PbError(Exception):
-    """pure-bit ha detto di no."""
 
 
 class Session:
@@ -84,20 +81,7 @@ class Session:
 
     def web(self, path, body=None, wait=20):
         """Comandi e stato della pagina web di pure-bit (porta 80)."""
-        h = f"[{self.ip}]" if ":" in self.ip else self.ip
-        r = urllib.request.Request(f"http://{h}{path}", None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json"})
-        try:
-            with _direct.open(r, timeout=wait) as x:
-                return x.read(4 << 20)
-        except urllib.error.HTTPError as e:
-            with e:
-                try:
-                    t = json.loads(e.read(65536)).get("errore")
-                except (OSError, ValueError, AttributeError):
-                    t = None
-            raise PbError(t or f"non riuscito ({e.code})") from None
-        except http.client.HTTPException as e:
-            raise OSError(str(e)) from None
+        return chiama(self.ip, path, body, wait)
 
     def alive(self):
         """Il player c'e' ancora? Prima di dare la colpa a Deezer o allo spettro."""

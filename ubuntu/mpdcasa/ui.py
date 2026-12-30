@@ -19,6 +19,7 @@ from .impostazioni import edit_player, settings  # noqa: E402
 from .mpd import END, REPLACE, START  # noqa: E402
 from .mpris import Mpris  # noqa: E402
 from .player import OFF, Player  # noqa: E402
+from .purebit import PureBit  # noqa: E402
 from .spettro import Feed, Spectrum, Stage, options  # noqa: E402
 from .widgets import Cover, Grid, List, Row, Tree, button, clock, label, menu, touch  # noqa: E402
 
@@ -265,7 +266,7 @@ class Window(Adw.ApplicationWindow):
         self.toasts.set_child(self.root)  # sopra gli elenchi, non sopra i comandi
         self.bar = self._bar()
         self.dac_banner = Adw.Banner(button_label="Dettagli")
-        self.dac_banner.connect("button-clicked", lambda *_: settings(self, "mpd"))
+        self.dac_banner.connect("button-clicked", lambda *_: settings(self, "aud"))
         for x in (self.dac_banner, self.banner, self.toasts, self.bar):
             root.append(x)
         self.set_content(root)
@@ -784,7 +785,7 @@ class Window(Adw.ApplicationWindow):
             pop = f and f.get_ancestor(Gtk.Popover)
             busy = pop and pop.get_mapped() or self.pop and self.pop.get_mapped()
             # sui comandi si aspetta di piu', ma non per sempre: chiuso un menu il mouse puo' risultare ancora li'
-            if not busy and GLib.get_monotonic_time() - self.seen > (8000000 if self.over.contains_pointer() else 3000000):
+            if self.conf["hide_bar"] and not busy and GLib.get_monotonic_time() - self.seen > (8000000 if self.over.contains_pointer() else 3000000):
                 self._controls(False)
         if self.p.status.state == "play" and self.get_mapped():
             self._time()
@@ -1106,11 +1107,23 @@ class Window(Adw.ApplicationWindow):
                         m.cmd("load", e.path)
                         m.cmd("play", n)
                     self.p.do(go)
-                x = List(self.art, act, lambda row: None if row.data in ds else self.put_items(row.data.name, lambda m, how: mpd.put_playlist(m, row.data.path, how)))
+                def items(row):
+                    if row.data in ds:
+                        return None
+                    e, l = row.data, self.put_items(row.data.name, lambda m, how: mpd.put_playlist(m, row.data.path, how))
+                    if self.p.dac is None:
+                        return l
+                    pb = PureBit(self, None, self.toast)
+                    return [*l, None, ("Preferita del telecomando", lambda: pb.fai("pref", "", "/api/aspetto", {"radio": e.path}, f"Il tasto «Radio preferita» apre {e.name}")),
+                            ("Elimina…", lambda: pb.chiedi(f"Eliminare «{e.name}»?", "", "Elimina", lambda: pb.fai("no", "", "/api/radio/togli", {"p": e.path}, f"{e.name} eliminata", dopo=lambda _: pg.reload()), True))]
+                x = List(self.art, act, items)
                 x.fill([Row(e, e.name, icon="folder-symbolic") for e in ds] + [Row(e, e.name, icon="audio-speakers-symbolic") for e in ps])
                 pg.content(x) if ds or ps else pg.message("Nessuna radio", f"Cartella «{path}»", "audio-speakers-symbolic")
             self.p.fetch(lambda m: m.cmd("lsinfo", path), got)
-        return Page(title, load)
+        pg = Page(title, load)
+        if self.p.dac is not None:  # pure-bit: le stazioni si aggiungono da qui
+            pg.head.pack_start(button("list-add-symbolic", "Aggiungi stazione", lambda: PureBit(self, None, self.toast).radio(pg.reload)))
+        return pg
 
     def _entry(self, pg, hint, f):
         """Campo di ricerca nell'intestazione: cerca mentre si scrive."""

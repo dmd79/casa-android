@@ -8,7 +8,7 @@ CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.
 FILE = os.path.join(DIR, "conf.json")
 BASE = {"servers": [], "active": None, "theme": "system", "seek": 10, "covers": True, "radio": "RADIO", "size": [1060, 720],
         "center": True, "queue_start": "last", "queue_at": 0.0,  # coda: centrata sul brano, o dall'ultimo punto ("last") o dall'inizio ("top")
-        "view": "song", "fit": True, "panel_text": False, "hide": [],
+        "view": "song", "fit": True, "hide_bar": False, "panel_text": False, "hide": [],
         "folder": "", "tree": 230, "dz_icons": True,
         "sp_mode": "both", "sp_type": 1, "sp_bars": 32, "sp_color": "auto", "sp_alpha": 85, "sp_look": "led", "sp_dial": "light", "sp_lamp": "warm", "sp_base": "black", "sp_panel": False,
         "ly_size": 1, "ly_center": False}  # vista all'avvio, copertina intera o che riempie, testo nel pannello, voci spente; ultima cartella e larghezza dell'albero; Deezer a icone o a elenco; spettro: sotto o sopra la copertina, o da solo, stile, barre, colore, opacita' sopra la copertina, anche nel pannello; testi: grandezza, al centro
