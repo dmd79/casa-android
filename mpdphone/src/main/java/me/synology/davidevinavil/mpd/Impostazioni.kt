@@ -122,7 +122,7 @@ private fun Phone(nav: Nav) {
     H("App")
     Card {
         CRow("Copertine salvate", size, "Svuota", onClick = { Dia.ask("Svuotare la cache delle copertine?", "Vengono cancellate e riscaricate quando servono.", "Svuota", true) { Art.clear(ctx); size = Art.size() } })
-        CRow("Aggiornamento app", Upd.msg.value ?: "Versione ${BuildConfig.VERSION_NAME}", "Cerca", onClick = { a?.let { Upd.start(it) } })
+        CRow("Aggiornamento app", Upd.msg.value?.replaceFirstChar { it.uppercase() } ?: "Versione ${BuildConfig.VERSION_NAME}", if (Upd.busy.value) "Attendi…" else if (Upd.avail.value) "Aggiorna" else "Cerca", onClick = { a?.let { Upd.start(it) } })
     }
 }
 

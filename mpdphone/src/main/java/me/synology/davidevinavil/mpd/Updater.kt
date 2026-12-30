@@ -65,7 +65,7 @@ object Upd {
             val v = c.inputStream.bufferedReader().use { it.readText() }.trim().toInt()
             prefs(ctx).edit().putString("checked", today()).apply()
             avail.value = v > BuildConfig.VERSION_CODE
-            msg.value = if (avail.value) "versione nuova: tocca per aggiornare" else "ultima versione ✓"
+            msg.value = if (avail.value) "c'è la versione 1.$v" else "ultima versione ✓"
         } catch (e: Exception) { if (manual) msg.value = "GitHub non raggiungibile" }
     }
 
