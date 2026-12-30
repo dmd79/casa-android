@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,8 +51,15 @@ private object X {
     var j by mutableStateOf<JSONObject?>(null)
     var err by mutableStateOf<String?>(null)
     var ver by mutableIntStateOf(0)
+    /** stato del DAC (/api/dac, dalla 0.4.16) */
+    var dac by mutableStateOf<JSONObject?>(null)
     fun again() { ver++ }
-    suspend fun read() { try { j = PureBit.get("/api/stato"); err = null } catch (e: PbError) { err = PureBit.text(e) } catch (e: IOException) { err = PureBit.text(e) } }
+    /** Falso se il player non ce l'ha. */
+    suspend fun readDac(): Boolean {
+        try { dac = PureBit.get("/api/dac", 6000) } catch (e: PbError) { return false } catch (e: IOException) { }
+        return true
+    }
+    suspend fun read() { try { j = PureBit.get("/api/stato").also { dac = it.optJSONObject("dac_info") }; err = null } catch (e: PbError) { err = PureBit.text(e) } catch (e: IOException) { err = PureBit.text(e) } }
 }
 private fun act(done: String?, path: String, vararg p: Pair<String, Any?>, wait: Int = 60_000, then: () -> Unit = {}) = PureBit.act(done, { X.again(); then() }) { PureBit.post(path, *p, wait = wait) }
 
@@ -68,6 +76,12 @@ fun SettingsScreen(nav: Nav) {
                 if (s == "asp") Look() else if (s == "tel") Phone(nav)
                 else {
                     if (PureBit.on) LaunchedEffect(X.ver, PureBit.ora?.marks) { X.read() }
+                    // finche' la pagina e' aperta: temperatura, servizi, rete ogni 10 secondi, il DAC ogni 2
+                    val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+                    if (PureBit.on) LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                        if (s == "aud") launch { while (X.readDac()) delay(2000) }
+                        while (true) { delay(10_000); X.read() }
+                    } }
                     val x = X.j.takeIf { PureBit.on }
                     if (PureBit.on && x == null) Say(X.err ?: "Carico…") { if (X.err != null) Btn("Riprova") { X.err = null; X.again() } }
                     else when (s) {
@@ -242,7 +256,7 @@ private fun Block(b: JSONObject) = AlertDialog(onDismissRequest = Dia::close, ti
 private fun Sound(x: JSONObject) {
     val a = x.getJSONObject("audio"); val f = x.optJSONObject("formati") ?: JSONObject(); val names = f.keys().asSequence().toList()
     fun set(k: String, v: Any) { Player.say("Applico…", true); act("Fatto: la musica è in pausa", "/api/audio", k to v, wait = 90_000) }
-    x.optJSONObject("dac_info")?.let { Dac(it) }
+    X.dac?.let { Dac(it) }
     PureBit.ora?.let { o -> if (o.song != null) { H("Adesso"); Card { steps(o).forEach { (n, v) -> CRow(n, null, v, pal.sub) } }; Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { Lamp(pal.text) } } }
     H("Uscita")
     Card {
