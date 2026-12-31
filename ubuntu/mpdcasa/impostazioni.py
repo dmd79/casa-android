@@ -295,10 +295,10 @@ def settings(win, page=None):
     c = switch(g, "Mostra le copertine", "", conf["covers"], put("covers", win.covers))
     tutte = None
     if puro:
-        tutte = switch(g, "Precarica tutte le copertine", "", conf["covers_all"], put("covers_all", win.art.go.set))
+        tutte = combo(g, "Precarica tutte le copertine", "", ["No", "Solo piccole", "Piccole e grandi"], ["", "small", "all"], conf["covers_pre"], put("covers_pre", win.art.go.set))
 
         def punto():
-            tutte.set_subtitle(E("Su questo PC: " + win.art.ahead[:1].lower() + win.art.ahead[1:] if conf["covers_all"] and win.art.ahead else "Su questo PC: " + win.art.size()))
+            tutte.set_subtitle(E("Su questo PC: " + win.art.ahead[:1].lower() + win.art.ahead[1:] if conf["covers_pre"] and win.art.ahead else "Su questo PC: " + win.art.size()))
             return True
         punto()
         giro = GLib.timeout_add(1000, punto)
@@ -452,7 +452,7 @@ def settings(win, page=None):
         a.set_response_appearance("si", Adw.ResponseAppearance.DESTRUCTIVE)
         a.set_default_response("no")
         a.set_close_response("no")
-        a.connect("response", lambda _, x: x == "si" and (tutte and tutte.set_active(False), win.art.clear(), r.set_subtitle(win.art.size())))
+        a.connect("response", lambda _, x: x == "si" and (tutte and tutte.set_selected(0), win.art.clear(), r.set_subtitle(win.art.size())))
         a.present(d)
     act(g, "Copertine salvate", win.art.size(), "Cancella", wipe)
 

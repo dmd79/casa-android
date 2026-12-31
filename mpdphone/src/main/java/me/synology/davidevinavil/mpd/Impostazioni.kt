@@ -132,7 +132,7 @@ private fun Look() {
         CPick("Tema", null, Theme.entries.map { it.label }, Conf.theme.ordinal) { Conf.theme(Theme.entries[it]) }
         CPick("Menu delle impostazioni", "Vale solo per questa app", listOf("In verticale", "In alto"), if (Conf.menuList) 0 else 1) { Section.inside = true; Conf.menuList(it == 0) }
         CSwitch("Mostra le copertine", null, Conf.cover) { Conf.cover(it); if (!it) Art.reset() }
-        if (PureBit.on) CSwitch("Precarica tutte le copertine", "Su questo telefono: " + if (Conf.coverAll && Art.ahead.isNotEmpty()) Art.ahead else if (Conf.coverAll) Art.size() else "scarica quelle di tutta la libreria, solo in Wi-Fi e con l'app aperta", Conf.coverAll, Conf.cover) { Conf.coverAll(it); Art.all() }
+        if (PureBit.on) CPick("Precarica tutte le copertine", "Su questo telefono: " + if (Conf.coverPre == 0) "scarica quelle di tutta la libreria, solo in Wi-Fi e con l'app aperta" else Art.ahead.ifEmpty { Art.size() }, listOf("No", "Solo piccole", "Piccole e grandi"), Conf.coverPre) { Conf.coverPre(it); Art.all() }
         CSwitch("Centra il brano in esecuzione", "In coda, anche quando cambia brano", Conf.center) { Conf.center(it) }
         CPick("Avanti e indietro veloce", "Nel menu del brano", listOf(5, 10, 15, 30, 60).map { "$it secondi" }, listOf(5, 10, 15, 30, 60).indexOf(Conf.seek)) { Conf.seek(listOf(5, 10, 15, 30, 60)[it]) }
         CSwitch("Stop tenendo premuto play", null, Conf.stopHold) { Conf.stopHold(it) }
@@ -162,7 +162,7 @@ private fun Phone(nav: Nav) {
     }
     H("App")
     Card {
-        CRow("Copertine salvate", size, "Svuota", onClick = { Dia.ask("Svuotare la cache delle copertine?", "Vengono cancellate e riscaricate quando servono.", "Svuota", true) { Conf.coverAll(false); Art.all(); Art.clear(ctx); size = Art.size() } })
+        CRow("Copertine salvate", size, "Svuota", onClick = { Dia.ask("Svuotare la cache delle copertine?", "Vengono cancellate e riscaricate quando servono.", "Svuota", true) { Conf.coverPre(0); Art.all(); Art.clear(ctx); size = Art.size() } })
         CRow("Aggiornamento app", Upd.msg.value?.replaceFirstChar { it.uppercase() } ?: "Versione ${BuildConfig.VERSION_NAME}", if (Upd.busy.value) "Attendi…" else if (Upd.avail.value) "Aggiorna" else "Cerca", onClick = { a?.let { Upd.start(it) } })
     }
 }

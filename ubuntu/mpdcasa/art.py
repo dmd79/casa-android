@@ -164,7 +164,7 @@ class Art:
         while True:
             pausa = 300
             s = self.p.s
-            if not self.conf["covers_all"] or not self.conf["covers"]:
+            if not self.conf["covers_pre"] or not self.conf["covers"]:
                 self.ahead = ""
             elif not s or self.p.dac is None:
                 self.ahead, pausa = "Aspetto il player" if not s else "Serve pure-bit 0.4.26 sul player", 10
@@ -194,28 +194,31 @@ class Art:
                 json.dump(have, x)
             os.replace(f + ".nuovo", f)
         for i, x in enumerate(l):
-            if not self.conf["covers_all"] or not self.conf["covers"] or s is not self.p.s:
+            if not self.conf["covers_pre"] or not self.conf["covers"] or s is not self.p.s:
                 break
             keys = ["dir:" + k for k in x["k"]]
-            if have.get(x["u"]) != x["v"] or not all(os.path.exists(self.path(k, b)) for k in keys for b in (False, True)):
+            grandi = self.conf["covers_pre"] == "all"
+            for k in keys[1:]:  # le cartelle usano solo la miniatura; la 1.25 salvava anche la grande
+                if os.path.exists(p := self.path(k, True)):
+                    os.unlink(p)
+            if have.get(x["u"]) != x["v"] or not all(os.path.exists(self.path(k, False)) for k in keys) or grandi and not os.path.exists(self.path(keys[0], True)):
                 self.ahead = f"Scarico: {i} di {len(l)}"
-                data = s.cover(x["u"], False)
-                if not data or not self._save(keys[0], data, True):
+                data = s.cover(x["u"], not grandi)
+                if not data or not self._save(keys[0], data, False, not grandi):
                     if s.dead.is_set():
                         raise OSError
                     perse += 1
                     continue
                 for k in keys[1:]:
-                    for b in (False, True):
-                        shutil.copyfile(self.path(keys[0], b), self.path(k, b) + ".c")
-                        os.replace(self.path(k, b) + ".c", self.path(k, b))
+                    shutil.copyfile(self.path(keys[0], False), self.path(k, False) + ".c")
+                    os.replace(self.path(k, False) + ".c", self.path(k, False))
                 with self.cv:
                     self.none.difference_update(keys)
                 have[x["u"]] = x["v"]
                 n += 1
                 if not n % 50:
                     note()
-                time.sleep(0.02)
+                time.sleep(0.005)
         else:
             self.ahead = f"Tutte pronte: {len(l) - perse}" + (f", {perse} non riuscite" if perse else "")
         if n:

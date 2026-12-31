@@ -6,7 +6,7 @@ import uuid
 DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mpd-casa")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "mpd-casa")
 FILE = os.path.join(DIR, "conf.json")
-BASE = {"servers": [], "active": None, "theme": "system", "seek": 10, "covers": True, "covers_all": False,  # copertine; tutte scaricate in anticipo
+BASE = {"servers": [], "active": None, "theme": "system", "seek": 10, "covers": True, "covers_pre": "",  # copertine; tutte scaricate in anticipo
          "radio": "RADIO", "size": [1060, 720],
         "center": True, "queue_start": "last", "queue_at": 0.0,  # coda: centrata sul brano, o dall'ultimo punto ("last") o dall'inizio ("top")
         "view": "song", "fit": True, "hide_bar": False, "panel_text": False, "hide": [],
@@ -23,6 +23,8 @@ class Conf:
                 d = json.load(f)
             if d.get("ly_spec"):  # fino alla 1.17 pannello e vista del testo erano due voci con lo stesso nome
                 d["sp_panel"] = True
+            if d.get("covers_all"):  # nella 1.25 c'era solo tutto o niente
+                d.setdefault("covers_pre", "small")
             self.d.update({k: v for k, v in d.items() if k in BASE and isinstance(v, type(BASE[k]) if BASE[k] is not None else (str, type(None)))})
         except (OSError, ValueError, AttributeError):
             pass

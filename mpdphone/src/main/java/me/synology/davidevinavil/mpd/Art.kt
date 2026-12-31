@@ -95,7 +95,7 @@ object Art {
     /** Tutte le copertine della libreria, se scelto: solo da pure-bit (0.4.26), che le ha gia' pronte. Va avanti con l'app aperta. */
     @Synchronized fun all() {
         job?.cancel(); ahead = ""
-        if (!Conf.coverAll || !Conf.cover || !PureBit.on) return
+        if (Conf.coverPre == 0 || !Conf.cover || !PureBit.on) return
         job = scope.launch {
             try { fetch(this) }
             catch (e: PbError) { ahead = "serve pure-bit 0.4.26 sul player" }
@@ -112,7 +112,7 @@ object Art {
         val note = File(dir ?: return, name("tutte") + "_l")
         val have = try { org.json.JSONObject(note.readText()) } catch (e: Exception) { org.json.JSONObject() }
         fun keep() { try { note.writeText(have.toString()) } catch (e: java.io.IOException) { } }
-        var n = 0; var lost = 0; var row = 0
+        var n = 0; var lost = 0; var row = 0; val large = Conf.coverPre == 2
         val src = PureBit.covers; val id = Conf.server?.id
         try {
             l.forEachIndexed { i, x ->
@@ -120,10 +120,12 @@ object Art {
                 if (metered) throw java.io.IOException("dati")
                 val u = x.str("u"); val v = x.optLong("v")
                 val keys = x.optJSONArray("k")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
-                if (keys.isEmpty() || have.optLong(u) == v && keys.all { f(it, false).exists() && f(it, true).exists() }) return@forEachIndexed
+                if (keys.isEmpty()) return@forEachIndexed
+                keys.drop(1).forEach { f(it, true).delete() }  // le cartelle usano solo la miniatura
+                if (have.optLong(u) == v && keys.all { f(it, false).exists() } && (!large || f(keys[0], true).exists())) return@forEachIndexed
                 ahead = "scarico, $i di ${l.size}"
-                val d = src.get(u, false)
-                if (d == null || !store(keys, d)) { lost++; if (++row >= 5) throw java.io.IOException("copertine"); return@forEachIndexed }
+                val d = src.get(u, !large)
+                if (d == null || !store(keys, d, large)) { lost++; if (++row >= 5) throw java.io.IOException("copertine"); return@forEachIndexed }
                 row = 0; have.put(u, v)
                 synchronized(this@Art) { none -= keys.toSet() }
                 if (++n % 50 == 0) keep()
@@ -132,14 +134,14 @@ object Art {
         } finally { if (n > 0) keep() }
     }
 
-    /** Le due misure, uguali per tutti i nomi, senza tenerle in memoria. */
-    private fun store(keys: List<String>, d: ByteArray): Boolean {
-        val b = scaled(d, BIG) ?: return false
+    /** La miniatura per tutti i nomi, la grande solo per l'album, senza tenerle in memoria. */
+    private fun store(keys: List<String>, d: ByteArray, large: Boolean): Boolean {
+        val b = if (large) scaled(d, BIG) ?: return false else null
         val s = scaled(d, SMALL) ?: return false
         return try {
-            for ((x, big, q) in listOf(Triple(s, false, 88), Triple(b, true, 85))) {
+            for ((x, big, q) in listOfNotNull(Triple(s, false, 88), b?.let { Triple(it, true, 85) })) {
                 val o = java.io.ByteArrayOutputStream(); x.compress(Bitmap.CompressFormat.JPEG, q, o); val z = o.toByteArray()
-                for (k in keys) { val t = File(dir, name(k) + ".t"); t.writeBytes(z); t.renameTo(f(k, big)); noneF(k).delete() }
+                for (k in if (big) keys.take(1) else keys) { val t = File(dir, name(k) + ".t"); t.writeBytes(z); t.renameTo(f(k, big)); noneF(k).delete() }
             }
             true
         } catch (e: java.io.IOException) { false }
