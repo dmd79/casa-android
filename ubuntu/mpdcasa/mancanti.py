@@ -141,7 +141,7 @@ class Trovate(Adw.Dialog):
     def riempi(self, _, i):
         x = i.get_item().d
         i.t.set_label(x["t"])
-        s = "\n".join(t for t in (x["s"], "Cartella con più album: resta sul player" if x["player"] else "") if t)
+        s = "\n".join(t for t in (x["s"], x.get("dove")) if t)
         i.s.set_label(s)
         i.s.set_visible(bool(s))
         i.nota.set_label("Da controllare" + (": " + x["nota"] if x["nota"] else ""))

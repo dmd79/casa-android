@@ -108,8 +108,8 @@ fun MissingScreen(nav: Nav) {
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(x.str("t"), color = pal.text, fontSize = 15.5.sp)
                             if (x.str("s").isNotEmpty()) Text(x.str("s"), color = pal.sub, fontSize = 13.sp)
+                            if (x.str("dove").isNotEmpty()) Text(x.str("dove"), color = pal.sub, fontSize = 13.sp)
                             if (x.str("esito") == "dubbia") Text("Da controllare" + x.str("nota").let { if (it.isEmpty()) "" else ": $it" }, color = BAD, fontSize = 13.sp)
-                            if (x.optBoolean("player")) Text("Cartella con più album: resta sul player", color = pal.sub, fontSize = 13.sp)
                         }
                         Checkbox(ok, { Lost.on[id] = it }, colors = CheckboxDefaults.colors(checkedColor = FILL, checkmarkColor = Color.White))
                     }
