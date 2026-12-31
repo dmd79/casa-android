@@ -85,7 +85,7 @@ fun SettingsScreen(nav: Nav) {
     }) {
         androidx.compose.runtime.key(s) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
-                if (s == "asp") Look() else if (s == "tel") Phone(nav)
+                if (s == "asp") Look(nav) else if (s == "tel") Phone(nav)
                 else {
                     if (PureBit.on) LaunchedEffect(X.ver, PureBit.ora?.marks) { X.read() }
                     // finche' la pagina e' aperta: temperatura, servizi, rete ogni 10 secondi, il DAC ogni 2
@@ -138,7 +138,7 @@ private fun Sections(l: List<Pair<String, String>>) = Card {
 // ── aspetto e telefono: valgono per questa app ────────────
 
 @Composable
-private fun Look() {
+private fun Look(nav: Nav) {
     Hint("Vale per questa app: il web di pure-bit ha le sue scelte.")
     Card {
         CPick("Tema", null, Theme.entries.map { it.label }, Conf.theme.ordinal) { Conf.theme(Theme.entries[it]) }
@@ -146,6 +146,7 @@ private fun Look() {
         CSwitch("Mostra le copertine", null, Conf.cover) { Conf.cover(it); if (!it) Art.reset() }
         if (PureBit.on) CPick("Precarica tutte le copertine", "Su questo telefono: " + if (Conf.coverPre == 0) "solo quelle che guardi. La precarica va solo in Wi-Fi, con l'app aperta" else Art.ahead.ifEmpty { "un momento…" }, listOf("No", "Solo piccole", "Piccole e grandi"), Conf.coverPre) { Conf.coverPre(it); Art.all() }
         Saved()
+        if (PureBit.on) Missing(nav)
         CSwitch("Centra il brano in esecuzione", "In coda, anche quando cambia brano", Conf.center) { Conf.center(it) }
         CPick("Avanti e indietro veloce", "Nel menu del brano", listOf(5, 10, 15, 30, 60).map { "$it secondi" }, listOf(5, 10, 15, 30, 60).indexOf(Conf.seek)) { Conf.seek(listOf(5, 10, 15, 30, 60)[it]) }
         CSwitch("Stop tenendo premuto play", null, Conf.stopHold) { Conf.stopHold(it) }
@@ -233,7 +234,7 @@ private fun Nas(c: JSONObject?) {
         Seg(pal.text) { SegItem(!smb, null, pal.text, { smb = false }) { Text("NFS", color = pal.text) }; SegItem(smb, null, pal.text, { smb = true }) { Text("Samba (Windows)", color = pal.text) } }
         Field(s, { s = it }, "Indirizzo del NAS", kind = KeyboardType.Uri); Field(p, { p = it }, "Cartella condivisa, per esempio /music", kind = KeyboardType.Uri)
         if (smb) { Field(u, { u = it }, "Utente, vuoto = ospite"); Field(w, { w = it }, "Password", secret = true) }
-        Text("Sempre in sola lettura.", color = pal.sub, fontSize = 13.sp)
+        Text("In sola lettura. Solo «Copertine mancanti» può aggiungere delle cover.jpg, dopo la tua conferma.", color = pal.sub, fontSize = 13.sp)
     }
 }
 

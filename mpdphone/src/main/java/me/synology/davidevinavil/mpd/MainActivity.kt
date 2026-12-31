@@ -175,6 +175,7 @@ private fun Screen(nav: Nav) {
         r == "dzsearch" -> DzSearchScreen(nav)
         r.startsWith("dz:") -> DzListScreen(r.removePrefix("dz:"), nav)
         r == "settings" -> SettingsScreen(nav)
+        r == "missing" -> MissingScreen(nav)
         r == "servers" -> ServersScreen(nav)
         r == "scan" -> ScanScreen(nav)
         r == "watchlog" -> WatchLogScreen(nav)

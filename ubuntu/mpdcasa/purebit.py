@@ -466,7 +466,7 @@ class PureBit:
             return b
         m = self.modulo("Modifica cartella" if c else "Aggiungi cartella", [("nome", "Nome, per esempio Music", n["nome"], "fisso" if c else ""), ("tipo", "Tipo", n["tipo"], [("nfs", "NFS"), ("smb", "Samba (Windows)")]),
                         ("server", "Indirizzo del NAS", n["server"], ""), ("percorso", "Cartella condivisa, per esempio /music", n["percorso"], ""), ("utente", "Utente, vuoto = ospite", n["utente"], ""), ("password", "Password", "", "password")],
-                        "Salva e prova", "Provo…", "/api/cartelle/salva", lambda v: v, lambda r: r.get("messaggio") or "Salvata", "Sempre in sola lettura." + (" La password resta quella di prima, se non ne scrivi un'altra." if c and c["tipo"] == "smb" else ""), extra=togli if c else None)
+                        "Salva e prova", "Provo…", "/api/cartelle/salva", lambda v: v, lambda r: r.get("messaggio") or "Salvata", "In sola lettura. Solo «Copertine mancanti» può aggiungere delle cover.jpg, dopo la tua conferma." + (" La password resta quella di prima, se non ne scrivi un'altra." if c and c["tipo"] == "smb" else ""), extra=togli if c else None)
 
         def smb(*_):
             for k in ("utente", "password"):

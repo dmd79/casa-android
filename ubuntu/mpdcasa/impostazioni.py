@@ -8,6 +8,7 @@ from gi.repository import Adw, GLib, GObject, Gtk
 from . import NOME, VERSIONE
 from .conf import label as name_of
 from .deezer import Api, DzError
+from .mancanti import Mancanti
 from .mpd import Mpd, MpdError, num, status
 from .player import address, why
 from .purebit import SEZIONI, PureBit
@@ -331,6 +332,8 @@ def settings(win, page=None):
                     return
         threading.Thread(target=f, daemon=True).start()
     conta(True)
+    if puro:
+        Mancanti(pb, g)
     r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
     switch(g, "Nascondi i comandi a tutta finestra", "Con copertina e spettro spariscono dopo qualche secondo", conf["hide_bar"], put("hide_bar", lambda: win.view in ("cover", "spec") and win._controls(True)))

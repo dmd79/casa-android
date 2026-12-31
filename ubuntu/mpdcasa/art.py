@@ -210,6 +210,8 @@ class Art:
         """Tutte le copertine della libreria, se scelto: solo da pure-bit, che le ha gia' pronte."""
         while True:
             pausa = 300
+            with self.cv:
+                self.none.clear()  # nel frattempo possono essere arrivate
             s = self.p.s
             if not self.conf["covers_pre"] or not self.conf["covers"]:
                 self.ahead = ""

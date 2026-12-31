@@ -174,6 +174,9 @@ object Art {
         }
     }
 
+    /** Il player ne ha di nuove: quelle che mancavano si possono richiedere. */
+    @Synchronized fun again() { none.forEach { asked.remove(it + false); asked.remove(it + true) }; none.clear() }
+
     fun reset() { synchronized(this) { todo.clear(); quick.clear(); wanted.clear(); asked.clear(); none.clear() }; batch = true; mem.evictAll(); small.clear(); big.clear() }
     fun clear(ctx: Context) { init(ctx); dir?.listFiles()?.forEach { it.delete() }; count = null; reset() }
     /** album della libreria gia' scaricati, su quanti; solo con la precarica */
