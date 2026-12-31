@@ -397,7 +397,7 @@ private fun Sleep(x: JSONObject) {
 @Composable
 private fun Net2(x: JSONObject) {
     val n = x.optJSONObject("rete"); val ctx = LocalContext.current
-    if (n?.optJSONObject("attesa") != null) { Hint("La nuova rete funziona? Se non confermi entro 2 minuti torna quella di prima.", pal.text); Btns { Btn("Conferma", main = true) { act("Rete salvata", "/api/rete/conferma") } } }
+    if (n?.optJSONObject("attesa") != null) { Hint("Si sta provando la rete nuova: se nessuno conferma, entro 2 minuti torna quella di prima.", pal.text); Btns { Btn("Conferma", main = true) { act("Rete salvata", "/api/rete/conferma") } } }
     Card {
         CRow("Adesso", if (n == null) "NetworkManager non risponde" else n.str("ip") + if (n.optBoolean("fisso")) ", fisso" else ", dal router")
         CRow("Nome in rete", "Si apre anche con http://${x.str("nome")}.local", x.str("nome"), onClick = { Dia.show { Rename(x.str("nome")) } })
@@ -411,7 +411,7 @@ private fun Net2(x: JSONObject) {
     }
     Btns { Btn("Applica", main = true) {
         val h = ip.substringBefore('/')
-        Dia.ask("Cambiare la rete?", (if (fixed) "Il player passa a $h. " else "L'indirizzo lo darà il router. ") + "L'app lo cerca al nuovo indirizzo e ti chiede conferma: senza conferma entro 2 minuti torna tutto com'era.", "Applica") {
+        Dia.ask("Cambiare la rete?", (if (fixed) "Il player passa a $h. " else "L'indirizzo lo darà il router. ") + "L'app lo cerca al nuovo indirizzo: se risponde la rete si salva da sola, altrimenti entro 2 minuti torna tutto com'era.", "Applica") {
             Dia.show { Move(ctx, listOf("fisso" to fixed, "ip" to ip, "router" to gw, "dns" to dns), if (fixed) h else null, x.str("nome")) }
         }
     } }
@@ -442,10 +442,21 @@ private fun Password() {
 @Composable
 private fun Move(ctx: Context, what: List<Pair<String, Any>>, ip: String?, name: String) {
     var msg by remember { mutableStateOf("Applico…") }
-    var found by remember { mutableStateOf<String?>(null) }
     var over by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope(); val old = remember { Conf.server }
+    val old = remember { Conf.server }
     fun at(h: String): (String) -> java.net.HttpURLConnection = { Net.http(ctx, java.net.URL("http://$h$it")) }
+    // se da qui il player risponde, la rete funziona: si salva senza chiedere altro
+    suspend fun keep(h: String) {
+        msg = "Trovato su $h: salvo la rete…"
+        try {
+            val r = withContext(Dispatchers.IO) { PureBit.call("/api/rete/conferma", JSONObject(), 20_000, at(h)) }
+            // un nome resta valido, un indirizzo scritto a numeri va aggiornato anche qui
+            old?.takeIf { it.host.matches(Regex("[\\d.]+")) }?.let { Conf.save(it.copy(host = h)) }
+            Player.restart(); X.again()
+            val w = if (r.isNull("avviso")) "" else r.optString("avviso")
+            if (w.isEmpty()) { Dia.close(); Player.say("Rete salvata", true) } else { msg = "Rete salvata, ma $w"; over = true }
+        } catch (e: PbError) { msg = PureBit.text(e); over = true } catch (e: IOException) { msg = PureBit.text(e); over = true }
+    }
     LaunchedEffect(Unit) {
         try { PureBit.post("/api/rete", *what.toTypedArray()) } catch (e: PbError) { msg = PureBit.text(e); over = true; return@LaunchedEffect } catch (e: IOException) { /* la risposta puo' perdersi: il cambio e' in corso */ }
         msg = "Cerco il player" + (ip?.let { " su $it" } ?: "") + "…"
@@ -455,23 +466,14 @@ private fun Move(ctx: Context, what: List<Pair<String, Any>>, ip: String?, name:
         while (android.os.SystemClock.elapsedRealtime() < end) {
             for (h in places) {
                 val r = withContext(Dispatchers.IO) { try { PureBit.call("/api/stato", null, 6000, at(h)).optJSONObject("rete") } catch (e: Exception) { null } }
-                if (r?.optJSONObject("attesa") != null) { found = r.str("ip").substringBefore('/').ifBlank { h }; msg = "Trovato su ${found}. Vuoi tenere questa rete?"; return@LaunchedEffect }
+                if (r?.optJSONObject("attesa")?.optBoolean("attiva", true) == true) { keep(r.str("ip").substringBefore('/').ifBlank { h }); return@LaunchedEffect }
             }
             delay(2000)
         }
         msg = "Non l'ho ritrovato: il player torna da solo alla rete di prima entro 2 minuti."; over = true
     }
-    AlertDialog(onDismissRequest = { }, title = { Text("Cambio di rete") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(msg); if (found == null && !over) LinearProgressIndicator(Modifier.fillMaxWidth()) } },
-        confirmButton = { found?.let { h -> TextButton({ found = null; msg = "Confermo…"; scope.launch {
-            try {
-                withContext(Dispatchers.IO) { PureBit.call("/api/rete/conferma", JSONObject(), 20_000, at(h)) }
-                Dia.close(); Player.say("Rete salvata", true)
-                // un nome resta valido, un indirizzo scritto a numeri va aggiornato anche qui
-                old?.takeIf { it.host.matches(Regex("[\\d.]+")) }?.let { Conf.save(it.copy(host = h)) }
-                Player.restart(); X.again()
-            } catch (e: PbError) { msg = PureBit.text(e); over = true } catch (e: IOException) { msg = PureBit.text(e); over = true }
-        } }) { Text("Conferma", fontWeight = FontWeight.Bold) } } },
-        dismissButton = { if (over || found != null) TextButton({ Dia.close(); X.again() }) { Text(if (over) "Chiudi" else "Lascia tornare quella di prima") } })
+    AlertDialog(onDismissRequest = { }, title = { Text("Cambio di rete") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(msg); if (!over) LinearProgressIndicator(Modifier.fillMaxWidth()) } },
+        confirmButton = { if (over) TextButton({ Dia.close(); X.again() }) { Text("Chiudi") } })
 }
 
 // ── sistema ───────────────────────────────────────────────

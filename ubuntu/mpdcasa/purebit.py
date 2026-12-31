@@ -725,12 +725,12 @@ class PureBit:
             GLib.idle_add(lambda: (self.disegna(), False)[1])
         r = []
         if n.get("attesa"):
-            r.append(("La nuova rete funziona?", "Se non confermi entro 2 minuti torna quella di prima.", [info("Tieni questa rete", btns=[self.b("netok", "Conferma", lambda: self.fai("netok", "Confermo…", "/api/rete/conferma", fatto="Rete salvata"), "suggested-action")])]))
+            r.append(("La nuova rete funziona?", "Si sta provando la rete nuova: se nessuno conferma, entro 2 minuti torna quella di prima.", [info("Tieni questa rete", btns=[self.b("netok", "Conferma", lambda: self.fai("netok", "Confermo…", "/api/rete/conferma", fatto="Rete salvata"), "suggested-action")])]))
         r += [("", None, [info("Adesso", (n["ip"] + (", fisso" if n.get("fisso") else ", dal router")) if n else "NetworkManager non risponde"),
                           info("Nome in rete", f"Si apre anche con http://{x['nome']}.local", x["nome"], btns=[bt("Cambia…", lambda: self.modulo("Nome in rete", [("nome", "Nome", x["nome"], "")], "Salva", "Salvo…", "/api/nome", lambda v: v, "Nome cambiato", "Lettere, numeri e trattini."))])]),
               ("Indirizzo", None, [scelta("Tipo", "", ["Automatico (DHCP)", "Fisso"], [False, True], bool(self.fisso), tipo),
                                    *([campo("ip", "Indirizzo e maschera, per esempio 192.168.1.9/24", n.get("ip")), campo("router", "Router", n.get("router")), campo("dns", "DNS, anche più di uno separati da uno spazio", n.get("dns"))] if self.fisso else []),
-                                   info("Cambia la rete", "Poi va confermata: senza conferma, dopo 2 minuti torna com'era", btns=[self.b("net", "Applica", lambda: self.rete(v.campi), "suggested-action")])]),
+                                   info("Cambia la rete", "Se poi il player non risponde, dopo 2 minuti torna com'era", btns=[self.b("net", "Applica", lambda: self.rete(v.campi), "suggested-action")])]),
               ("SSH", "Wi-Fi e Bluetooth sono disattivati.", [si_no("Accesso SSH", "Utente pi", x.get("ssh"), self.ssh), info("Password SSH", "Dell'utente pi", btns=[bt("Cambia…", self.password)])])]
         return r
 
@@ -748,7 +748,7 @@ class PureBit:
     def rete(self, campi):
         d = {"fisso": bool(self.fisso)} | {k: campi[k].get_text().strip() if k in campi else "" for k in ("ip", "router", "dns")}
         h = d["ip"].split("/")[0]
-        self.chiedi("Cambiare la rete?", (f"Il player passa a {h}." if d["fisso"] else "L'indirizzo lo darà il router.") + " L'app lo cerca al nuovo indirizzo e ti chiede conferma: senza conferma entro 2 minuti torna tutto com'era.", "Applica",
+        self.chiedi("Cambiare la rete?", (f"Il player passa a {h}." if d["fisso"] else "L'indirizzo lo darà il router.") + " L'app lo cerca al nuovo indirizzo: se risponde la rete si salva da sola, altrimenti entro 2 minuti torna tutto com'era.", "Applica",
                     lambda: self.fai("net", "Applico…", "/api/rete", d, dopo=lambda _: self.trasloca(h if d["fisso"] else None)))
 
     def trasloca(self, h):
@@ -783,7 +783,8 @@ class PureBit:
                     posti.append(vecchio)
                 for i in dict.fromkeys(posti):
                     try:
-                        if (json.loads(chiama(i, "/api/stato", wait=5)).get("rete") or {}).get("attesa"):
+                        a = (json.loads(chiama(i, "/api/stato", wait=5)).get("rete") or {}).get("attesa")
+                        if a and a.get("attiva", True):  # attiva: dalla 0.4.30
                             return i
                     except (OSError, PbError, ValueError):
                         pass
@@ -800,10 +801,10 @@ class PureBit:
                 return
 
             def tieni():
-                def fatto(_, e):
+                def fatto(r, e):
                     if e:
                         return self.toast(e)
-                    self.toast("Rete salvata")
+                    self.toast("Rete salvata" + (", ma " + r["avviso"] if r.get("avviso") else ""))
                     s = self.win.conf.server
                     self.ip = i
                     if s and s["host"] == vecchio and i != vecchio:  # l'app lo cercava con l'indirizzo vecchio
@@ -811,7 +812,7 @@ class PureBit:
                     self.p.start()
                     return self.leggi()
                 self._lancia(lambda: json.loads(chiama(i, "/api/rete/conferma", {}, 20)), fatto)
-            self.chiedi("La nuova rete funziona", f"Il player risponde a {i}. Tenere questa rete?", "Conferma", tieni)
+            tieni()  # se da qui risponde, la rete funziona
         self._lancia(cerca, trovato)
 
     # sistema
