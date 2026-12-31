@@ -132,7 +132,7 @@ private fun Look() {
         CPick("Tema", null, Theme.entries.map { it.label }, Conf.theme.ordinal) { Conf.theme(Theme.entries[it]) }
         CPick("Menu delle impostazioni", "Vale solo per questa app", listOf("In verticale", "In alto"), if (Conf.menuList) 0 else 1) { Section.inside = true; Conf.menuList(it == 0) }
         CSwitch("Mostra le copertine", null, Conf.cover) { Conf.cover(it); if (!it) Art.reset() }
-        if (PureBit.on) CSwitch("Precarica tutte le copertine", "Su questo telefono: " + if (Conf.coverAll && Art.ahead.isNotEmpty()) Art.ahead else if (Conf.coverAll) Art.size() else "scarica quelle di tutta la libreria, con l'app aperta", Conf.coverAll, Conf.cover) { Conf.coverAll(it); Art.all() }
+        if (PureBit.on) CSwitch("Precarica tutte le copertine", "Su questo telefono: " + if (Conf.coverAll && Art.ahead.isNotEmpty()) Art.ahead else if (Conf.coverAll) Art.size() else "scarica quelle di tutta la libreria, solo in Wi-Fi e con l'app aperta", Conf.coverAll, Conf.cover) { Conf.coverAll(it); Art.all() }
         CSwitch("Centra il brano in esecuzione", "In coda, anche quando cambia brano", Conf.center) { Conf.center(it) }
         CPick("Avanti e indietro veloce", "Nel menu del brano", listOf(5, 10, 15, 30, 60).map { "$it secondi" }, listOf(5, 10, 15, 30, 60).indexOf(Conf.seek)) { Conf.seek(listOf(5, 10, 15, 30, 60)[it]) }
         CSwitch("Stop tenendo premuto play", null, Conf.stopHold) { Conf.stopHold(it) }

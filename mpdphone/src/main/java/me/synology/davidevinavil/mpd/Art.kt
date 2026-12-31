@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.security.MessageDigest
@@ -38,7 +39,11 @@ object Art {
     private val running = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun init(ctx: Context) { if (dir == null) dir = File(ctx.filesDir, "covers").apply { mkdirs() } }
+    private var net: android.net.ConnectivityManager? = null
+    /** rete a consumo: dati del telefono, anche se si passa dalla VPN */
+    private val metered get() = net?.isActiveNetworkMetered != false
+
+    fun init(ctx: Context) { net = ctx.applicationContext.getSystemService(android.net.ConnectivityManager::class.java); if (dir == null) dir = File(ctx.filesDir, "covers").apply { mkdirs() } }
     /** Una per album: in una cartella ce ne possono essere tanti (una playlist salvata sul NAS). */
     fun key(s: Song): String {
         val d = s.file.substringBeforeLast('/', s.file).trim('/')
@@ -94,12 +99,14 @@ object Art {
         job = scope.launch {
             try { fetch(this) }
             catch (e: PbError) { ahead = "serve pure-bit 0.4.26 sul player" }
-            catch (e: java.io.IOException) { ahead = "interrotto, riprende al prossimo collegamento" }
+            catch (e: java.io.IOException) { if (isActive) { ahead = "interrotto, riprovo tra poco"; kotlinx.coroutines.delay(20_000); all() } }
             catch (e: org.json.JSONException) { ahead = "risposta non valida" }
         }
     }
 
     private fun fetch(me: CoroutineScope) {
+        // coi dati del telefono si aspetta il Wi-Fi: sono centinaia di MB
+        while (metered) { ahead = "aspetto il Wi-Fi"; Thread.sleep(3000); if (me.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) return }
         ahead = "leggo l'elenco…"
         val l = PureBit.call("/api/copertine", null, 60_000).optJSONArray("copertine").objects()
         val note = File(dir ?: return, name("tutte") + "_l")
@@ -110,6 +117,7 @@ object Art {
         try {
             l.forEachIndexed { i, x ->
                 if (me.coroutineContext[kotlinx.coroutines.Job]?.isActive == false || Conf.server?.id != id) return
+                if (metered) throw java.io.IOException("dati")
                 val u = x.str("u"); val v = x.optLong("v")
                 val keys = x.optJSONArray("k")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
                 if (keys.isEmpty() || have.optLong(u) == v && keys.all { f(it, false).exists() && f(it, true).exists() }) return@forEachIndexed
