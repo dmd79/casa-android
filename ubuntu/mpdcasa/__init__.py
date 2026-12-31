@@ -1,4 +1,4 @@
 """MPD per Ubuntu: comanda un player MPD (per esempio moOde) e Deezer, tramite deezer-ponte."""
-VERSIONE = 23
-NOME = "1.22"
+VERSIONE = 24
+NOME = "1.23"
 APP_ID = "me.synology.davidevinavil.Mpd"

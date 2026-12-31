@@ -33,6 +33,8 @@ object Conf {
     var center by mutableStateOf(true); private set
     /** stop anche tenendo premuto play/pausa */
     var stopHold by mutableStateOf(true); private set
+    /** menu delle impostazioni in verticale (elenco, poi la pagina) invece che in alto */
+    var menuList by mutableStateOf(false); private set
     /** notifica come player con l'app chiusa */
     var notify by mutableStateOf(true); private set
 
@@ -62,7 +64,7 @@ object Conf {
         active = p.getString("active", null)
         theme = Theme.entries.firstOrNull { it.name == p.getString("theme", null) } ?: Theme.SYSTEM
         cover = p.getBoolean("cover", true); seek = p.getInt("seek", 10)
-        hidden = p.getStringSet("hidden", emptySet())!!.toSet(); dzGrid = p.getBoolean("dzGrid", true); center = p.getBoolean("center", true); stopHold = p.getBoolean("stopHold", true); notify = p.getBoolean("notify", true)
+        hidden = p.getStringSet("hidden", emptySet())!!.toSet(); dzGrid = p.getBoolean("dzGrid", true); center = p.getBoolean("center", true); stopHold = p.getBoolean("stopHold", true); menuList = p.getBoolean("menuList", false); notify = p.getBoolean("notify", true)
         spMode = SpMode.entries.firstOrNull { it.name == p.getString("spMode", null) } ?: SpMode.BOTH
         spType = p.getInt("spType", 1).coerceIn(0, SP_STYLES.size - 1); spBars = p.getInt("spBars", 32).let { if (it in BARS) it else 32 }
         spColor = p.getInt("spTint", 0).coerceIn(0, SP_COLORS.size - 1); spAlpha = p.getInt("spAlpha", 85).coerceIn(20, 100)
@@ -88,6 +90,7 @@ object Conf {
     fun hidden(v: Set<String>) { hidden = v; p.edit().putStringSet("hidden", v).apply() }
     fun dzGrid(v: Boolean) { dzGrid = v; p.edit().putBoolean("dzGrid", v).apply() }
     fun center(v: Boolean) { center = v; p.edit().putBoolean("center", v).apply() }
+    fun menuList(v: Boolean) { menuList = v; p.edit().putBoolean("menuList", v).apply() }
     fun stopHold(v: Boolean) { stopHold = v; p.edit().putBoolean("stopHold", v).apply() }
     fun spMode(v: SpMode) { spMode = v; p.edit().putString("spMode", v.name).apply() }
     fun spType(v: Int) { spType = v; p.edit().putInt("spType", v).apply() }

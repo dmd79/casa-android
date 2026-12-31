@@ -8,7 +8,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,7 +45,13 @@ import org.json.JSONObject
 import java.io.IOException
 
 /** Sezione aperta nelle impostazioni. */
-object Section { var now by mutableStateOf("asp") }
+object Section {
+    private var id by mutableStateOf("asp")
+    /** Col menu in verticale: falso = si vede l'elenco delle sezioni. */
+    var inside by mutableStateOf(false)
+    var now get() = id; set(v) { id = v; inside = true }
+}
+private val ICONS by lazy { mapOf("src" to Ic.folder, "asp" to Ic.columns, "aud" to Ic.volume, "ir" to Ic.grid, "dis" to Ic.display, "net" to Ic.network, "sys" to Ic.gear, "tel" to Ic.phone) }
 private val ALL = listOf("src" to "Sorgenti", "asp" to "Aspetto", "aud" to "Audio", "ir" to "Telecomando", "dis" to "Display", "net" to "Rete", "sys" to "Sistema", "tel" to "Telefono")
 private val PURE = setOf("src", "ir", "net", "sys")
 
@@ -67,9 +76,12 @@ private fun act(done: String?, path: String, vararg p: Pair<String, Any?>, wait:
 fun SettingsScreen(nav: Nav) {
     val l = ALL.filter { PureBit.on || it.first !in PURE }
     val s = Section.now.takeIf { x -> l.any { it.first == x } } ?: "asp"
+    androidx.activity.compose.BackHandler(Conf.menuList && Section.inside) { Section.inside = false }
+    if (Conf.menuList && !Section.inside) return Page({ Bar("Impostazioni") }) { Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) { Sections(l) } }
     Page({
-        Bar("Impostazioni")
-        Box(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)) { Seg(pal.text, scroll = true) { l.forEach { (k, n) -> SegItem(k == s, null, pal.text, { Section.now = k }) { Text(n, color = pal.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold) } } } }
+        if (Conf.menuList) Bar(l.first { it.first == s }.second, onBack = { Section.inside = false })
+        else Bar("Impostazioni")
+        if (!Conf.menuList) Box(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)) { Seg(pal.text, scroll = true) { l.forEach { (k, n) -> SegItem(k == s, null, pal.text, { Section.now = k }) { Text(n, color = pal.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold) } } } }
     }) {
         androidx.compose.runtime.key(s) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
@@ -98,6 +110,19 @@ fun SettingsScreen(nav: Nav) {
     }
 }
 
+/** Menu in verticale: l'elenco delle sezioni, come la pagina web sul telefono. */
+@Composable
+private fun Sections(l: List<Pair<String, String>>) = Card {
+    l.forEach { (k, n) ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { Section.now = k }.heightIn(min = 54.dp).padding(horizontal = 14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(ICONS.getValue(k), null, Modifier.size(19.dp), tint = pal.text)
+            Text(n, color = pal.text, fontSize = 15.5.sp, modifier = Modifier.padding(start = 14.dp).weight(1f))
+            androidx.compose.material3.Icon(Ic.right, null, Modifier.size(14.dp), tint = pal.sub)
+        }
+        if (k != l.last().first) androidx.compose.material3.HorizontalDivider(color = pal.line)
+    }
+}
+
 // ── aspetto e telefono: valgono per questa app ────────────
 
 @Composable
@@ -105,6 +130,7 @@ private fun Look() {
     Hint("Vale per questa app: il web di pure-bit ha le sue scelte.")
     Card {
         CPick("Tema", null, Theme.entries.map { it.label }, Conf.theme.ordinal) { Conf.theme(Theme.entries[it]) }
+        CPick("Menu delle impostazioni", "Vale solo per questa app", listOf("In verticale", "In alto"), if (Conf.menuList) 0 else 1) { Section.inside = true; Conf.menuList(it == 0) }
         CSwitch("Mostra le copertine", null, Conf.cover) { Conf.cover(it); if (!it) Art.reset() }
         CSwitch("Centra il brano in esecuzione", "In coda, anche quando cambia brano", Conf.center) { Conf.center(it) }
         CPick("Avanti e indietro veloce", "Nel menu del brano", listOf(5, 10, 15, 30, 60).map { "$it secondi" }, listOf(5, 10, 15, 30, 60).indexOf(Conf.seek)) { Conf.seek(listOf(5, 10, 15, 30, 60)[it]) }

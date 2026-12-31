@@ -87,7 +87,7 @@ fun Tabs(nav: Nav) = Column(Modifier.background(pal.head).statusBarsPadding()) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp)) {
         TABS.filter { it.id == nav.tab || it.id !in Conf.hidden && (it.id != "dz" || Deezer.shown || PureBit.on) }.forEach { t ->
             val on = t.id == nav.tab
-            Column(Modifier.weight(if (t.name.length > 9) 1.45f else 1f).clip(RoundedCornerShape(8.dp)).background(if (on) pal.btn else Color.Transparent).clickable { nav.go(t.id) }.padding(vertical = 7.dp)
+            Column(Modifier.weight(if (t.name.length > 9) 1.45f else 1f).clip(RoundedCornerShape(8.dp)).background(if (on) pal.btn else Color.Transparent).clickable { if (t.id == "settings" && nav.top == "settings") Section.inside = false; nav.go(t.id) }.padding(vertical = 7.dp)
                 .semantics(mergeDescendants = true) { selected = on; role = Role.Tab }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(t.icon, null, Modifier.size(19.dp), tint = pal.text)
                 Text(t.name, color = pal.text, fontSize = 11.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, modifier = Modifier.padding(top = 3.dp))

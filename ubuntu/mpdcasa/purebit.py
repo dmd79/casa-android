@@ -249,7 +249,7 @@ class PureBit:
         self.err = ""
         self.viste, self.segni = {}, None
         self.lavori, self.sospeso, self.leggo, self.letto, self.chiede = {}, 0, False, 0.0, False
-        self.chiusa, self.menu_da = False, 0.0
+        self.chiusa = False
         if not dialog:
             return
         c = self.p.connect("changed", lambda *_: self.quale() == "aud" and self.disegna())
@@ -286,7 +286,7 @@ class PureBit:
     def leggi(self):
         if self.leggo or not self.ip:
             return
-        self.leggo, inizio = True, time.monotonic()
+        self.leggo = True
 
         def f():
             return self.get("/api/stato"), self.get("/api/ora"), len(self.get("/api/radio")["radio"]) if self.quale() == "src" or self.stazioni is None else self.stazioni
@@ -300,28 +300,15 @@ class PureBit:
             else:
                 self.x, self.ora, self.stazioni = r
                 self.segni, self.err = self.ora.get("segni"), ""
-                m = (self.x.get("aspetto") or {}).get("menu")
-                if m in ("v", "h") and inizio > self.menu_da:  # scelto dalla pagina web, o da un'altra copia dell'app
-                    self.d.disponi(m)
             if not self.sospeso:
                 self.disegna()
         self._lancia(f, fine)
-
-    def menu(self, m):
-        """Il menu delle impostazioni di lato o in alto: lo ricorda il player, cosi' vale anche per la pagina web."""
-        self.menu_da = float("inf")
-
-        def fine(_, e):
-            self.menu_da = time.monotonic()
-            if e and not self.chiusa:
-                self.toast(e)
-        self._lancia(lambda: self.post("/api/aspetto", {"menu": m}, 20), fine)
 
     def _giro(self):
         """Finche' la finestra e' aperta: quello che cambia da un'altra app si vede da solo."""
         if self.chiusa:
             return False
-        if self.sospeso or self.leggo or not self.ip:
+        if self.quale() not in self.viste or self.sospeso or self.leggo or not self.ip:
             return True
         if not self.x or time.monotonic() - self.letto > 10 or (self.x.get("prova") or {}).get("corso"):
             self.leggi()

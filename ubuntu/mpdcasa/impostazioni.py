@@ -166,7 +166,7 @@ class Finestra(Adw.Dialog):
 
     def __init__(self, menu):
         super().__init__(title="Impostazioni", content_width=900, content_height=660, width_request=340, height_request=280)
-        self.pagine, self.righe, self.tasti, self.cambiata, self.disposta, self.avviso, self.dove = {}, {}, {}, None, None, None, None
+        self.pagine, self.righe, self.tasti, self.cambiata, self.avviso, self.dove = {}, {}, {}, None, None, None
         self.lista = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
         self.toasts = Adw.ToastOverlay(child=self.stack)
@@ -196,8 +196,6 @@ class Finestra(Adw.Dialog):
         nuovo.set_content(self.toasts)
         self.set_child(self.alto if menu == "h" else self.split)
         self.split.set_show_content(True)
-        if self.disposta:
-            self.disposta(menu)
 
     def aggiungi(self, k, title, icon):
         p = Adw.PreferencesPage(title=title)
@@ -290,12 +288,7 @@ def settings(win, page=None):
     # --- aspetto: stesse voci e stesso ordine della pagina web ---
     g = group("look", "Finestra")
     combo(g, "Tema", "", ["Come il dispositivo", "Chiaro", "Scuro"], ["system", "light", "dark"], conf["theme"], put("theme", win.app.theme))
-    m = combo(g, "Menu delle impostazioni", "La scelta vale sia per il web sia per l'app" if puro else "", ["In verticale", "In alto"], ["v", "h"], conf["menu"], lambda v: v != d.dove and (d.disponi(v), pb and pb.menu(v)))
-
-    def disposta(v):
-        conf["menu"] = v
-        m.set_selected("vh".index(v))
-    d.disposta = disposta
+    combo(g, "Menu delle impostazioni", "Vale solo per questa app", ["In verticale", "In alto"], ["v", "h"], conf["menu"], put("menu", lambda: d.disponi(conf["menu"])))
     combo(g, "Vista all'avvio", "", [t for _, t in win.views], [v for v, _ in win.views], conf["view"], put("view", lambda: win.set_view(conf["view"])))
     switch(g, "Testo nel pannello del brano", "Accanto all'elenco, sotto la copertina", conf["panel_text"], put("panel_text", win.refresh))
     g = group("look", "Copertine")
