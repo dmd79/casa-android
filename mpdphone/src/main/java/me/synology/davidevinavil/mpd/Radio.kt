@@ -57,7 +57,7 @@ fun RadioScreen(nav: Nav) {
             } else l = Player.big { saved(it) }?.map { Station(it.name, it.path, null) } ?: l
         } catch (e: PbError) { err = PureBit.text(e) } catch (e: java.io.IOException) { err = PureBit.text(e) }
     }
-    Page({ Bar("Radio") { if (PureBit.on) Ib(Ic.add, "Aggiungi stazione") { Dia.show { FindRadio() } } } }) {
+    Page({ Bar("Radio") { if (PureBit.on) Ib(Ic.add, "Aggiungi stazione") { Dia.show { FindRadio() } } }; Again("radio") }) {
         val x = l
         when {
             err != null && x == null -> Say(err!!) { Btn("Riprova") { ver++ } }

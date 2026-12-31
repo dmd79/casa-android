@@ -91,7 +91,7 @@ class Page(Adw.NavigationPage):
         self.head = Adw.HeaderBar()
         self.tb = Adw.ToolbarView(content=(st := Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)))
         self.tb.add_top_bar(self.head)
-        self.stack = st
+        self.stack, self.again = st, None
         st.add_named(Gtk.Spinner(spinning=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, width_request=32, height_request=32), "wait")
         self.status = Adw.StatusPage()
         st.add_named(self.status, "status")
@@ -105,6 +105,21 @@ class Page(Adw.NavigationPage):
             self.stack.add_named(w, "content")
         self.error = False
         self.stack.set_visible_child_name("content")
+
+    def resume(self, p, what):
+        """Pulsante «Riprendi» in alto: l'ultimo brano dal punto in cui era, o l'ultima radio. Solo con pure-bit."""
+        c = Adw.ButtonContent(icon_name="media-playback-start-symbolic", can_shrink=True)
+        b = Gtk.Button(child=c, css_classes=["pill", "suggested-action"], halign=Gtk.Align.START, margin_start=12, margin_end=12, margin_top=2, margin_bottom=8, visible=False)
+        b.connect("clicked", lambda *_: p.dacdo("/api/riprendi", {"cosa": what}, "Riprende"))
+        self.tb.add_top_bar(b)
+
+        def show():
+            t = p.to_resume(what)
+            b.set_visible(bool(t))
+            if t:
+                c.set_label("Riprendi: " + t)
+        self.again = show
+        show()
 
     def message(self, title, text="", icon="folder-music-symbolic", child=None):
         self.status.set_title(GLib.markup_escape_text(title))
@@ -694,6 +709,9 @@ class Window(Adw.ApplicationWindow):
             self.dac_banner.set_css_classes(["dac", p.dac["stato"]])
         self.dac_banner.set_revealed(bool(warn))
         self.sections()
+        for x in self.kept.values():
+            if getattr(x, "again", None):
+                x.again()
         Luck.turn(s and (s.file, s.id))
         on = s and st.state != "stop"
         self.title.set_label(s.title if s else "Niente in riproduzione" if p.ready else p.info or "")
@@ -1054,6 +1072,7 @@ class Window(Adw.ApplicationWindow):
         pg.play.connect("clicked", lambda w: menu(w, folder_items(mpd.Entry(pg.cur.rsplit("/", 1)[-1], pg.cur))))
         pg.head.pack_end(pg.play)
         pg.load = lambda _: go(pg.cur)
+        pg.resume(self.p, "musica")
         return pg
 
     def page_playlists(self):
@@ -1125,6 +1144,8 @@ class Window(Adw.ApplicationWindow):
                 pg.content(x) if ds or ps else pg.message("Nessuna radio", f"Cartella «{path}»", "audio-speakers-symbolic")
             self.p.fetch(lambda m: m.cmd("lsinfo", path), got)
         pg = Page(title, load)
+        if title == "Radio":
+            pg.resume(self.p, "radio")
         if self.p.dac is not None:  # pure-bit: le stazioni si aggiungono da qui
             pg.head.pack_end(button("list-add-symbolic", "Aggiungi stazione", lambda: PureBit(self, None, self.toast).radio(pg.reload)))
         return pg

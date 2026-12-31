@@ -127,6 +127,7 @@ class Player(GObject.Object):
         self.stats = {}
         self.dz, self.dz_at = None, 0.0  # None = il ponte non risponde: la sezione non si mostra
         self.dac = None  # stato del DAC, solo con pure-bit
+        self.again_of = {}  # musica e radio da riprendere, da pure-bit 0.4.25
         self.log = []
         self.jobs = q.Queue()
         self.again = threading.Event()
@@ -243,6 +244,7 @@ class Player(GObject.Object):
                         self.s = None
                     if turn == self.turn:
                         self.dz = self.dac = None
+                        self.again_of = {}
             if turn != self.turn:
                 return
             self.emit_later("changed")
@@ -278,7 +280,7 @@ class Player(GObject.Object):
 
     def _dac(self, s):
         """Stato del DAC, se il player e' pure-bit dalla 0.4.16; con gli altri si smette subito."""
-        n = 0
+        n, riprende = 0, True
         while not s.dead.is_set():
             try:
                 d = json.loads(s.web("/api/dac", wait=8))
@@ -294,10 +296,25 @@ class Player(GObject.Object):
             if s.dead.is_set():
                 return
             if d:
-                old, self.dac = self.dac, d
-                if old != d:
+                old, self.dac = (self.dac, self.again_of), d
+                if riprende:
+                    try:
+                        r = json.loads(s.web("/api/riprendi", wait=8))
+                        self.again_of = r if isinstance(r, dict) else {}
+                    except (PbError, ValueError):
+                        riprende = False  # pure-bit prima della 0.4.25
+                    except OSError:
+                        pass
+                if old != (d, self.again_of):
                     self.emit_later("changed")
             s.dead.wait(1 if d and d["stato"] == "sblocco" else 4)
+
+    def to_resume(self, what):
+        """Titolo da riprendere ("musica" o "radio"), se non e' gia' quello che suona."""
+        x, s = self.again_of.get(what), self.m_song
+        if not x or not self.deezer and self.m_status.state in ("play", "pause") and s and s.stream == (what == "radio"):
+            return None
+        return x["t"]
 
     def dacdo(self, path, body, done):
         """Comando alla pagina di pure-bit."""

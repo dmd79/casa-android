@@ -478,7 +478,7 @@ private fun Sys(x: JSONObject) {
         CRow("Temperatura", null, if (x.isNull("temperatura")) "?" else "${x.optInt("temperatura")} °C", pal.sub)
         CRow("Alimentazione", if (power == "regolare") "Nessun calo di tensione dall'accensione" else if (power.isNotBlank()) "La tensione è scesa troppo: controlla alimentatore e cavo" else null, if (power.isBlank()) "Non letta" else if (power == "e' calata") "È calata" else power.replaceFirstChar { it.uppercase() }, if (power == "regolare" || power.isBlank()) pal.sub else BAD)
         CRow("Acceso da", null, ago(x.optInt("acceso")), pal.sub)
-        CRow("Errori del DAC", "Dall'ultima accensione", "${x.optInt("errori_dac")}", if (x.optInt("errori_dac") > 0) BAD else pal.sub)
+        CRow("Blocchi del DAC", "Dall'ultima accensione. Tocca per i dettagli", "${x.optInt("errori_dac")}", if (x.optInt("errori_dac") > 0) BAD else pal.sub, onClick = { Section.now = "aud" })
     }
     H("Servizi")
     Card { x.optJSONObject("servizi")?.let { s -> s.keys().forEach { k -> val v = s.str(k); CRow(k, null, if (v == "active") "Attivo" else if (k == "Deezer" && x.str("deezer") == "scollegato") "Da collegare" else "Fermo", if (v == "active") pal.sub else BAD) } } }

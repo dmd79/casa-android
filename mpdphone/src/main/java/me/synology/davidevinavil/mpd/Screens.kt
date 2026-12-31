@@ -239,6 +239,13 @@ private fun SongRow(s: Song, all: List<Song>, txt: HowText, pick: (Pick) -> Unit
     ListRow(onClick = go, onHold = go) { if (Conf.cover) Thumb(s, 44.dp); Two(s.title, s.sub, bold = s.file == Player.song?.file); Secs(s.secs) }
 }
 
+/** «Riprendi»: l'ultimo brano dal punto in cui era, o l'ultima radio. Solo con pure-bit. */
+@Composable
+fun Again(what: String) {
+    val t = (if (PureBit.on) PureBit.ora?.again(what) else null) ?: return
+    Box(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)) { Pill(Ic.play, "Riprendi: $t", main = true) { PureBit.act("Riprende") { PureBit.post("/api/riprendi", "cosa" to what); PureBit.wake() } } }
+}
+
 @Composable
 fun FilesScreen(path: String, nav: Nav) {
     val dir = path.trim('/')
@@ -253,7 +260,7 @@ fun FilesScreen(path: String, nav: Nav) {
     val here = dir.substringAfterLast('/')
     Page({ Bar(here.ifEmpty { "Cartelle" }, if (dir.contains('/')) dir.substringBeforeLast('/').replace("/", " / ") else null, onBack = if (dir.isEmpty()) null else ({ nav.back() })) {
         if (dir.isNotEmpty()) PlayAll { how = Pick(here, "cartella", { DirThumb(dir, 52.dp) }, FOLDER_TXT) { m, h -> Cmd.folder(m, dir, h) } }
-    } }) {
+    }; if (dir.isEmpty()) Again("musica") }) {
         when {
             fail -> Say("Cartella non disponibile")
             d == null -> Say(Player.info ?: "Carico…")
