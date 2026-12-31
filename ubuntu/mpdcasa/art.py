@@ -16,6 +16,7 @@ from .mpd import MpdError
 from .purebit import PbError, mila
 
 SMALL, BIG = 176, 900
+LOTTO = 24
 
 
 class Art:
@@ -23,10 +24,10 @@ class Art:
         self.p, self.conf = player, conf
         self.mem = OrderedDict()
         self.none, self.asked = set(), {}
-        self.todo = []
+        self.todo, self.slow = [], []  # slow = quelle da chiedere a MPD, una alla volta
         self.cv = threading.Condition()
         self.ahead, self.count, self.go = "", None, threading.Event()  # a che punto e' lo scaricamento di tutte
-        for f in (self._mpd, self._ahead, self._web, self._web, self._web):
+        for f in (self._fast, self._fast, self._fast, self._mpd, self._ahead, self._web, self._web, self._web):
             threading.Thread(target=f, daemon=True).start()
 
     @staticmethod
@@ -72,6 +73,49 @@ class Art:
                     if self.todo[i][0].startswith("http") == web:
                         return self.todo.pop(i)
                 self.cv.wait()
+
+    def _slow(self, x):
+        with self.cv:
+            self.slow.append(x)
+            self.cv.notify_all()
+
+    def _fast(self):
+        """Prima il disco, poi pure-bit, che ne manda tante insieme; quello che resta tocca a _mpd."""
+        while True:
+            lotto = [self._take(False)]
+            time.sleep(0.01)  # le righe compaiono insieme: si chiedono insieme
+            with self.cv:
+                for i in range(len(self.todo) - 1, -1, -1):
+                    if len(lotto) == LOTTO:
+                        break
+                    if not self.todo[i][0].startswith("http"):
+                        lotto.append(self.todo.pop(i))
+            s, l = self.p.s, []
+            for x in lotto:
+                k, src, big = x
+                if pix := self._disk(k, big):
+                    self._done(k, big, pix)
+                elif not big:
+                    l.append(x)
+                elif s and src and (d := s.cover(src, False)) and (pix := self._save(k, d, True)):
+                    self._done(k, big, pix)
+                else:
+                    self._slow(x)
+            if not l:
+                continue
+            try:
+                r = s.covers([f"u:{src}" if src else f"d:{k[4:]}" for k, src, _ in l]) if s else None
+            except OSError:  # rete: si riprova la prossima volta che compare
+                for k, _, big in l:
+                    self._done(k, big, None)
+                continue
+            for x, d in zip(l, r or [None] * len(l)):
+                if d == b"":
+                    self._done(x[0], False, None, True)
+                elif d and (pix := self._save(x[0], d, False, True)):
+                    self._done(x[0], False, pix)
+                else:
+                    self._slow(x)
 
     def _done(self, k, big, pix, missing=False):
         def go():
@@ -130,7 +174,10 @@ class Art:
     def _mpd(self):
         m = s = None
         while True:
-            k, src, big = self._take(False)
+            with self.cv:
+                while not self.slow:
+                    self.cv.wait()
+                k, src, big = self.slow.pop()
             pix, missing = self._disk(k, big), False
             if not pix:
                 try:
@@ -187,6 +234,17 @@ class Art:
         except (OSError, ValueError):
             have = {}
         n = perse = 0
+        pronte = {}  # arrivate a gruppi
+        manca = [x["u"] for x in l if have.get(x["u"]) != x["v"] or not all(os.path.exists(self.path("dir:" + k, False)) for k in x["k"])] if self.conf["covers_pre"] != "all" else []
+
+        def presa(u, grandi):
+            if not grandi and s.lots is not False and u not in pronte:
+                pronte.clear()
+                i = manca.index(u) if u in manca else 0
+                voci = manca[i:i + LOTTO]
+                del manca[:i + LOTTO]
+                pronte.update(zip(voci, s.covers([f"u:{x}" for x in voci]) or []) if voci else [])
+            return pronte.pop(u, None) or s.cover(u, not grandi)
 
         def note():
             os.makedirs(CACHE, exist_ok=True)
@@ -204,7 +262,7 @@ class Art:
                     os.unlink(p)
             if have.get(x["u"]) != x["v"] or not all(os.path.exists(self.path(k, False)) for k in keys) or grandi and not os.path.exists(self.path(keys[0], True)):
                 self.ahead = f"Scarico: {i} di {len(l)}"
-                data = s.cover(x["u"], not grandi)
+                data = presa(x["u"], grandi)
                 if not data or not self._save(keys[0], data, False, not grandi):
                     if s.dead.is_set():
                         raise OSError

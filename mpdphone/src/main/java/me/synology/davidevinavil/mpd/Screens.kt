@@ -254,7 +254,7 @@ fun FilesScreen(path: String, nav: Nav) {
     var how by remember { mutableStateOf<Pick?>(null) }
     LaunchedEffect(dir, Player.info == null) {
         val r = Player.big { m -> (if (dir.isEmpty()) m.cmd("lsinfo") else m.cmd("lsinfo", dir)).let { x -> Triple(Parse.dirs(x).filter { it.path != "RADIO" }, if (dir.isEmpty()) emptyList() else Parse.playlists(x), Parse.songs(x)) } }
-        if (r == null) fail = Player.info == null else { data = r; fail = false }
+        if (r == null) fail = Player.info == null else { data = r; fail = false; Art.soon(r.first.map { it.path }, r.third) }
     }
     val d = data
     val here = dir.substringAfterLast('/')

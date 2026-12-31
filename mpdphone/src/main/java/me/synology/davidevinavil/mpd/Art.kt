@@ -65,8 +65,100 @@ object Art {
         mem.get(k + large)?.let { map[k] = it; return }
         val id = k + large
         if (Deezer.mine(k)) { web(k, large); return }
+        wanted += id
+        if (PureBit.on && batch) {
+            val t = Triple(k, src, large)
+            if (!asked.add(id)) { if (quick.removeIf { it.first == k && it.third == large }) quick.addFirst(t) }
+            else { quick.addFirst(t); hurry() }
+            return
+        }
         if (!asked.add(id)) { todo.removeIf { it.first == k && it.third == large }; todo.addFirst(Triple(k, src, large)); return }
         todo.addFirst(Triple(k, src, large))
+        if (running.compareAndSet(false, true)) scope.launch { work() }
+    }
+
+    // ── strada veloce: pure-bit ne manda tante insieme ────
+
+    private const val LOT = 24
+    private val quick = ConcurrentLinkedDeque<Triple<String, String, Boolean>>()
+    /** quelle da mostrare; le altre si salvano soltanto */
+    private val wanted = HashSet<String>()
+    private val busy = java.util.concurrent.atomic.AtomicInteger(0)
+    /** falso con un pure-bit prima della 0.4.32 */
+    @Volatile private var batch = true
+
+    private fun hurry() { if (busy.get() < 3) { busy.incrementAndGet(); scope.launch { rush() } } }
+
+    /** Le prime di un elenco appena aperto, prima che si scorra fin li'. */
+    @Synchronized fun soon(dirs: List<String>, songs: List<Song>) {
+        if (!Conf.cover || !PureBit.on || !batch) return
+        val l = dirs.map { it.trim('/') to "/" } + songs.filter { !it.stream }.map { key(it) to it.file }
+        for ((k, src) in l.distinctBy { it.first }.take(120)) {
+            if (small.containsKey(k) || k in none || Deezer.mine(k) || !asked.add(k + false)) continue
+            quick.addLast(Triple(k, src, false))
+        }
+        if (quick.isNotEmpty()) hurry()
+    }
+
+    private suspend fun rush() {
+        try {
+            while (true) {
+                kotlinx.coroutines.delay(12)  // le righe compaiono insieme: si chiedono insieme
+                val l = ArrayList<Triple<String, String, Boolean>>()
+                while (l.size < LOT) {
+                    val t = quick.pollFirst() ?: break
+                    val (k, src, large) = t
+                    val b = fromDisk(k, large)
+                    if (b != null) show(k, large, b)
+                    else if (!large) l += t
+                    else PureBit.covers.get(src, false)?.let { save(k, it, true) }?.let { show(k, true, it) } ?: slow(t)
+                }
+                if (l.isNotEmpty()) lot(l) else if (quick.isEmpty()) return
+            }
+        } finally {
+            if (busy.decrementAndGet() == 0 && quick.isNotEmpty()) hurry()
+        }
+    }
+
+    private suspend fun lot(l: List<Triple<String, String, Boolean>>) {
+        repeat(3) { n ->
+            try {
+                val r = PureBit.many(l.map { (k, src, _) -> if (src == "/") "d:$k" else "u:$src" })
+                l.forEachIndexed { i, t ->
+                    val d = r[i]
+                    if (d == null) synchronized(this) { none += t.first }
+                    else (if (d.isEmpty()) null else thumb(listOf(t.first), d))?.let { show(t.first, false, it) } ?: slow(t)
+                }
+                return
+            } catch (e: PbError) { batch = false; l.forEach { slow(it) }; return
+            } catch (e: java.io.IOException) { kotlinx.coroutines.delay(800L * (n + 1)) }
+        }
+        synchronized(this) { l.forEach { asked.remove(it.first + false) } }  // si riprova quando ricompare
+    }
+
+    /** Salva la miniatura cosi' com'e' arrivata: e' gia' della misura giusta. */
+    private fun thumb(keys: List<String>, d: ByteArray): Bitmap? {
+        val b = if (d.size > 60_000) scaled(d, SMALL) else BitmapFactory.decodeByteArray(d, 0, d.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
+        if (b == null) return null
+        try {
+            for (k in keys) {
+                val t = File(dir, name(k) + ".t" + Thread.currentThread().id)
+                if (d.size > 60_000) t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) } else t.writeBytes(d)
+                t.renameTo(f(k, false)); noneF(k).delete()
+            }
+        } catch (e: java.io.IOException) { }
+        return b
+    }
+
+    @Synchronized private fun show(k: String, large: Boolean, b: Bitmap) {
+        val id = k + large
+        if (id !in wanted) { asked.remove(id); return }
+        mem.put(id, b); (if (large) big else small)[k] = b
+    }
+
+    /** Non ancora pronta sul player: la strada di sempre, una alla volta. */
+    @Synchronized private fun slow(t: Triple<String, String, Boolean>) {
+        noneF(t.first).delete(); todo.addFirst(t)
         if (running.compareAndSet(false, true)) scope.launch { work() }
     }
 
@@ -82,7 +174,7 @@ object Art {
         }
     }
 
-    fun reset() { synchronized(this) { todo.clear(); asked.clear(); none.clear() }; mem.evictAll(); small.clear(); big.clear() }
+    fun reset() { synchronized(this) { todo.clear(); quick.clear(); wanted.clear(); asked.clear(); none.clear() }; batch = true; mem.evictAll(); small.clear(); big.clear() }
     fun clear(ctx: Context) { init(ctx); dir?.listFiles()?.forEach { it.delete() }; count = null; reset() }
     /** album della libreria gia' scaricati, su quanti; solo con la precarica */
     @Volatile private var count: Pair<Int, Int>? = null
@@ -106,7 +198,7 @@ object Art {
 
     /** Tutte le copertine della libreria, se scelto: solo da pure-bit (0.4.26), che le ha gia' pronte. Va avanti con l'app aperta. */
     @Synchronized fun all() {
-        job?.cancel(); ahead = ""
+        job?.cancel(); ahead = ""; batch = true
         if (Conf.coverPre == 0 || !Conf.cover || !PureBit.on) return
         job = scope.launch {
             try { fetch(this) }
@@ -127,6 +219,25 @@ object Art {
         var n = 0; var lost = 0; var row = 0; val large = Conf.coverPre == 2
         val src = PureBit.covers; val id = Conf.server?.id
         try {
+            if (!large) {  // solo miniature: a gruppi
+                val need = l.filter { x -> val k = names(x); k.isNotEmpty() && !(have.optLong(x.str("u")) == x.optLong("v") && k.all { f(it, false).exists() }) }
+                try {
+                    need.chunked(LOT).forEachIndexed { i, ch ->
+                        if (me.coroutineContext[kotlinx.coroutines.Job]?.isActive == false || Conf.server?.id != id) return
+                        if (metered) throw java.io.IOException("dati")
+                        val done = l.size - need.size + i * LOT
+                        count = done - lost to l.size; ahead = "scarico, $done di ${l.size}"
+                        PureBit.many(ch.map { "u:" + it.str("u") }).forEachIndexed { j, d ->
+                            if (d == null || d.isEmpty() || thumb(names(ch[j]), d) == null) lost++
+                            else { have.put(ch[j].str("u"), ch[j].optLong("v")); synchronized(this@Art) { none -= names(ch[j]).toSet() }; n++ }
+                        }
+                        if (i % 10 == 9) keep()
+                    }
+                    count = l.size - lost to l.size
+                    ahead = "tutte pronte" + if (lost > 0) " ($lost non riuscite)" else ""
+                    return
+                } catch (e: PbError) { lost = 0 }  // pure-bit prima della 0.4.32: una alla volta
+            }
             l.forEachIndexed { i, x ->
                 count = i - lost to l.size
                 if (me.coroutineContext[kotlinx.coroutines.Job]?.isActive == false || Conf.server?.id != id) return
@@ -147,6 +258,8 @@ object Art {
             ahead = "tutte pronte" + if (lost > 0) " ($lost non riuscite)" else ""
         } finally { if (n > 0) keep() }
     }
+
+    private fun names(x: org.json.JSONObject) = x.optJSONArray("k")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
 
     /** La miniatura per tutti i nomi, la grande solo per l'album, senza tenerle in memoria. */
     private fun store(keys: List<String>, d: ByteArray, large: Boolean): Boolean {

@@ -73,6 +73,19 @@ object PureBit {
         } finally { c.disconnect() }
     }
 
+    /** Tante miniature in una richiesta sola (dalla 0.4.32): "u:brano" o "d:cartella". null = non c'e', vuota = non ancora pronta. */
+    fun many(v: List<String>): List<ByteArray?> {
+        val c = Player.local(80, "/api/miniature")
+        c.connectTimeout = 5000; c.readTimeout = 20_000; c.useCaches = false
+        c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(JSONObject().put("v", org.json.JSONArray(v)).toString().toByteArray()) }
+        if (c.responseCode != 200) { c.errorStream?.use { it.readBytes() }; throw PbError("miniature non disponibili (${c.responseCode})") }
+        // niente disconnect: il collegamento resta pronto per la prossima
+        return java.io.DataInputStream(c.inputStream.buffered(32768)).use { i ->
+            v.map { val n = i.readInt(); if (n == 0) null else if (n < 0) ByteArray(0) else ByteArray(n).also { b -> i.readFully(b) } }.also { i.read() }
+        }
+    }
+
     fun answer(c: HttpURLConnection): JSONObject {
         val code = c.responseCode
         val t = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
@@ -171,7 +184,7 @@ class Ready(private val open: (String) -> java.net.HttpURLConnection) {
                 val ok = c.responseCode == 200
                 on = c.getHeaderField("Server").orEmpty().startsWith("pure-bit")
                 if (ok && on == true && c.contentType.orEmpty().startsWith("image/")) c.inputStream.use { it.readBytes() } else { c.errorStream?.use { it.readBytes() }; null }
-            } finally { c.disconnect() }
+            } catch (e: IOException) { c.disconnect(); throw e }  // se va bene il collegamento resta pronto per la prossima
         } catch (e: IOException) { if (on == null) on = false; null }
     }
 }

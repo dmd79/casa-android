@@ -53,6 +53,7 @@ class Session:
         ip = address(server["host"])
         self.ip = ip
         self.dead = threading.Event()
+        self.lots = None  # tante copertine insieme (pure-bit 0.4.32): None = da provare
         self.ready = None  # copertine da pure-bit: None = da provare
         self.m = self.b = None
         self.api = Api(ip, server["dz_port"]) if server["deezer"] else None
@@ -78,6 +79,40 @@ class Session:
         except (OSError, http.client.HTTPException):
             self.ready = self.ready or False
         return None
+
+    def covers(self, voci):
+        """Tante copertine piccole in una richiesta: "u:brano" o "d:cartella". Per ognuna l'immagine, b"" se non c'e', None se non e' ancora pronta.
+
+        None al posto dell'elenco se il player non lo sa fare."""
+        if self.lots is False:
+            return None
+        h = f"[{self.ip}]" if ":" in self.ip else self.ip
+        q = urllib.request.Request(f"http://{h}/api/miniature", json.dumps({"v": voci, "p": 1}).encode(), {"Content-Type": "application/json"})
+        try:
+            with _direct.open(q, timeout=20 if self.lots else 4) as r:
+                if not r.headers.get("Server", "").startswith("pure-bit"):
+                    self.lots = False
+                    return None
+                b = r.read(48 << 20)
+        except urllib.error.HTTPError as e:
+            e.close()
+            self.lots = False
+            return None
+        except (OSError, http.client.HTTPException) as e:
+            if self.lots:
+                raise OSError(str(e)) from e
+            self.lots = False
+            return None
+        l, i = [], 0
+        for _ in voci:
+            n = int.from_bytes(b[i:i + 4], "big", signed=True)
+            i += 4
+            l.append(None if n < 0 else b[i:i + n])
+            i += max(0, n)
+        if i != len(b):
+            raise OSError("risposta incompleta")
+        self.lots = True
+        return l
 
     def web(self, path, body=None, wait=20):
         """Comandi e stato della pagina web di pure-bit (porta 80)."""
