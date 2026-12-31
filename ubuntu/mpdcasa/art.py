@@ -1,7 +1,10 @@
 """Copertine: da MPD (cartella o brano) e da Deezer (internet), salvate in ~/.cache/mpd-casa."""
 import hashlib
+import json
 import os
+import shutil
 import threading
+import time
 import urllib.request
 from collections import OrderedDict
 
@@ -10,6 +13,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib
 from . import mpd
 from .conf import CACHE
 from .mpd import MpdError
+from .purebit import PbError
 
 SMALL, BIG = 176, 900
 
@@ -21,7 +25,8 @@ class Art:
         self.none, self.asked = set(), {}
         self.todo = []
         self.cv = threading.Condition()
-        for f in (self._mpd, self._web, self._web, self._web):
+        self.ahead, self.go = "", threading.Event()  # a che punto e' lo scaricamento di tutte
+        for f in (self._mpd, self._ahead, self._web, self._web, self._web):
             threading.Thread(target=f, daemon=True).start()
 
     @staticmethod
@@ -153,6 +158,68 @@ class Art:
                         m.close()
                     m = s = None
             self._done(k, big, pix, missing)
+
+    def _ahead(self):
+        """Tutte le copertine della libreria, se scelto: solo da pure-bit, che le ha gia' pronte."""
+        while True:
+            pausa = 300
+            s = self.p.s
+            if not self.conf["covers_all"] or not self.conf["covers"]:
+                self.ahead = ""
+            elif not s or self.p.dac is None:
+                self.ahead, pausa = "Aspetto il player" if not s else "Serve pure-bit 0.4.26 sul player", 10
+            else:
+                try:
+                    self._all(s)
+                except PbError:
+                    self.ahead = "Serve pure-bit 0.4.26 sul player"
+                except (OSError, ValueError, KeyError, TypeError):
+                    self.ahead, pausa = "Interrotto: riprovo tra poco", 20
+            self.go.wait(pausa)
+            self.go.clear()
+
+    def _all(self, s):
+        l = json.loads(s.web("/api/copertine", wait=60))["copertine"]
+        f = os.path.join(CACHE, "tutte-" + hashlib.sha1((self.conf.server or {}).get("id", "").encode()).hexdigest()[:12] + ".json")
+        try:
+            with open(f, encoding="utf-8") as x:
+                have = json.load(x)
+        except (OSError, ValueError):
+            have = {}
+        n = perse = 0
+
+        def note():
+            os.makedirs(CACHE, exist_ok=True)
+            with open(f + ".nuovo", "w", encoding="utf-8") as x:
+                json.dump(have, x)
+            os.replace(f + ".nuovo", f)
+        for i, x in enumerate(l):
+            if not self.conf["covers_all"] or not self.conf["covers"] or s is not self.p.s:
+                break
+            keys = ["dir:" + k for k in x["k"]]
+            if have.get(x["u"]) != x["v"] or not all(os.path.exists(self.path(k, b)) for k in keys for b in (False, True)):
+                self.ahead = f"Scarico: {i} di {len(l)}"
+                data = s.cover(x["u"], False)
+                if not data or not self._save(keys[0], data, True):
+                    if s.dead.is_set():
+                        raise OSError
+                    perse += 1
+                    continue
+                for k in keys[1:]:
+                    for b in (False, True):
+                        shutil.copyfile(self.path(keys[0], b), self.path(k, b) + ".c")
+                        os.replace(self.path(k, b) + ".c", self.path(k, b))
+                with self.cv:
+                    self.none.difference_update(keys)
+                have[x["u"]] = x["v"]
+                n += 1
+                if not n % 50:
+                    note()
+                time.sleep(0.02)
+        else:
+            self.ahead = f"Tutte pronte: {len(l) - perse}" + (f", {perse} non riuscite" if perse else "")
+        if n:
+            note()
 
     def _first(self, m, path, depth=0):
         r = m.cmd("lsinfo", path)

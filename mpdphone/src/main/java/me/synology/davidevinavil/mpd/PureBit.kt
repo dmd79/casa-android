@@ -37,6 +37,8 @@ class Ora(val j: JSONObject) {
     val marks: String = j.optJSONObject("segni")?.let { it.str("impostazioni") + it.str("radio") }.orEmpty()
     /** ultimo brano ("musica") o ultima radio da riprendere (dalla 0.4.25) */
     fun again(what: String): String? = j.optJSONObject("riprendibile")?.optJSONObject(what)?.str("t")?.ifBlank { null }
+    /** cambia quando cambia la libreria */
+    val shelf: String = j.optJSONObject("segni")?.str("libreria").orEmpty()
     /** stato del DAC in parole (dalla 0.4.21) */
     val dacNow: JSONObject? = j.optJSONObject("dac_adesso")
     val dac: String = j.optString("dac_stato")
@@ -113,6 +115,7 @@ object PureBit {
                     val o = Ora(get("/api/ora", 6000).also { if (!it.has("perfetto") || !it.has("fisso")) return })
                     val old = ora
                     ora = o; on = true; fails = 0
+                    if (old == null || old.shelf != o.shelf) Art.all()
                     if (old == null || old.queue != o.queue || (old.deezer && old.state == "stop") != (o.deezer && o.state == "stop")) ver++
                     if (old?.library == true && !o.library) Player.say("Libreria aggiornata", true)
                 } catch (e: PbError) { if (!on) return; fails++

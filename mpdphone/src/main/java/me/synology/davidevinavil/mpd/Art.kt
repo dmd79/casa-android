@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,6 +80,62 @@ object Art {
     fun reset() { synchronized(this) { todo.clear(); asked.clear(); none.clear() }; mem.evictAll(); small.clear(); big.clear() }
     fun clear(ctx: Context) { init(ctx); dir?.listFiles()?.forEach { it.delete() }; reset() }
     fun size(): String { val l = dir?.listFiles().orEmpty(); return "${l.count { it.name.endsWith("_s.jpg") }} copertine · " + "%.1f MB".format(java.util.Locale.ITALY, l.sumOf { it.length() } / 1048576.0) }
+
+    // ── tutte in anticipo ─────────────────────────────────
+
+    /** a che punto e' lo scaricamento di tutte */
+    var ahead by mutableStateOf(""); private set
+    private var job: kotlinx.coroutines.Job? = null
+
+    /** Tutte le copertine della libreria, se scelto: solo da pure-bit (0.4.26), che le ha gia' pronte. Va avanti con l'app aperta. */
+    @Synchronized fun all() {
+        job?.cancel(); ahead = ""
+        if (!Conf.coverAll || !Conf.cover || !PureBit.on) return
+        job = scope.launch {
+            try { fetch(this) }
+            catch (e: PbError) { ahead = "serve pure-bit 0.4.26 sul player" }
+            catch (e: java.io.IOException) { ahead = "interrotto, riprende al prossimo collegamento" }
+            catch (e: org.json.JSONException) { ahead = "risposta non valida" }
+        }
+    }
+
+    private fun fetch(me: CoroutineScope) {
+        ahead = "leggo l'elenco…"
+        val l = PureBit.call("/api/copertine", null, 60_000).optJSONArray("copertine").objects()
+        val note = File(dir ?: return, name("tutte") + "_l")
+        val have = try { org.json.JSONObject(note.readText()) } catch (e: Exception) { org.json.JSONObject() }
+        fun keep() { try { note.writeText(have.toString()) } catch (e: java.io.IOException) { } }
+        var n = 0; var lost = 0; var row = 0
+        val src = PureBit.covers; val id = Conf.server?.id
+        try {
+            l.forEachIndexed { i, x ->
+                if (me.coroutineContext[kotlinx.coroutines.Job]?.isActive == false || Conf.server?.id != id) return
+                val u = x.str("u"); val v = x.optLong("v")
+                val keys = x.optJSONArray("k")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                if (keys.isEmpty() || have.optLong(u) == v && keys.all { f(it, false).exists() && f(it, true).exists() }) return@forEachIndexed
+                ahead = "scarico, $i di ${l.size}"
+                val d = src.get(u, false)
+                if (d == null || !store(keys, d)) { lost++; if (++row >= 5) throw java.io.IOException("copertine"); return@forEachIndexed }
+                row = 0; have.put(u, v)
+                synchronized(this@Art) { none -= keys.toSet() }
+                if (++n % 50 == 0) keep()
+            }
+            ahead = "tutte pronte, ${l.size - lost}" + if (lost > 0) " ($lost non riuscite)" else ""
+        } finally { if (n > 0) keep() }
+    }
+
+    /** Le due misure, uguali per tutti i nomi, senza tenerle in memoria. */
+    private fun store(keys: List<String>, d: ByteArray): Boolean {
+        val b = scaled(d, BIG) ?: return false
+        val s = scaled(d, SMALL) ?: return false
+        return try {
+            for ((x, big, q) in listOf(Triple(s, false, 88), Triple(b, true, 85))) {
+                val o = java.io.ByteArrayOutputStream(); x.compress(Bitmap.CompressFormat.JPEG, q, o); val z = o.toByteArray()
+                for (k in keys) { val t = File(dir, name(k) + ".t"); t.writeBytes(z); t.renameTo(f(k, big)); noneF(k).delete() }
+            }
+            true
+        } catch (e: java.io.IOException) { false }
+    }
 
     private suspend fun work() {
         var ran = false
