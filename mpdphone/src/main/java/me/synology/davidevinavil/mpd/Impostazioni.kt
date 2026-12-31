@@ -110,6 +110,18 @@ fun SettingsScreen(nav: Nav) {
     }
 }
 
+/** Quante copertine ci sono sul telefono e quanto occupano; si aggiorna mentre scarica. */
+@Composable
+private fun Saved() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var size by remember { mutableStateOf("conto…") }
+    var again by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(again) {
+        while (true) { size = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Art.size() }; kotlinx.coroutines.delay(4000) }
+    }
+    CRow("Copertine salvate", size, "Svuota", onClick = { Dia.ask("Svuotare la cache delle copertine?", "Vengono cancellate e riscaricate quando servono.", "Svuota", true) { Conf.coverPre(0); Art.all(); Art.clear(ctx); again++ } })
+}
+
 /** Menu in verticale: l'elenco delle sezioni, come la pagina web sul telefono. */
 @Composable
 private fun Sections(l: List<Pair<String, String>>) = Card {
@@ -132,7 +144,8 @@ private fun Look() {
         CPick("Tema", null, Theme.entries.map { it.label }, Conf.theme.ordinal) { Conf.theme(Theme.entries[it]) }
         CPick("Menu delle impostazioni", "Vale solo per questa app", listOf("In verticale", "In alto"), if (Conf.menuList) 0 else 1) { Section.inside = true; Conf.menuList(it == 0) }
         CSwitch("Mostra le copertine", null, Conf.cover) { Conf.cover(it); if (!it) Art.reset() }
-        if (PureBit.on) CPick("Precarica tutte le copertine", "Su questo telefono: " + if (Conf.coverPre == 0) "scarica quelle di tutta la libreria, solo in Wi-Fi e con l'app aperta" else Art.ahead.ifEmpty { Art.size() }, listOf("No", "Solo piccole", "Piccole e grandi"), Conf.coverPre) { Conf.coverPre(it); Art.all() }
+        if (PureBit.on) CPick("Precarica tutte le copertine", "Su questo telefono: " + if (Conf.coverPre == 0) "solo quelle che guardi. La precarica va solo in Wi-Fi, con l'app aperta" else Art.ahead.ifEmpty { "un momento…" }, listOf("No", "Solo piccole", "Piccole e grandi"), Conf.coverPre) { Conf.coverPre(it); Art.all() }
+        Saved()
         CSwitch("Centra il brano in esecuzione", "In coda, anche quando cambia brano", Conf.center) { Conf.center(it) }
         CPick("Avanti e indietro veloce", "Nel menu del brano", listOf(5, 10, 15, 30, 60).map { "$it secondi" }, listOf(5, 10, 15, 30, 60).indexOf(Conf.seek)) { Conf.seek(listOf(5, 10, 15, 30, 60)[it]) }
         CSwitch("Stop tenendo premuto play", null, Conf.stopHold) { Conf.stopHold(it) }
@@ -147,7 +160,6 @@ private fun Look() {
 @Composable
 private fun Phone(nav: Nav) {
     val ctx = LocalContext.current; val a = ctx as? Activity
-    var size by remember { mutableStateOf(Art.size()) }
     var free by remember { mutableStateOf(Tunnel.free(ctx)) }
     LaunchedEffect(Unit) { while (true) { delay(1500); free = Tunnel.free(ctx) } }
     Card {
@@ -162,7 +174,6 @@ private fun Phone(nav: Nav) {
     }
     H("App")
     Card {
-        CRow("Copertine salvate", size, "Svuota", onClick = { Dia.ask("Svuotare la cache delle copertine?", "Vengono cancellate e riscaricate quando servono.", "Svuota", true) { Conf.coverPre(0); Art.all(); Art.clear(ctx); size = Art.size() } })
         CRow("Aggiornamento app", Upd.msg.value?.replaceFirstChar { it.uppercase() } ?: "Versione ${BuildConfig.VERSION_NAME}", if (Upd.busy.value) "Attendi…" else if (Upd.avail.value) "Aggiorna" else "Cerca", onClick = { a?.let { Upd.start(it) } })
     }
 }

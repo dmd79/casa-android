@@ -13,7 +13,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib
 from . import mpd
 from .conf import CACHE
 from .mpd import MpdError
-from .purebit import PbError
+from .purebit import PbError, mila
 
 SMALL, BIG = 176, 900
 
@@ -25,7 +25,7 @@ class Art:
         self.none, self.asked = set(), {}
         self.todo = []
         self.cv = threading.Condition()
-        self.ahead, self.go = "", threading.Event()  # a che punto e' lo scaricamento di tutte
+        self.ahead, self.count, self.go = "", None, threading.Event()  # a che punto e' lo scaricamento di tutte
         for f in (self._mpd, self._ahead, self._web, self._web, self._web):
             threading.Thread(target=f, daemon=True).start()
 
@@ -194,6 +194,7 @@ class Art:
                 json.dump(have, x)
             os.replace(f + ".nuovo", f)
         for i, x in enumerate(l):
+            self.count = (i - perse, len(l))
             if not self.conf["covers_pre"] or not self.conf["covers"] or s is not self.p.s:
                 break
             keys = ["dir:" + k for k in x["k"]]
@@ -220,7 +221,8 @@ class Art:
                     note()
                 time.sleep(0.005)
         else:
-            self.ahead = f"Tutte pronte: {len(l) - perse}" + (f", {perse} non riuscite" if perse else "")
+            self.count = (len(l) - perse, len(l))
+            self.ahead = "Tutte pronte" + (f", {perse} non riuscite" if perse else "")
         if n:
             note()
 
@@ -242,18 +244,33 @@ class Art:
         self.mem.clear()
 
     def size(self):
+        """Quante e quanto occupano. Possono essere migliaia di file: si chiama fuori dal ciclo della finestra."""
+        n = grandi = byte = 0
         try:
-            l = [e for e in os.scandir(CACHE) if e.name.endswith(".jpg")]
-            n = sum(e.name.endswith('_s.jpg') for e in l)
-            return f"{n} {'copertina' if n == 1 else 'copertine'} · {sum(e.stat().st_size for e in l) / 1048576:.1f} MB".replace(".", ",")
+            for e in os.scandir(CACHE):
+                if e.name.endswith(".jpg"):
+                    n += e.name.endswith("_s.jpg")
+                    grandi += e.name.endswith("_b.jpg")
+                    try:
+                        byte += e.stat().st_size
+                    except OSError:
+                        pass
         except OSError:
-            return "vuota"
+            pass
+        m = byte / 1048576
+        peso = (f"{m:.1f} MB" if m < 10 else f"{m:.0f} MB" if m < 1000 else f"{m / 1024:.1f} GB").replace(".0 ", " ").replace(".", ",")
+        if self.conf["covers_pre"] and self.count:  # la stessa copertina serve all'album e alla sua cartella: contano gli album
+            quante = f"{mila(self.count[0])} di {mila(self.count[1])} album"
+        else:
+            quante = f"{mila(n)} {'immagine' if n == 1 else 'immagini'}"
+        return quante + (f", {mila(grandi)} anche grandi" if grandi else "") + f" · {peso}"
 
     def clear(self):
         try:
             for e in os.scandir(CACHE):
-                if "_s.jpg" in e.name or "_b.jpg" in e.name:
+                if "_s.jpg" in e.name or "_b.jpg" in e.name or e.name.startswith("tutte-"):
                     os.unlink(e.path)
         except OSError:
             pass
+        self.count = None
         self.forget()

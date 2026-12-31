@@ -298,12 +298,39 @@ def settings(win, page=None):
         tutte = combo(g, "Precarica tutte le copertine", "", ["No", "Solo piccole", "Piccole e grandi"], ["", "small", "all"], conf["covers_pre"], put("covers_pre", win.art.go.set))
 
         def punto():
-            tutte.set_subtitle(E("Su questo PC: " + win.art.ahead[:1].lower() + win.art.ahead[1:] if conf["covers_pre"] and win.art.ahead else "Su questo PC: " + win.art.size()))
+            a = win.art.ahead if conf["covers_pre"] else "Solo quelle che guardi"
+            tutte.set_subtitle(E("Su questo PC: " + (a or "Un momento…")[:1].lower() + (a or "Un momento…")[1:]))
             return True
         punto()
         giro = GLib.timeout_add(1000, punto)
         d.connect("closed", lambda *_: GLib.source_remove(giro))
         c.bind_property("active", tutte, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+    def wipe(r):
+        a = Adw.AlertDialog(heading="Cancellare le copertine salvate?", body=f"{salvate.get_subtitle()}. Verranno riscaricate man mano che servono.")
+        a.add_response("no", "Annulla")
+        a.add_response("si", "Cancella")
+        a.set_response_appearance("si", Adw.ResponseAppearance.DESTRUCTIVE)
+        a.set_default_response("no")
+        a.set_close_response("no")
+        a.connect("response", lambda _, x: x == "si" and (tutte and tutte.set_selected(0), win.art.clear(), conta()))
+        a.present(d)
+    salvate = act(g, "Copertine salvate", "Conto…", "Cancella", wipe)
+    chiusa = threading.Event()
+    d.connect("closed", lambda *_: chiusa.set())
+
+    def mostra(t):
+        if not chiusa.is_set():
+            salvate.set_subtitle(E(t))
+        return False
+
+    def conta(ancora=False):
+        def f():
+            while not chiusa.is_set():
+                GLib.idle_add(mostra, win.art.size())
+                if not ancora or chiusa.wait(4):
+                    return
+        threading.Thread(target=f, daemon=True).start()
+    conta(True)
     r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
     switch(g, "Nascondi i comandi a tutta finestra", "Con copertina e spettro spariscono dopo qualche secondo", conf["hide_bar"], put("hide_bar", lambda: win.view in ("cover", "spec") and win._controls(True)))
@@ -442,19 +469,6 @@ def settings(win, page=None):
     r = Adw.EntryRow(title="Cartella delle radio", text=conf["radio"], show_apply_button=True)
     r.connect("apply", lambda r: (conf.__setitem__("radio", r.get_text().strip("/ ") or "RADIO"), win.kept.pop("radio", None), win.section == "radio" and win.go("radio", True)))
     g.add(r)
-
-    g = group("app", "Copertine")
-
-    def wipe(r):
-        a = Adw.AlertDialog(heading="Cancellare le copertine salvate?", body=f"{win.art.size()}. Verranno riscaricate man mano che servono.")
-        a.add_response("no", "Annulla")
-        a.add_response("si", "Cancella")
-        a.set_response_appearance("si", Adw.ResponseAppearance.DESTRUCTIVE)
-        a.set_default_response("no")
-        a.set_close_response("no")
-        a.connect("response", lambda _, x: x == "si" and (tutte and tutte.set_selected(0), win.art.clear(), r.set_subtitle(win.art.size())))
-        a.present(d)
-    act(g, "Copertine salvate", win.art.size(), "Cancella", wipe)
 
     ver = Adw.ActionRow(title=f"MPD per Ubuntu {NOME}", subtitle="")
     b = Gtk.Button(label="Cerca aggiornamenti", valign=Gtk.Align.CENTER)

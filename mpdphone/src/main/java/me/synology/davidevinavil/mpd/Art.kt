@@ -83,8 +83,20 @@ object Art {
     }
 
     fun reset() { synchronized(this) { todo.clear(); asked.clear(); none.clear() }; mem.evictAll(); small.clear(); big.clear() }
-    fun clear(ctx: Context) { init(ctx); dir?.listFiles()?.forEach { it.delete() }; reset() }
-    fun size(): String { val l = dir?.listFiles().orEmpty(); return "${l.count { it.name.endsWith("_s.jpg") }} copertine · " + "%.1f MB".format(java.util.Locale.ITALY, l.sumOf { it.length() } / 1048576.0) }
+    fun clear(ctx: Context) { init(ctx); dir?.listFiles()?.forEach { it.delete() }; count = null; reset() }
+    /** album della libreria gia' scaricati, su quanti; solo con la precarica */
+    @Volatile private var count: Pair<Int, Int>? = null
+
+    /** Quante e quanto occupano: possono essere migliaia di file, da chiamare fuori dallo schermo. */
+    fun size(): String {
+        val it = java.util.Locale.ITALY; var n = 0; var big = 0; var bytes = 0L
+        dir?.listFiles().orEmpty().forEach { f -> if (f.name.endsWith("_s.jpg")) n++ else if (f.name.endsWith("_b.jpg")) big++; bytes += f.length() }
+        val m = bytes / 1048576.0
+        val weight = if (m < 10) "%.1f MB".format(it, m) else if (m < 1000) "%.0f MB".format(it, m) else "%.1f GB".format(it, m / 1024)
+        val c = count
+        fun k(x: Int) = if (x > 9999) "%,d".format(it, x) else "$x"
+        return (if (Conf.coverPre > 0 && c != null) "${k(c.first)} di ${k(c.second)} album" else "${k(n)} ${if (n == 1) "immagine" else "immagini"}") + (if (big > 0) ", ${k(big)} anche grandi" else "") + " · $weight"
+    }
 
     // ── tutte in anticipo ─────────────────────────────────
 
@@ -116,6 +128,7 @@ object Art {
         val src = PureBit.covers; val id = Conf.server?.id
         try {
             l.forEachIndexed { i, x ->
+                count = i - lost to l.size
                 if (me.coroutineContext[kotlinx.coroutines.Job]?.isActive == false || Conf.server?.id != id) return
                 if (metered) throw java.io.IOException("dati")
                 val u = x.str("u"); val v = x.optLong("v")
@@ -130,7 +143,8 @@ object Art {
                 synchronized(this@Art) { none -= keys.toSet() }
                 if (++n % 50 == 0) keep()
             }
-            ahead = "tutte pronte, ${l.size - lost}" + if (lost > 0) " ($lost non riuscite)" else ""
+            count = l.size - lost to l.size
+            ahead = "tutte pronte" + if (lost > 0) " ($lost non riuscite)" else ""
         } finally { if (n > 0) keep() }
     }
 
