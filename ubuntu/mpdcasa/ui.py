@@ -68,6 +68,8 @@ banner.dac.bloccato > revealer > widget { background: #c01c28; color: #fff; }
 .chiaro { color: #eef1f2; }
 .oled { border-radius: 10px; background: black; }
 .piena .gigante { font-size: 2.6em; font-weight: 800; }
+.menualto > .top-bar { background: @sidebar_bg_color; }
+.menualto button.sezione { font-weight: normal; padding: 4px 10px; }
 """
 
 
@@ -682,7 +684,9 @@ class Window(Adw.ApplicationWindow):
 
     def refresh(self):
         p, st, s = self.p, self.p.status, self.p.song
-        self.head.set_subtitle(p.name if p.ready else p.info or "")
+        puro = p.dac is not None and p.s is not None  # come la pagina web: nome del player e indirizzo
+        self.head.set_title("pure-bit" if puro else "MPD")
+        self.head.set_subtitle((p.s.ip if puro else p.name) if p.ready else p.info or "")
         self.head.set_tooltip_text(None if p.ready else p.cause if p.off else p.info)
         warn = (p.dac or {}).get("avviso") if p.ready else None
         if warn:
@@ -1122,7 +1126,7 @@ class Window(Adw.ApplicationWindow):
             self.p.fetch(lambda m: m.cmd("lsinfo", path), got)
         pg = Page(title, load)
         if self.p.dac is not None:  # pure-bit: le stazioni si aggiungono da qui
-            pg.head.pack_start(button("list-add-symbolic", "Aggiungi stazione", lambda: PureBit(self, None, self.toast).radio(pg.reload)))
+            pg.head.pack_end(button("list-add-symbolic", "Aggiungi stazione", lambda: PureBit(self, None, self.toast).radio(pg.reload)))
         return pg
 
     def _entry(self, pg, hint, f):

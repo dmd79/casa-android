@@ -11,8 +11,8 @@ from .deezer import Api, DzError
 from .mpd import Mpd, MpdError, num, status
 from .player import address, why
 from .purebit import SEZIONI, PureBit
-from .disegni import BASES, DIALS, EFFECTS, LAMPS, LOOKS, STYLES, TINTS
-from .spettro import LETTERS, MODES, oled_page
+from .disegni import BASES, DIALS, LAMPS, LOOKS, STYLES
+from .spettro import LETTERS, MODES, colors, oled_page, sensitivity
 from .widgets import button
 
 E = GLib.markup_escape_text
@@ -162,41 +162,65 @@ def edit_player(win, server=None, saved=None):
 
 
 class Finestra(Adw.Dialog):
-    """Le sezioni a sinistra, la pagina scelta a destra."""
+    """Le sezioni a sinistra, o in alto, e la pagina scelta. La pagina web del player ha la stessa finestra."""
 
-    def __init__(self):
+    def __init__(self, menu):
         super().__init__(title="Impostazioni", content_width=900, content_height=660, width_request=340, height_request=280)
-        self.pagine, self.righe, self.cambiata, self.avviso = {}, {}, None, None
+        self.pagine, self.righe, self.tasti, self.cambiata, self.disposta, self.avviso, self.dove = {}, {}, {}, None, None, None, None
         self.lista = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
         self.toasts = Adw.ToastOverlay(child=self.stack)
-        a, b = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.lista, hscrollbar_policy=Gtk.PolicyType.NEVER)), Adw.ToolbarView(content=self.toasts)
+        a, self.lato = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.lista, hscrollbar_policy=Gtk.PolicyType.NEVER)), Adw.ToolbarView()
         a.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
-        b.add_top_bar(Adw.HeaderBar())
-        self.dentro = Adw.NavigationPage(title="Impostazioni", child=b)
-        self.split = Adw.NavigationSplitView(sidebar=Adw.NavigationPage(title="Impostazioni", child=a), content=self.dentro, min_sidebar_width=180, max_sidebar_width=210)
-        self.set_child(self.split)
+        self.lato.add_top_bar(Adw.HeaderBar())
+        self.dentro = Adw.NavigationPage(title="Impostazioni", child=self.lato)
+        self.split = Adw.NavigationSplitView(sidebar=Adw.NavigationPage(title="Impostazioni", child=a), content=self.dentro, min_sidebar_width=210, max_sidebar_width=210)
+        self.riga = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, hexpand=True, margin_start=10, margin_end=10, margin_bottom=8)
+        self.alto = Adw.ToolbarView(css_classes=["menualto"])
+        self.alto.add_top_bar(Adw.HeaderBar(title_widget=Adw.WindowTitle(title="Impostazioni")))
+        self.alto.add_top_bar(Gtk.ScrolledWindow(child=self.riga, vscrollbar_policy=Gtk.PolicyType.NEVER, hscrollbar_policy=Gtk.PolicyType.EXTERNAL))
         stretta = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 620sp"))
         stretta.add_setter(self.split, "collapsed", True)
         self.add_breakpoint(stretta)
         self.lista.connect("row-selected", lambda _, r: r and self._mostra(r.key))
         self.lista.connect("row-activated", lambda *_: self.split.set_show_content(True))
+        self.disponi(menu)
+
+    def disponi(self, menu):
+        """v = sezioni a sinistra, h = in alto."""
+        if menu == self.dove:
+            return
+        self.dove = menu
+        nuovo, vecchio = (self.alto, self.lato) if menu == "h" else (self.lato, self.alto)
+        vecchio.set_content(None)
+        nuovo.set_content(self.toasts)
+        self.set_child(self.alto if menu == "h" else self.split)
+        self.split.set_show_content(True)
+        if self.disposta:
+            self.disposta(menu)
 
     def aggiungi(self, k, title, icon):
         p = Adw.PreferencesPage(title=title)
         self.stack.add_named(p, k)
-        b = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8)
-        b.append(Gtk.Image(icon_name=icon))
-        b.append(Gtk.Label(label=title, xalign=0))
-        r = Gtk.ListBoxRow(child=b)
+
+        def voce(spazio, **m):
+            b = Gtk.Box(spacing=spazio, **m)
+            b.append(Gtk.Image(icon_name=icon))
+            b.append(Gtk.Label(label=title, xalign=0))
+            return b
+        r = Gtk.ListBoxRow(child=voce(12, margin_top=8, margin_bottom=8))
         r.key = k
         self.lista.append(r)
-        self.pagine[k], self.righe[k] = p, r
+        t = Gtk.ToggleButton(child=voce(8), css_classes=["flat", "sezione"], group=next(iter(self.tasti.values()), None))
+        t.connect("toggled", lambda t: t.get_active() and self.vai(k))
+        self.riga.append(t)
+        self.pagine[k], self.righe[k], self.tasti[k] = p, r, t
         return p
 
     def _mostra(self, k):
         self.stack.set_visible_child_name(k)
         self.dentro.set_title(self.pagine[k].get_title())
+        self.tasti[k].set_active(True)
         if self.cambiata:
             self.cambiata()
 
@@ -215,11 +239,11 @@ class Finestra(Adw.Dialog):
 
 def settings(win, page=None):
     conf, p = win.conf, win.p
-    d = Finestra()
+    d = Finestra(conf["menu"])
     puro = p.dac is not None and p.s is not None  # il player e' pure-bit: anche le sezioni della sua pagina web
-    voci = {k: (t, i) for k, t, i in SEZIONI} if puro else {}
-    voci |= {"gen": ("Elenchi e comandi" if puro else "Generale", "view-list-ordered-symbolic"), "look": ("Aspetto", "view-dual-symbolic"), "oled": ("Display", "video-display-symbolic"), "mpd": ("Player MPD" if puro else "Server MPD", "audio-speakers-symbolic"), "app": ("App", "help-about-symbolic")}
-    pages = {k: d.aggiungi(k, *voci[k]) for k in ("src", "look", "aud", "ir", "oled", "net", "sys", "mpd", "gen", "app") if k in voci}
+    voci = {k: (t, i) for k, t, i in SEZIONI} if puro else {"look": ("Aspetto", "view-dual-symbolic"), "oled": ("Display", "video-display-symbolic"), "mpd": ("Server MPD", "audio-speakers-symbolic"), "app": ("App", "help-about-symbolic")}
+    pages = {k: d.aggiungi(k, *v) for k, v in voci.items()}
+    pb = PureBit(win, d, d.toast) if puro else None
 
     def group(page, title, text=None):
         g = Adw.PreferencesGroup(title=title, description=text)
@@ -263,64 +287,78 @@ def settings(win, page=None):
                 after()
         return f
 
-    # --- generale ---
-    g = group("gen", "Elenco dei brani")
-    c = switch(g, "Centra il brano in esecuzione", "Quando apro In coda e quando cambia brano", conf["center"], put("center"))
-    r = combo(g, "Se non è centrato, parti", "", ["Dall'ultimo punto", "Dall'inizio"], ["last", "top"], conf["queue_start"], put("queue_start"))
-    c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN)
-    g = group("gen", "Comandi")
-    spin(g, "Avanti e indietro veloce", "Secondi per ogni pressione delle frecce ← →", 5, 60, 5, conf["seek"], put("seek"))
-    g = group("gen", "Copertine")
+    # --- aspetto: stesse voci e stesso ordine della pagina web ---
+    g = group("look", "Finestra")
+    combo(g, "Tema", "", ["Come il dispositivo", "Chiaro", "Scuro"], ["system", "light", "dark"], conf["theme"], put("theme", win.app.theme))
+    m = combo(g, "Menu delle impostazioni", "La scelta vale sia per il web sia per l'app" if puro else "", ["In verticale", "In alto"], ["v", "h"], conf["menu"], lambda v: v != d.dove and (d.disponi(v), pb and pb.menu(v)))
 
-    def wipe(r):
-        a = Adw.AlertDialog(heading="Cancellare le copertine salvate?", body=f"{win.art.size()}. Verranno riscaricate man mano che servono.")
-        a.add_response("no", "Annulla")
-        a.add_response("si", "Cancella")
-        a.set_response_appearance("si", Adw.ResponseAppearance.DESTRUCTIVE)
-        a.set_default_response("no")
-        a.set_close_response("no")
-        a.connect("response", lambda _, x: x == "si" and (win.art.clear(), r.set_subtitle(win.art.size())))
-        a.present(d)
-    act(g, "Copertine salvate", win.art.size(), "Cancella", wipe)
-
-    # --- visualizzazione ---
-    g = group("look", "Vista all'avvio", "Si cambia al volo dal pulsante nella barra in basso, o con Ctrl+1, 2, 3, 4, 5")
-    first = None
-    for v, t in win.views:
-        c = Gtk.CheckButton(active=conf["view"] == v, group=first, valign=Gtk.Align.CENTER)
-        first = first or c
-        c.connect("toggled", lambda c, v=v: c.get_active() and (conf.__setitem__("view", v), win.set_view(v)))
-        r = Adw.ActionRow(title=t, activatable_widget=c)
-        r.add_prefix(c)
-        g.add(r)
+    def disposta(v):
+        conf["menu"] = v
+        m.set_selected("vh".index(v))
+    d.disposta = disposta
+    combo(g, "Vista all'avvio", "", [t for _, t in win.views], [v for v, _ in win.views], conf["view"], put("view", lambda: win.set_view(conf["view"])))
     switch(g, "Testo nel pannello del brano", "Accanto all'elenco, sotto la copertina", conf["panel_text"], put("panel_text", win.refresh))
     g = group("look", "Copertine")
     c = switch(g, "Mostra le copertine", "", conf["covers"], put("covers", win.covers))
     r = combo(g, "Copertina a tutta finestra", "", ["Intera", "Riempie la finestra"], [True, False], conf["fit"], put("fit", win.full.queue_draw))
     c.bind_property("active", r, "sensitive", GObject.BindingFlags.SYNC_CREATE)
-    switch(g, "Nascondi i comandi a tutta finestra", "Con copertina e spettro spariscono dopo qualche secondo; tornano muovendo il mouse", conf["hide_bar"], put("hide_bar", lambda: win.view in ("cover", "spec") and win._controls(True)))
-    g = group("look", "Spettro", "Lo calcola il player mentre lo guardi. Serve deezer-ponte 1.7, ma vale anche per la musica di MPD.")
-    combo(g, "Dove", "Nella vista Spettro. Si cambia anche cliccando su copertina e spettro", [t for _, t in MODES], [k for k, _ in MODES], conf["sp_mode"], put("sp_mode", win.refresh))
-    combo(g, "Stile", "Gli stessi del display", STYLES, list(range(len(STYLES))), conf["sp_type"], put("sp_type", win.refresh))
-    combo(g, "Barre", "Non per gli stili VU", ["6", "16", "32"], [6, 16, 32], conf["sp_bars"], put("sp_bars", win.refresh))
-    names = [*EFFECTS, *((k, t) for k, t, _ in TINTS)]
-    combo(g, "Colore", "", [t for _, t in names], [k for k, _ in names], conf["sp_color"], put("sp_color", win.refresh))
-    combo(g, "Aspetto", "", [t for _, t in LOOKS], [k for k, _ in LOOKS], conf["sp_look"], put("sp_look", win.refresh))
-    combo(g, "Quadrante delle lancette", "", [t for _, t in DIALS], [k for k, _ in DIALS], conf["sp_dial"], put("sp_dial", win.refresh))
-    combo(g, "Lampadina delle lancette", "", [t for _, t in LAMPS], [k for k, _ in LAMPS], conf["sp_lamp"], put("sp_lamp", win.refresh))
-    combo(g, "Fondo della bobina", "", [t for _, t in BASES], [k for k, _ in BASES], conf["sp_base"], put("sp_base", win.refresh))
-    spin(g, "Opacità sopra la copertina", "Per cento", 20, 100, 5, conf["sp_alpha"], put("sp_alpha", win.refresh))
+    switch(g, "Nascondi i comandi a tutta finestra", "Con copertina e spettro spariscono dopo qualche secondo", conf["hide_bar"], put("hide_bar", lambda: win.view in ("cover", "spec") and win._controls(True)))
+
+    g = group("look", "Spettro")
+    solo = []  # righe che servono solo ad alcuni stili: (da, a, riga)
+
+    def stile():
+        win.refresh()
+        tune()
+        for lo, hi, r in solo:
+            r.set_visible(lo <= conf["sp_type"] <= hi)
+
+    def widget(title, w):
+        r = Adw.ActionRow(title=title)
+        w.set_valign(Gtk.Align.CENTER)
+        for c in list(w.observe_controllers()):
+            if isinstance(w, Gtk.Scale) and isinstance(c, Gtk.EventControllerScroll):  # la rotella scorre la pagina
+                c.set_propagation_phase(Gtk.PropagationPhase.NONE)
+        r.add_suffix(w)
+        g.add(r)
+        return r
+    combo(g, "Dove", "Si cambia anche toccando copertina e spettro", [t for _, t in MODES], [k for k, _ in MODES], conf["sp_mode"], put("sp_mode", win.refresh))
+    solo.append((0, 9, combo(g, "Aspetto", "", [t for _, t in LOOKS], [k for k, _ in LOOKS], conf["sp_look"], put("sp_look", win.refresh))))
+    combo(g, "Stile", "", STYLES, list(range(len(STYLES))), conf["sp_type"], put("sp_type", stile))
+    sens, tune, fine = sensitivity(conf, p.s.ip if p.s else None)
+    d.connect("closed", lambda *_: fine())
+    widget("Sensibilità, anche del display", sens)
+    solo.append((10, 99, combo(g, "Quadrante delle lancette", "", [t for _, t in DIALS], [k for k, _ in DIALS], conf["sp_dial"], put("sp_dial", win.refresh))))
+    solo.append((10, 99, combo(g, "Lampadina delle lancette", "", [t for _, t in LAMPS], [k for k, _ in LAMPS], conf["sp_lamp"], put("sp_lamp", win.refresh))))
+    solo.append((10, 99, combo(g, "Fondo della bobina", "", [t for _, t in BASES], [k for k, _ in BASES], conf["sp_base"], put("sp_base", win.refresh))))
+    solo.append((0, 4, combo(g, "Barre", "", ["6", "16", "32"], [6, 16, 32], conf["sp_bars"], put("sp_bars", stile))))
+    (tinta, punti), (effetto, menu) = colors(conf, win.refresh)
+    widget(tinta, punti)
+    r = Adw.ComboRow(title=effetto, model=menu.get_model(), selected=menu.get_selected())
+    r.menu = menu  # la tendina non si vede: tiene d'accordo riga e tinte
+    r.bind_property("selected", menu, "selected", GObject.BindingFlags.BIDIRECTIONAL)
+    g.add(r)
+    a = Gtk.Scale(adjustment=Gtk.Adjustment(lower=20, upper=100, step_increment=5, page_increment=10, value=conf["sp_alpha"]), draw_value=False, width_request=230)
+    a.connect("value-changed", lambda a: put("sp_alpha", win.refresh)(round(a.get_value())))
+    widget("Opacità sulla copertina", a)
     switch(g, "Spettro sotto la copertina", "Nel pannello accanto agli elenchi e nella vista del testo", conf["sp_panel"], put("sp_panel", win.refresh))
-    g = group("look", "Testi")
+    stile()
 
     def words():
         win.lyrics.look()
         win.pan_lyrics.look()
         win.refresh()
-    combo(g, "Grandezza", "", LETTERS, list(range(len(LETTERS))), conf["ly_size"], put("ly_size", words))
+    g = group("look", "Testi")
+    combo(g, "Grandezza del testo", "", LETTERS, list(range(len(LETTERS))), conf["ly_size"], put("ly_size", words))
     combo(g, "Allineamento", "", ["A sinistra", "Al centro"], [False, True], conf["ly_center"], put("ly_center", words))
-    g = group("look", "Deezer")
-    combo(g, "Brani, album, playlist e artisti", "Si cambia anche dal pulsante in alto nelle pagine di Deezer", ["A icone", "A elenco"], [True, False], conf["dz_icons"], put("dz_icons", win.dz_views))
+    g = group("look", "Elenco dei brani")
+    c = switch(g, "Centra il brano in esecuzione", "Quando apri In coda e quando cambia brano", conf["center"], put("center"))
+    r = combo(g, "Se non è centrato, parti", "", ["Dall'ultimo punto", "Dall'inizio"], ["last", "top"], conf["queue_start"], put("queue_start"))
+    c.bind_property("active", r, "visible", GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN)
+    combo(g, "Brani e album di Deezer", "Si cambia anche dal pulsante in alto nelle pagine di Deezer", ["A icone", "A elenco"], [True, False], conf["dz_icons"], put("dz_icons", win.dz_views))
+    g = group("look", "Comandi")
+    secondi = sorted({5, 10, 15, 20, 30, 60, conf["seek"]})
+    combo(g, "Avanti e indietro veloce", "Per ogni pressione delle frecce ← →", [f"{s} secondi" for s in secondi], secondi, conf["seek"], put("seek"))
     g = group("look", "Voci nella barra laterale")
     for k, t, icon in win.all_sections[1:]:
         def show(on, k=k):
@@ -328,15 +366,15 @@ def settings(win, page=None):
             win.sections()
             if not on and win.section == k:
                 win.go("coda")
-        r = switch(g, t, "Compare solo se il ponte risponde" if k == "deezer" else "", k not in conf["hide"], show)
+        r = switch(g, t, "", k not in conf["hide"], show)
         r.add_prefix(Gtk.Image(icon_name=icon))
-    g = group("look", "Colori")
-    combo(g, "Tema", "", ["Come il sistema", "Chiaro", "Scuro"], ["system", "light", "dark"], conf["theme"], put("theme", win.app.theme))
 
     oled_page(win, d, pages["oled"], lambda title, text=None: group("oled", title, text), Adw)
 
-    # --- server MPD ---
-    g = group("mpd", "Player")
+    # --- app: versione, player collegati, copertine ---
+    info = group("app", "Questa app")
+    dove = "app" if puro else "mpd"
+    g = group(dove, "Player collegati" if puro else "Player")
     g.set_header_suffix(button("list-add-symbolic", "Aggiungi player", lambda: edit_player(win, None, fill)))
     rows = []
 
@@ -358,48 +396,62 @@ def settings(win, page=None):
             rows.append(r)
     fill()
 
-    st, on = p.m_status, p.ready
-    play = group("mpd", "Riproduzione", "Valgono per il player, quindi anche per telefono e orologio. Non riguardano Deezer.")
-    play.set_sensitive(on)
-    spin(play, "Dissolvenza tra i brani", "Secondi; 0 = spenta", 0, 15, 1, st.xfade, lambda v: p.do(lambda m: m.cmd("crossfade", v)))
-    gain = {"mode": None}
-    gains = ["off", "track", "album", "auto"]
-    rg = combo(play, "Volume uniforme", "ReplayGain", ["Spento", "Per brano", "Per album", "Automatico"], gains, "off", lambda v: v != gain["mode"] and p.do(lambda m: m.cmd("replay_gain_mode", v)))
-    rg.set_sensitive(False)  # finche' non si sa com'e' adesso
-    switch(play, "Togli i brani già suonati", "La coda si svuota man mano", st.consume, lambda v: p.do(lambda m: m.cmd("consume", int(v))))
-    r = switch(play, "Fermati dopo questo brano", "Non funziona con Ripeti acceso" if st.repeat else "Poi si spegne da solo", st.oneshot, lambda v: p.do(lambda m: m.cmd("single", "oneshot" if v else "0")))
-    r.set_sensitive(not st.repeat)
-    outs = group("mpd", "Uscite audio")
-    outs.set_visible(False)
+    if not puro:  # con pure-bit sono nelle sezioni Audio e Sorgenti, come sulla pagina web
+        st, on = p.m_status, p.ready
+        play = group("mpd", "Riproduzione", "Valgono per il player, quindi anche per telefono e orologio. Non riguardano Deezer.")
+        play.set_sensitive(on)
+        spin(play, "Dissolvenza tra i brani", "Secondi; 0 = spenta", 0, 15, 1, st.xfade, lambda v: p.do(lambda m: m.cmd("crossfade", v)))
+        gain = {"mode": None}
+        gains = ["off", "track", "album", "auto"]
+        rg = combo(play, "Volume uniforme", "ReplayGain", ["Spento", "Per brano", "Per album", "Automatico"], gains, "off", lambda v: v != gain["mode"] and p.do(lambda m: m.cmd("replay_gain_mode", v)))
+        rg.set_sensitive(False)  # finche' non si sa com'e' adesso
+        switch(play, "Togli i brani già suonati", "La coda si svuota man mano", st.consume, lambda v: p.do(lambda m: m.cmd("consume", int(v))))
+        r = switch(play, "Fermati dopo questo brano", "Non funziona con Ripeti acceso" if st.repeat else "Poi si spegne da solo", st.oneshot, lambda v: p.do(lambda m: m.cmd("single", "oneshot" if v else "0")))
+        r.set_sensitive(not st.repeat)
+        outs = group("mpd", "Uscite audio")
+        outs.set_visible(False)
 
-    def show_server(l, err):
-        if err:
-            return
-        gain["mode"] = dict(l[1]).get("replay_gain_mode", "off")
-        rg.set_selected(gains.index(gain["mode"]) if gain["mode"] in gains else 0)
-        rg.set_sensitive(True)
-        gain["mode"] = None
-        cur = {}
-        for k, v in l[0]:
-            if k == "outputid":
-                cur = {"id": v}
-            cur[k] = v
-            if k == "outputenabled":
-                switch(outs, E(cur.get("outputname", "?")), "", v == "1", lambda x, i=cur["id"]: p.do(lambda m: m.cmd("enableoutput" if x else "disableoutput", i)))
-                outs.set_visible(True)
-    if on:
-        p.fetch(lambda m: m.batch([["outputs"], ["replay_gain_status"]]), show_server)
-    g = group("mpd", "Archivio")
-    s = p.stats
-    r = act(g, "Rileggi le cartelle", f"{s.get('songs', '?')} brani · {s.get('albums', '?')} album · {int(num(s.get('db_playtime'))) // 3600} ore · MPD {s.get('version', '?')}" if s else "", "Aggiorna",
-            lambda _: (p.do(lambda m: m.cmd("update")), win.toast("MPD rilegge le cartelle")))
-    r.set_sensitive(on)
+        def show_server(l, err):
+            if err:
+                return
+            gain["mode"] = dict(l[1]).get("replay_gain_mode", "off")
+            rg.set_selected(gains.index(gain["mode"]) if gain["mode"] in gains else 0)
+            rg.set_sensitive(True)
+            gain["mode"] = None
+            cur = {}
+            for k, v in l[0]:
+                if k == "outputid":
+                    cur = {"id": v}
+                cur[k] = v
+                if k == "outputenabled":
+                    switch(outs, E(cur.get("outputname", "?")), "", v == "1", lambda x, i=cur["id"]: p.do(lambda m: m.cmd("enableoutput" if x else "disableoutput", i)))
+                    outs.set_visible(True)
+        if on:
+            p.fetch(lambda m: m.batch([["outputs"], ["replay_gain_status"]]), show_server)
+        g = group("mpd", "Archivio")
+        s = p.stats
+        r = act(g, "Rileggi le cartelle", f"{s.get('songs', '?')} brani · {s.get('albums', '?')} album · {int(num(s.get('db_playtime'))) // 3600} ore · MPD {s.get('version', '?')}" if s else "", "Aggiorna",
+                lambda _: (p.do(lambda m: m.cmd("update")), win.toast("MPD rilegge le cartelle")))
+        r.set_sensitive(on)
+    else:
+        g = group(dove, "Radio")
     r = Adw.EntryRow(title="Cartella delle radio", text=conf["radio"], show_apply_button=True)
     r.connect("apply", lambda r: (conf.__setitem__("radio", r.get_text().strip("/ ") or "RADIO"), win.kept.pop("radio", None), win.section == "radio" and win.go("radio", True)))
     g.add(r)
 
-    # --- app ---
-    info = group("app", "")
+    g = group("app", "Copertine")
+
+    def wipe(r):
+        a = Adw.AlertDialog(heading="Cancellare le copertine salvate?", body=f"{win.art.size()}. Verranno riscaricate man mano che servono.")
+        a.add_response("no", "Annulla")
+        a.add_response("si", "Cancella")
+        a.set_response_appearance("si", Adw.ResponseAppearance.DESTRUCTIVE)
+        a.set_default_response("no")
+        a.set_close_response("no")
+        a.connect("response", lambda _, x: x == "si" and (win.art.clear(), r.set_subtitle(win.art.size())))
+        a.present(d)
+    act(g, "Copertine salvate", win.art.size(), "Cancella", wipe)
+
     ver = Adw.ActionRow(title=f"MPD per Ubuntu {NOME}", subtitle="")
     b = Gtk.Button(label="Cerca aggiornamenti", valign=Gtk.Align.CENTER)
 
@@ -427,11 +479,10 @@ def settings(win, page=None):
             x.add_row(Adw.ActionRow(title=E(t)))
         info.add(x)
     if puro:
-        pb = PureBit(win, d, d.toast)
         for k in ("src", "aud", "ir", "net", "sys", "oled"):
             pb.pagina(k, pages[k])
         d.cambiata = lambda: (pb.disegna(), pb.quale() == "src" and pb.leggi())
-    d.vai(page if page in pages else "aud" if puro else "gen")
+    d.vai(page if page in pages else "src" if puro else "look")
     d.present(win)
     # nessuna voce gia' scelta: lo spazio premuto per la pausa cambierebbe un'impostazione
     GLib.idle_add(lambda: (d.set_focus(None), False)[1])

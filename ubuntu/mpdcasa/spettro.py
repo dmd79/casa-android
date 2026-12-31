@@ -240,8 +240,9 @@ def number(adjustment):
     return n
 
 
-def sensitivity(conf, ip):
+def sensitivity(conf, ip, chiave=None):
     """Cursore e numero della sensibilita', la stessa per app e display. Torna (comandi, da chiamare se cambia lo stile, chiusura)."""
+    chiave = chiave or (lambda s: app_sens(s, conf))
     a = Gtk.Scale(adjustment=Gtk.Adjustment(lower=0, upper=100, step_increment=1, page_increment=10), draw_value=False, width_request=130, hexpand=True)
     n = number(Gtk.Adjustment(lower=1, upper=500, step_increment=1, page_increment=10))
     for c in list(a.observe_controllers()):
@@ -263,7 +264,7 @@ def sensitivity(conf, ip):
         s = d["state"] = s or d["state"]
         if not s or GLib.get_monotonic_time() < d["at"]:
             return
-        k = app_sens(s, conf)
+        k = chiave(s)
         box.set_sensitive(True)
         box.set_tooltip_text("La stessa del display: li cambia tutti e due")
         d["fill"], d["top"] = True, 1000 if k == "sens_vu" else 500
@@ -285,7 +286,7 @@ def sensitivity(conf, ip):
 
         def go():
             if d["at"] == mine:
-                oled.ask(app_sens(d["state"], conf), n.get_value_as_int())
+                oled.ask(chiave(d["state"]), n.get_value_as_int())
             return False
         GLib.timeout_add(300, go)
     a.connect("value-changed", moved)
@@ -569,7 +570,7 @@ def oled_page(win, dialog, page, group, adw):
     """Pagina delle impostazioni che comanda il display."""
     p = win.p
     ip = p.s.ip if p.s else None
-    g = group("Display OLED", "Il display collegato al player (mpd_oled). Segue anche i cambiamenti fatti col telecomando.")
+    g = group("Display", "Il display collegato al player. Segue anche i cambiamenti fatti col telecomando.")
     note = Gtk.Label(wrap=True, visible=False, margin_top=8, justify=Gtk.Justification.CENTER)
     note.add_css_class("dim-label")
     view = Screen(p)
@@ -615,17 +616,18 @@ def oled_page(win, dialog, page, group, adw):
         rows.set_visible(False)
         return
     screen, style, bars = combo("Schermata", SCREENS, "screen"), combo("Stile", OLED_STYLES, "type"), combo("Barre", ["6", "16", "21"], "bars")
-    sens_row, sens = slider(rows, "Sensibilità", 1, 500, 1, 0, lambda v: oled.ask(sens_key(view.s), round(v)))
-    sens.set_draw_value(False)
-    sens.set_size_request(200, -1)
-    sens_row.add_suffix(number(sens.get_adjustment()))
+    sens_row = adw.ActionRow(title="Sensibilità")
+    sens, tune, basta = sensitivity(None, ip, sens_key)
+    sens.set_valign(Gtk.Align.CENTER)
+    sens_row.add_suffix(sens)
+    rows.add(sens_row)
     r = adw.ActionRow(title="Salvaschermo", subtitle="Puntini a caso, contro la bruciatura dello schermo")
     for t, on in (("Accendi", True), ("Spegni", False)):
         b = Gtk.Button(label=t, valign=Gtk.Align.CENTER)
         b.connect("clicked", lambda *_, on=on: oled.ask("saver", on))
         r.add_suffix(b)
     rows.add(r)
-    eg = group("Equalizzatore dello spettro", "Cambia solo le barre del display, non il suono")
+    eg = group("Equalizzatore dello spettro", "Cambia solo le barre del display, non il suono.")
 
     def send_eq(_=None):
         oled.ask("eq", [round(a.get_value(), 1) for a in eqs])
@@ -656,10 +658,9 @@ def oled_page(win, dialog, page, group, adw):
         if new:
             bars.set_model(Gtk.StringList.new([str(x) for x in presets(s)[0]]))
         bars.set_selected(presets(s)[1])
-        bars.set_sensitive(not vu)
-        sens_row.set_title("Sensibilità" + (" del VU" if vu else f" · {presets(s)[0][presets(s)[1]]} barre"))
-        sens.get_adjustment().set_upper(1000 if vu else 500)
-        sens.set_value(s[sens_key(s)])
+        bars.set_visible(not vu)
+        sens_row.set_subtitle("Per VU e lancette" if vu else f"Per {presets(s)[0][presets(s)[1]]} barre")
+        tune(s)
         for i, a in enumerate(eqs):
             a.set_value(s[f"eq{i + 1}"])
         fill[0] = False
@@ -673,4 +674,4 @@ def oled_page(win, dialog, page, group, adw):
         view.connect(sig, look)
     oled = Oled(ip, changed)
     clock = GLib.timeout_add(500, lambda: (view.queue_draw(), True)[1])
-    dialog.connect("closed", lambda *_: (oled.close(), feed.want(None), GLib.source_remove(clock)))
+    dialog.connect("closed", lambda *_: (oled.close(), basta(), feed.want(None), GLib.source_remove(clock)))

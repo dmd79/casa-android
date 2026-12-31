@@ -12,7 +12,7 @@ import urllib.request
 from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # il player e' in casa: niente proxy
-SEZIONI = (("src", "Sorgenti", "folder-symbolic"), ("aud", "Audio", "audio-volume-high-symbolic"), ("ir", "Telecomando", "view-grid-symbolic"), ("net", "Rete", "network-server-symbolic"), ("sys", "Sistema", "emblem-system-symbolic"))
+SEZIONI = (("src", "Sorgenti", "folder-symbolic"), ("look", "Aspetto", "view-dual-symbolic"), ("aud", "Audio", "audio-volume-high-symbolic"), ("ir", "Telecomando", "view-grid-symbolic"), ("oled", "Display", "video-display-symbolic"), ("net", "Rete", "network-server-symbolic"), ("sys", "Sistema", "emblem-system-symbolic"), ("app", "App", "help-about-symbolic"))
 TEMPI = [(0, "Subito"), (60, "Dopo 1 minuto"), (120, "Dopo 2 minuti"), (300, "Dopo 5 minuti"), (600, "Dopo 10 minuti"), (1800, "Dopo 30 minuti"), (3600, "Dopo 1 ora"), (-1, "Mai")]
 FASI = {"scarico": ("Scarico i pacchetti…", 0.15), "installo": ("Installo…", 0.45), "riavvio": ("Il player si riavvia…", 0.75), "provo": ("Controllo che sia ancora bit perfect…", 0.9)}
 
@@ -229,6 +229,10 @@ def ago(s):
     return f"{g} g {h} h" if g else f"{h} h {m} min" if h else f"{m} min"
 
 
+def mila(n):
+    return f"{n:,}".replace(",", ".") if n > 9999 else str(n)  # come la pagina web
+
+
 def khz(r):
     return f"{r / 1000:g} kHz".replace(".", ",")
 
@@ -245,7 +249,7 @@ class PureBit:
         self.err = ""
         self.viste, self.segni = {}, None
         self.lavori, self.sospeso, self.leggo, self.letto, self.chiede = {}, 0, False, 0.0, False
-        self.chiusa = False
+        self.chiusa, self.menu_da = False, 0.0
         if not dialog:
             return
         c = self.p.connect("changed", lambda *_: self.quale() == "aud" and self.disegna())
@@ -282,7 +286,7 @@ class PureBit:
     def leggi(self):
         if self.leggo or not self.ip:
             return
-        self.leggo = True
+        self.leggo, inizio = True, time.monotonic()
 
         def f():
             return self.get("/api/stato"), self.get("/api/ora"), len(self.get("/api/radio")["radio"]) if self.quale() == "src" or self.stazioni is None else self.stazioni
@@ -296,15 +300,28 @@ class PureBit:
             else:
                 self.x, self.ora, self.stazioni = r
                 self.segni, self.err = self.ora.get("segni"), ""
+                m = (self.x.get("aspetto") or {}).get("menu")
+                if m in ("v", "h") and inizio > self.menu_da:  # scelto dalla pagina web, o da un'altra copia dell'app
+                    self.d.disponi(m)
             if not self.sospeso:
                 self.disegna()
         self._lancia(f, fine)
+
+    def menu(self, m):
+        """Il menu delle impostazioni di lato o in alto: lo ricorda il player, cosi' vale anche per la pagina web."""
+        self.menu_da = float("inf")
+
+        def fine(_, e):
+            self.menu_da = time.monotonic()
+            if e and not self.chiusa:
+                self.toast(e)
+        self._lancia(lambda: self.post("/api/aspetto", {"menu": m}, 20), fine)
 
     def _giro(self):
         """Finche' la finestra e' aperta: quello che cambia da un'altra app si vede da solo."""
         if self.chiusa:
             return False
-        if self.quale() not in self.viste or self.sospeso or self.leggo or not self.ip:
+        if self.sospeso or self.leggo or not self.ip:
             return True
         if not self.x or time.monotonic() - self.letto > 10 or (self.x.get("prova") or {}).get("corso"):
             self.leggi()
@@ -438,11 +455,11 @@ class PureBit:
     # sorgenti
 
     def _src(self, x):
-        dz = x.get("deezer")
+        dz, a = x.get("deezer"), x.get("archivio")
         return [
-            ("Cartelle della musica", None, [info(c["nome"], f"{'NFS' if c['tipo'] == 'nfs' else 'Samba'} · {c['server']} · {c['percorso']}", btns=[bt("Modifica", lambda c=c: self.nas(c))]) for c in x["cartelle"]] or [info("Nessuna cartella")]),
-            ("", None, [info("Aggiungi una cartella", "NFS o Samba, sempre in sola lettura", btns=[bt("Aggiungi…", lambda: self.nas(None), "suggested-action")]),
-                        info("Aggiorna libreria", "Di solito si aggiorna da sola quando cambia qualcosa sul NAS", btns=[self.b("lib", "Aggiorna", lambda: self.fai("lib", "Avvio…", "/api/libreria", fatto="Aggiorno la libreria: può volerci qualche minuto"))])]),
+            ("Cartelle della musica", None, [info(c["nome"], f"{'NFS' if c['tipo'] == 'nfs' else 'Samba'} · {c['server']} · {c['percorso']}", btns=[bt("Modifica", lambda c=c: self.nas(c))]) for c in x["cartelle"]]
+             + [info("Aggiungi una cartella", "NFS o Samba, sempre in sola lettura", btns=[bt("Aggiungi…", lambda: self.nas(None), "suggested-action")]),
+                info("Aggiorna libreria", f"{mila(a['brani'])} brani · {mila(a['album'])} album · {mila(a['ore'])} ore" if a else "Di solito si aggiorna da sola quando cambia qualcosa sul NAS", btns=[self.b("lib", "Aggiorna", lambda: self.fai("lib", "Avvio…", "/api/libreria", fatto="Aggiorno la libreria: può volerci qualche minuto"))])]),
             ("Deezer", None, [info("Account", {"collegato": "Collegato", "errore": "Accesso salvato, ma Deezer non risponde"}.get(dz, "Nessun account collegato"), btns=[
                 bt("Collega…" if dz == "scollegato" else "Cambia…", self.deezer, "suggested-action" if dz == "scollegato" else ""),
                 *([] if dz == "scollegato" else [self.b("dzno", "Scollega", lambda: self.chiedi("Scollegare Deezer?", "Per riusarlo dovrai reinserire email e password.", "Scollega", lambda: self.fai("dzno", "Scollego…", "/api/deezer/scollega", fatto="Deezer scollegato"), True))])])]),
@@ -582,6 +599,14 @@ class PureBit:
             scelta("Volume", "Regolabile non è bit perfect e vale solo per MPD: Deezer resta al 100%", ["Fisso 100%", "Regolabile"], ["fisso", "regolabile"], a["volume"], self.volume),
             scelta("DSD", "Il DAC dichiara il DSD nativo" if nativo else "Il DAC non dichiara il DSD nativo", ["Automatico", "Nativo", "DoP", "Converti in PCM"], ["auto", "nativo", "dop", "pcm"], a["dsd"], self.dsd),
             scelta("Buffer", "Più grande regge meglio le pause del NAS", ["16 MB", "64 MB", "128 MB"], [16, 64, 128], a["buffer_mb"], lambda v: self.audio(buffer_mb=v))]))
+        z = x.get("riproduzione")
+        if z:
+            secondi = sorted({0, 1, 2, 3, 5, 8, 10, 15, z["dissolvenza"]})
+            cambia = lambda k: lambda v: self.fai("ripr" + k, "Attendi…", "/api/riproduzione", {k: v})
+            r.append(("Riproduzione", "Vale per MPD, non per Deezer.", [
+                scelta("Dissolvenza tra i brani", "Accesa, non è bit perfect", ["Spenta" if s == 0 else "1 secondo" if s == 1 else f"{s} secondi" for s in secondi], secondi, z["dissolvenza"], cambia("dissolvenza")),
+                si_no("Togli i brani già suonati", "La coda si svuota man mano", z["togli"], cambia("togli")),
+                si_no("Fermati dopo questo brano", "Poi si spegne da solo", z["ferma"], cambia("ferma"))]))
         p = x.get("prova") or {}
         righe, corso = p.get("righe") or [], p.get("corso")
 
@@ -718,7 +743,7 @@ class PureBit:
                           info("Nome in rete", f"Si apre anche con http://{x['nome']}.local", x["nome"], btns=[bt("Cambia…", lambda: self.modulo("Nome in rete", [("nome", "Nome", x["nome"], "")], "Salva", "Salvo…", "/api/nome", lambda v: v, "Nome cambiato", "Lettere, numeri e trattini."))])]),
               ("Indirizzo", None, [scelta("Tipo", "", ["Automatico (DHCP)", "Fisso"], [False, True], bool(self.fisso), tipo),
                                    *([campo("ip", "Indirizzo e maschera, per esempio 192.168.1.9/24", n.get("ip")), campo("router", "Router", n.get("router")), campo("dns", "DNS, anche più di uno separati da uno spazio", n.get("dns"))] if self.fisso else []),
-                                   info("Cambia la rete", "Poi l'app ti chiede conferma: senza, dopo 2 minuti torna com'era", btns=[self.b("net", "Applica", lambda: self.rete(v.campi), "suggested-action")])]),
+                                   info("Cambia la rete", "Poi va confermata: senza conferma, dopo 2 minuti torna com'era", btns=[self.b("net", "Applica", lambda: self.rete(v.campi), "suggested-action")])]),
               ("SSH", "Wi-Fi e Bluetooth sono disattivati.", [si_no("Accesso SSH", "Utente pi", x.get("ssh"), self.ssh), info("Password SSH", "Dell'utente pi", btns=[bt("Cambia…", self.password)])])]
         return r
 
