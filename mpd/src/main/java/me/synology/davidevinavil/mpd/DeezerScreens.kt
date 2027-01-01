@@ -36,7 +36,7 @@ private fun ScalingLazyListScope.wait(err: String?, retry: () -> Unit) {
 
 /** Azione in corso: "carico…" finche' il ponte non risponde; riuscita, si torna al player (o resta, per la coda). */
 @Composable
-private fun rememberRun(nav: NavController): Pair<String?, (String, Boolean, suspend () -> Boolean) -> Unit> {
+internal fun rememberRun(nav: NavController): Pair<String?, (String, Boolean, suspend () -> Boolean) -> Unit> {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<String?>(null) }
     return busy to { key, toPlayer, f ->

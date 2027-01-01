@@ -66,6 +66,25 @@ class Ready(private val open: (String) -> java.net.HttpURLConnection) {
     /** null = ancora da provare */
     @Volatile private var on: Boolean? = null
 
+    /** Bloccante: lettura, o comando se c'e' "body". Null = non e' pure-bit, o non risponde; se rifiuta, il motivo e' in "errore". */
+    fun api(path: String, body: org.json.JSONObject? = null): org.json.JSONObject? {
+        if (on == false) return null
+        return try {
+            val c = open(path)
+            try {
+                c.connectTimeout = 4000; c.readTimeout = if (body != null) 20000 else 6000; c.useCaches = false
+                if (body != null) {
+                    c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
+                    c.outputStream.use { it.write(body.toString().toByteArray()) }
+                }
+                val ok = c.responseCode == 200
+                on = c.getHeaderField("Server").orEmpty().startsWith("pure-bit")
+                val t = (if (ok) c.inputStream else c.errorStream)?.use { it.readBytes() }?.decodeToString().orEmpty()
+                if (on != true) null else try { org.json.JSONObject(t) } catch (e: org.json.JSONException) { null }
+            } finally { c.disconnect() }
+        } catch (e: IOException) { null }
+    }
+
     /** Bloccante. small = 320 px, se no 1200. */
     fun get(file: String, small: Boolean): ByteArray? {
         if (on == false) return null

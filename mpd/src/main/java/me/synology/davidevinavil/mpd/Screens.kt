@@ -128,7 +128,7 @@ fun MenuScreen(nav: NavController) = Page("Menu") {
 }
 
 @Composable
-private fun Entries(title: String, empty: String, open: suspend (Entry) -> Unit, read: (Mpd, String?) -> Pair<List<Entry>, List<Entry>>) {
+private fun Entries(title: String, empty: String, again: Pair<String, () -> Unit>? = null, open: suspend (Entry) -> Unit, read: (Mpd, String?) -> Pair<List<Entry>, List<Entry>>) {
     val scope = rememberCoroutineScope()
     var dir by rememberSaveable { mutableStateOf<String?>(null) }
     var data by remember { mutableStateOf<Pair<List<Entry>, List<Entry>>?>(null) }
@@ -137,6 +137,7 @@ private fun Entries(title: String, empty: String, open: suspend (Entry) -> Unit,
     LaunchedEffect(dir) { data = null; fail = false; val r = Player.io { read(it, dir) }; if (r == null) fail = true else data = r }
     Page(dir?.substringAfterLast('/') ?: title) {
         val d = data
+        if (dir == null && again != null) item { Item("Riprendi", again.first, R.drawable.ic_play, on = true, onClick = again.second) }
         when {
             fail -> item { Info("elenco non disponibile", RED) }
             d == null -> item { Info("leggo…") }
@@ -155,11 +156,20 @@ private fun Entries(title: String, empty: String, open: suspend (Entry) -> Unit,
 }
 
 @Composable
-fun PlaylistsScreen(nav: NavController) = Entries("Playlist", "nessuna playlist salvata", { e -> Chosen.ask(nav, e.name) { m, how -> Cmd.playlist(m, e.path, how) } }) { m, _ -> emptyList<Entry>() to Parse.playlists(m.cmd("listplaylists")) }
+fun PlaylistsScreen(nav: NavController) = Entries("Playlist", "nessuna playlist salvata", open = { e -> Chosen.ask(nav, e.name) { m, how -> Cmd.playlist(m, e.path, how) } }) { m, _ -> emptyList<Entry>() to Parse.playlists(m.cmd("listplaylists")) }
+
+/** «Riprendi»: l'ultimo brano di MPD dal punto in cui era, o l'ultima radio. Null se non c'e' niente (o il player non e' pure-bit). */
+@Composable
+private fun rememberAgain(what: String, nav: NavController): Pair<String, () -> Unit>? {
+    val (busy, run) = rememberRun(nav)
+    LaunchedEffect(what) { Player.readAgain() }
+    val t = if (busy != null) "carico…" else Player.again(what) ?: return null
+    return t to { run(what, true) { Player.resume(what) } }
+}
 
 /** Radio: i file .pls/.m3u nella cartella delle radio (in moOde "RADIO"). */
 @Composable
-fun RadioScreen(nav: NavController) = Entries("Radio", "nessuna radio nella cartella “${Conf.radioDir}”: si cambia in Impostazioni", { e -> if (Player.radio(e)) nav.popBackStack("player", false) }) { m, d ->
+fun RadioScreen(nav: NavController) = Entries("Radio", "nessuna radio nella cartella “${Conf.radioDir}”: si cambia in Impostazioni", rememberAgain("radio", nav), { e -> if (Player.radio(e)) nav.popBackStack("player", false) }) { m, d ->
     try { m.cmd("lsinfo", d ?: Conf.radioDir).let { Parse.dirs(it) to Parse.playlists(it) } }
     catch (e: MpdError) { if (e.code == 50) emptyList<Entry>() to emptyList() else throw e }
 }
@@ -211,13 +221,19 @@ fun FolderScreen(path: String, nav: NavController) {
         val d = data ?: return@LaunchedEffect
         if (centered) return@LaunchedEffect
         centered = true
+        if (dir.isEmpty() && Player.again("musica") != null) return@LaunchedEffect  // c'e' «Riprendi» in cima
         val head = 1 + (if (dir.isEmpty()) 0 else 1)
         val cur = Player.song?.file ?: return@LaunchedEffect
         val i = d.second.indexOfFirst { it.file == cur }.let { if (it >= 0) head + d.first.size + it else d.first.indexOfFirst { e -> cur.startsWith(e.path + "/") }.let { f -> if (f >= 0) head + f else -1 } }
         if (i >= 0) state.centerOn(i, head + d.first.size + d.second.size)
     }
+    val again = if (dir.isEmpty()) rememberAgain("musica", nav) else null
+    // compare sopra le cartelle: la si porta in vista, se non si sta gia' scorrendo
+    var shown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(again != null) { if (again != null && !shown) { shown = true; if (!state.isScrollInProgress) { withFrameNanos { }; state.scrollToItem(1) } } }
     Page(if (dir.isEmpty()) "Cartelle" else dir.substringAfterLast('/'), state) {
         val d = data
+        again?.let { a -> item { Item("Riprendi", a.first, R.drawable.ic_play, on = true, onClick = a.second) } }
         when {
             fail -> item { Info("cartella non disponibile", RED) }
             d == null -> item { Info("leggo…") }

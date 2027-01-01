@@ -162,7 +162,7 @@ object Player {
     fun restart() {
         halt(); Net.tried = false
         mStatus = Status(); mSong = null; art = null; artFor = null; volAsk = null; seekAsk = null; via = ""
-        info = "collegamento…"; failed = false; off = false
+        info = "collegamento…"; failed = false; off = false; last = null
         job = scope.launch { loop() }
     }
 
@@ -336,6 +336,32 @@ object Player {
     }
 
     suspend fun radio(e: Entry): Boolean = io { Cmd.radio(it, e.path, Conf.replace); true } ?: false
+
+    // ── riprendi (solo pure-bit) ───────────────────────────
+
+    private var last by mutableStateOf<org.json.JSONObject?>(null)
+
+    /** Legge dal player l'ultimo ascolto di MPD e l'ultima radio. */
+    suspend fun readAgain() { val l = link.value ?: soon() ?: return; last = withContext(Dispatchers.IO) { l.ready.api("/api/riprendi") } }
+
+    /** "Titolo · 3 di 12" o il nome della radio; null se non c'e', o se e' quello che sta gia' suonando. */
+    fun again(what: String): String? {
+        val s = mSong
+        if (!Deezer.active && mStatus.state != "stop" && s != null && s.stream == (what == "radio")) return null
+        val j = last?.optJSONObject(what) ?: return null
+        val t = j.optString("t").ifBlank { return null }
+        val n = j.optInt("totale")
+        return if (n > 1) "$t · ${j.optInt("indice") + 1} di $n" else t
+    }
+
+    suspend fun resume(what: String): Boolean {
+        val l = link.value ?: soon() ?: run { say(OFF); return false }
+        val r = withContext(Dispatchers.IO) { l.ready.api("/api/riprendi", org.json.JSONObject().put("cosa", what)) }
+        if (r == null) { lost("pure-bit non risponde"); return false }
+        r.optString("errore").let { if (it.isNotBlank()) { say(it); return false } }
+        try { read(l) } catch (e: IOException) { l.close() } catch (e: MpdError) { }
+        return true
+    }
 
     // ── copertina ──────────────────────────────────────────
 
